@@ -419,22 +419,94 @@ The ingestion path is the product's core — specified explicitly before impleme
 
 ---
 
-## Future Implementations
+## Mailpit Parity Scope — v1 ✅
 
-Ideas captured for future versions. All considered desirable — prioritisation TBD.
+Full feature parity with Mailpit is v1 scope. Heavy analysis extras run as **optional
+sidecars behind Docker Compose profiles**, so the single-container, zero-config local
+story is unchanged: features that need a sidecar simply degrade (greyed-out panel,
+"renderer not configured") when it is absent.
+
+### Already covered by existing v1 sections
+| Mailpit feature | MailCollect equivalent |
+|---|---|
+| SMTP capture server | SMTP Ingestion & Storage |
+| REST API + websockets + live UI | REST API, Real-Time Updates |
+| Web UI with advanced mail search | Search (FTS5/tsvector — stronger than Mailpit's SQL search) |
+| Webhook on receipt | Webhooks (with rule-target binding — richer) |
+| Message tagging | Folders-as-labels |
+| Automatic message pruning | Retention (TTL + count/size caps) |
+| Prometheus metrics | Operations (off by default) |
+
+### New v1 items — spec
+
+**HTTPS / TLS**
+- Web UI TLS via mounted cert + env vars; SMTP keeps one port with opportunistic
+  **STARTTLS**, same cert mount (implicit-TLS 465-style port trivially added later if
+  requested) — *default adopted in review*
+
+**Message release: Forward + Replay** (promoted from Future)
+- Shared outbound SMTP relay config, **off by default**; optional recipient allowlist
+  (Mailpit-style guard against a dev instance being used to mail real customers)
+- Forward (new envelope) and Replay (re-inject original) as per-message actions;
+  every release audit-logged (who, when, to where)
+
+**POP3 server** (promoted from Future)
+- Read-only pull of the user's messages; POP3 has no folders — Inbox-only in v1
+  (one-POP3-mailbox-per-folder as a config option later)
+- Per-user POP3 credentials + shared anonymous credential; localhost by default,
+  credentials required in team mode. Full IMAP stays a later milestone.
+
+**Attachment previews** (promoted from Future)
+- Inline image previews, browser-native PDF viewer, attachment list (name, size,
+  MIME), per-attachment download, download-all-as-zip. Storage already specced
+  (filesystem); this is rendering only.
+
+**Browser notifications (lite)**
+- Notification API on WebSocket arrival, per-browser opt-in, sender + subject,
+  click-to-open. Full Web Push (service worker, backgrounded browsers) stays v2.
+
+**Link Check**
+- On ingest (async, off the critical path): extract links from HTML + text parts,
+  fetch each (status code, redirect chain, malformed/truncated URLs — the classic
+  broken-template-link bug), summary panel in message detail
+- Per-instance toggle; per-message rerun button
+
+**HTML client-compatibility scoring**
+- Static analysis of the HTML/CSS feature set against a maintained email-client
+  support dataset (table layouts, inline styles, unsupported CSS features);
+  score + named list of at-risk features in message detail
+- Pure local analysis, no sidecar, on ingest async
+
+**Screenshots**
+- Render message HTML to PNG at desktop + mobile viewports per common client
+  profiles; best-effort UA/CSS caveats per profile, not a paid-lab claim
+- Renderer: **headless Chromium sidecar behind a compose profile** — main image stays
+  lean; screenshots disabled in UI when the sidecar is absent — *default adopted in review*
+
+**Spam scoring**
+- Engine: **Rspamd sidecar behind a compose profile** (HTTP check API; modern, fast)
+  over SpamAssassin daemon or weak built-in heuristics — *default adopted in review*
+- Score + individual rule hits in message detail; degrades gracefully when the
+  sidecar is absent
+
+**Chaos mode**
+- Deliberate SMTP failures to exercise app retry/error handling: connection drop
+  pre-DATA, tempfail (4xx) after DATA, permanent reject, slow responses;
+  probability-based config; **off unless explicitly enabled**; logs the injected fault
+
+### v1 phasing (ordering within v1 — not scope cuts)
+1. **Core catcher**: ingestion → storage → data model → API/sessions → webmail read
+   path → rules/filters → CLI `wait` → webhooks
+2. **Parity operations**: TLS, Forward/Replay + relay, POP3, attachment previews,
+   notifications, chaos mode
+3. **Parity analysis**: link check, HTML compat scoring, screenshots (sidecar),
+   spam scoring (sidecar)
 
 ---
 
-### POP3 Server (milestone before full IMAP)
+## Future Implementations
 
-Serve each user's mailbox over POP3 — roughly 10% of full-IMAP effort, and it covers
-the common "open my trapped mail in Thunderbird/Apple Mail" use case. Mailpit ships
-POP3 for exactly this reason.
-
-- Read-only pull of the user's messages; POP3 has no folders, so v1 = Inbox only
-  (or one POP3 mailbox per folder, config choice)
-- Per-user POP3 credentials + shared anonymous credential
-- Same network-exposure guardrails as SMTP: localhost by default, credentials in team mode
+Ideas captured for future versions. All considered desirable — prioritisation TBD.
 
 ---
 
