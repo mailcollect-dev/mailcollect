@@ -1,0 +1,10 @@
+packages:
+  - shared
+  - backend
+  - cli
+  - app
+  - harness
+
+allowBuilds:
+  esbuild: true
+  vue-demi: true
