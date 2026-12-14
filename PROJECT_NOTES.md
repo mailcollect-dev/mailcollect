@@ -749,11 +749,14 @@ Both the webmail+admin app (monorepo) and the website (separate repo).
 - [x] Scriptable Rules: removed (regex + YAML raw mode cover it)
 - [x] Filter stop flag: added, per filter
 - [x] Docs tooling: VitePress
-- [ ] IMAP target version — POP3 milestone agreed as the lighter step first
-- [ ] Mailpit-parity table stakes (link check, screenshots, chaos mode): which, if any,
-      make it into v1 vs. fast-follow
+- [x] Mailpit-parity items: **full parity is v1 scope** (decided 2026-12-14).
+      Implementation defaults adopted from review recommendations — screenshot renderer
+      = Chromium sidecar, spam engine = Rspamd sidecar, SMTP TLS = STARTTLS same-port.
+      Flag if any of the three should change.
+- [x] POP3 promoted into v1 (parity); IMAP stays post-v1
+- [ ] IMAP target version (post-v1 milestone)
 
 ---
 
-*Last updated: 2026-12-14 — review pass; decisions locked via interactive session.
+*Last updated: 2026-12-14 — review pass + full Mailpit parity adopted into v1 scope.
 Baseline (2026-05-15, drafted with a previous LLM) preserved in git history: commit 905d21d.*
