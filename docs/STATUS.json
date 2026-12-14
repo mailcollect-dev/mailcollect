@@ -1,0 +1,16 @@
+{
+  "project": "mailcollect",
+  "phase": "wave-1-scaffold",
+  "updatedAt": "2026-12-14T00:00:00Z",
+  "environment": { "node": "v26.7.0", "pnpm": "12.29.0", "docker": "29.9.1", "sqliteDriver": "TBD-prebuild-check" },
+  "modules": [
+    { "id": "shared-core", "path": "shared + backend/src/core+contracts", "score": null, "round": 0, "openIssues": [] },
+    { "id": "storage", "path": "backend/src/storage", "score": null, "round": 0, "openIssues": [] },
+    { "id": "api", "path": "backend/src/api + src/index.ts", "score": null, "round": 0, "openIssues": [] },
+    { "id": "smtp-jobs", "path": "backend/src/smtp+jobs+realtime", "score": null, "round": 0, "openIssues": [] },
+    { "id": "cli", "path": "cli", "score": null, "round": 0, "openIssues": [] },
+    { "id": "web", "path": "app", "score": null, "round": 0, "openIssues": [] },
+    { "id": "harness", "path": "harness", "score": null, "round": 0, "openIssues": [] }
+  ],
+  "reports": []
+}

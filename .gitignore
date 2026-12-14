@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.nuxt/
+.data/
+*.db
+*.db-*
+playwright-report/
+screenshots/
+docs/reports/
+.env
+.DS_Store
