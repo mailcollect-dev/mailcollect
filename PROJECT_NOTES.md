@@ -518,8 +518,8 @@ mail client (Thunderbird, Apple Mail, Outlook, etc.).
 - Each user's folders map directly to IMAP mailboxes (data model already compatible)
 - Per-user flags (`\Seen`, `\Flagged`, `\Deleted`) map to existing per-user state
 - Anonymous user accessible via a shared IMAP credential
-- High implementation complexity — plan for a dedicated milestone; the POP3 milestone
-  above ships the read-only use case first
+- High implementation complexity — plan for a dedicated post-v1 milestone; v1 already
+  ships POP3 for the read-only mail-client use case (see Mailpit Parity Scope)
 - Libraries: **note — `imapflow` is an IMAP *client*, not a server** (wrong tool here).
   Server-side options in Node are thin: `nodemailer/imap-server` (low-level protocol
   layer) or a custom implementation built on `mailsplit`
@@ -564,48 +564,34 @@ Multiple isolated "projects" within a single MailCollect instance.
 
 ### Message Forwarding
 
-Forward a trapped message to a real email address, delivering it as if it had never
-been caught.
-
-- Requires optional outbound SMTP configuration (off by default)
-- Available per-message via a button in the message preview
-- Useful when a specific test email genuinely needs to reach a real inbox
-- Forward action logged per-message (who forwarded it, when, to where)
+~~Promoted to v1.~~ Shipped as part of **Message release: Forward + Replay** in the
+Mailpit Parity Scope — shared outbound SMTP relay (off by default), optional recipient
+allowlist, per-message Forward action, audit log.
 
 ---
 
 ### Message Replay
 
-Re-send a trapped message through a configured real SMTP relay, replaying it into
-the actual delivery pipeline.
-
-- Distinct from forwarding: replay re-injects the original message rather than
-  creating a new one with a new `From`
-- Useful for debugging delivery issues — catch, inspect, then release
-- Requires outbound SMTP config (shared with forwarding feature)
+~~Promoted to v1.~~ Same v1 item as Forwarding. The distinction stands and is
+implemented: Replay re-injects the original message (preserves `From`, headers) rather
+than creating a new envelope — the debug-delivery-issues path.
 
 ---
 
 ### Attachment Preview
 
-Richer handling of message attachments beyond download links.
-
-- Inline image preview within the message preview panel
-- PDF preview (browser-native)
-- Download individual attachments
-- List all attachments with filename, size, and MIME type in a dedicated panel
-- Attachment *storage* is already decided (filesystem + DB metadata, see SMTP Ingestion
-  & Storage) — this milestone is purely about rendering and previews
+~~Promoted to v1~~ (Mailpit parity): inline image previews, browser-native PDF viewer,
+attachment list, per-attachment download, zip-all — see Mailpit Parity Scope.
 
 ---
 
 ### Per-User Browser Push Notifications
 
-Native OS / browser notifications when new messages arrive.
+The lite variant (Notification API on WebSocket arrival) ships in v1 — see Mailpit
+Parity Scope. This future item remains for the full version:
 
-- Uses the Web Push API — works even when the tab is in the background
+- Web Push API — fires even with the browser backgrounded (service worker)
 - User opts in per browser session (respects browser permission model)
-- Notification shows sender, subject, and a click-to-open action
 - Configurable per user: all messages, or only messages matching certain criteria
 
 ---
