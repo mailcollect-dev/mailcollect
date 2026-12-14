@@ -52,6 +52,7 @@ export const FilterAction = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delete') }),
   z.object({ type: z.literal('star') }),
 ])
+export type FilterAction = z.infer<typeof FilterAction>
 export const MessageFilter = z.object({
   id: z.string(), userId: z.string(), order: z.number().int().min(0),
   stop: z.boolean().default(false),
