@@ -35,6 +35,12 @@ export interface SearchProvider {
   search(userId: string, term: string, limit: number): Promise<string[]> // ordered message ids, visibility-scoped
 }
 export interface FolderStore { ensureSystemFolders(userId: string): Promise<void> }
+export interface FileStore {
+  saveRaw(messageId: string, raw: Buffer): Promise<string>          // returns stored path
+  saveAttachment(messageId: string, filename: string, data: Buffer,
+    mimeType: string): Promise<{ id: string; path: string; size: number }>
+  readRaw(path: string): Promise<Buffer>
+}
 
 // ---- event bus ----
 export type BusEvents = {
