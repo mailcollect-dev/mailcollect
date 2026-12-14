@@ -29,6 +29,10 @@ export const ConditionGroup = z.object({
   conditions: z.array(Condition).min(1).max(20),
 })
 export type ConditionGroup = z.infer<typeof ConditionGroup>
+// additive: element-level types inferred from the consts above
+export type ConditionField = z.infer<typeof ConditionField>
+export type ConditionOp = z.infer<typeof ConditionOp>
+export type Condition = z.infer<typeof Condition>
 
 // ---------- identity / access ----------
 export const RuleTarget = z.discriminatedUnion('kind', [
@@ -36,6 +40,7 @@ export const RuleTarget = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('user'), userId: z.string() }),
   z.object({ kind: z.literal('group'), groupId: z.string() }),
 ])
+export type RuleTarget = z.infer<typeof RuleTarget>
 export const VisibilityRule = z.object({
   id: z.string(),
   kind: z.enum(['allow', 'deny']),
@@ -128,3 +133,133 @@ export const WsEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rule_changed') }),
 ])
 export type WsEvent = z.infer<typeof WsEvent>
+
+// =====================================================================
+// Additive contracts (wave 1, core/integrator) — existing shapes above
+// are untouched; everything below is new surface for admin CRUD,
+// message release, admin settings and bootstrap payloads.
+// =====================================================================
+
+// zod escape hatch: backend modules validate with the same zod instance
+// that defines these schemas (pnpm strict node_modules — backend cannot
+// import 'zod' directly).
+export { z } from 'zod'
+
+// ---------- admin user CRUD ----------
+export const UserCreateRequest = z.object({
+  email: z.string().email(),
+  name: z.string().min(1).max(100).optional(),
+  password: z.string().min(8).max(500), // assumption: 8-char floor, notes only mandate argon2id hashing
+})
+export type UserCreateRequest = z.infer<typeof UserCreateRequest>
+
+export const UserUpdateRequest = z.object({
+  email: z.string().email().optional(),
+  name: z.string().min(1).max(100).nullable().optional(),
+  role: z.enum(['admin', 'user']).optional(),
+  enabled: z.boolean().optional(),
+  password: z.string().min(8).max(500).optional(), // rotation; re-hashed + refresh chain revoked
+})
+export type UserUpdateRequest = z.infer<typeof UserUpdateRequest>
+
+// ---------- admin group CRUD ----------
+export const GroupCreateRequest = z.object({
+  name: z.string().min(1).max(100),
+  memberIds: z.array(z.string()).default([]),
+})
+export type GroupCreateRequest = z.infer<typeof GroupCreateRequest>
+
+export const GroupUpdateRequest = z.object({
+  name: z.string().min(1).max(100).optional(),
+  memberIds: z.array(z.string()).optional(), // full replace when present
+})
+export type GroupUpdateRequest = z.infer<typeof GroupUpdateRequest>
+
+// ---------- admin visibility-rule CRUD ----------
+export const VisibilityRuleCreateRequest = z.object({
+  kind: z.enum(['allow', 'deny']),
+  targets: z.array(RuleTarget).min(1),
+  match: ConditionGroup,
+  enabled: z.boolean().default(true),
+})
+export type VisibilityRuleCreateRequest = z.infer<typeof VisibilityRuleCreateRequest>
+
+export const VisibilityRuleUpdateRequest = z.object({
+  kind: z.enum(['allow', 'deny']).optional(),
+  targets: z.array(RuleTarget).min(1).optional(),
+  match: ConditionGroup.optional(),
+  enabled: z.boolean().optional(),
+})
+export type VisibilityRuleUpdateRequest = z.infer<typeof VisibilityRuleUpdateRequest>
+
+// ---------- admin webhook CRUD ----------
+// Each webhook is bound to an explicit target (notes: never "whatever anonymous can see").
+export const WebhookBoundTarget = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('rule'), ruleId: z.string().min(1) }),
+  z.object({ kind: z.literal('anonymous') }),
+  z.object({ kind: z.literal('user'), userId: z.string().min(1) }),
+  z.object({ kind: z.literal('group'), groupId: z.string().min(1) }),
+])
+export type WebhookBoundTarget = z.infer<typeof WebhookBoundTarget>
+
+export const WebhookCreateRequest = z.object({
+  url: z.string().url().refine(
+    (u) => u.startsWith('http://') || u.startsWith('https://'),
+    { message: 'webhook url must be http(s)' }, // z.url() admits any scheme; delivery is HTTP-only
+  ),
+  secret: z.string().min(8).max(512).optional(), // HMAC signing key for delivery payloads
+  boundTarget: WebhookBoundTarget,
+  attempts: z.number().int().min(1).max(20).default(5), // at-least-once, exponential backoff
+  enabled: z.boolean().default(true),
+})
+export type WebhookCreateRequest = z.infer<typeof WebhookCreateRequest>
+
+export const WebhookUpdateRequest = z.object({
+  url: z.string().url().refine(
+    (u) => u.startsWith('http://') || u.startsWith('https://'),
+    { message: 'webhook url must be http(s)' },
+  ).optional(),
+  secret: z.string().min(8).max(512).nullable().optional(), // null clears the secret
+  boundTarget: WebhookBoundTarget.optional(),
+  attempts: z.number().int().min(1).max(20).optional(),
+  enabled: z.boolean().optional(),
+})
+export type WebhookUpdateRequest = z.infer<typeof WebhookUpdateRequest>
+
+// ---------- API token create ----------
+export const ApiTokenCreateRequest = z.object({
+  label: z.string().min(1).max(100).optional(),
+  scopes: z.enum(['user', 'admin']).default('user'),
+  expiresAt: z.string().datetime().nullable().optional(), // null/absent = no expiry
+})
+export type ApiTokenCreateRequest = z.infer<typeof ApiTokenCreateRequest>
+
+// ---------- message release (forward = new envelope, replay = original) ----------
+export const MessageReleaseRequest = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('forward'), to: z.array(z.string().email()).min(1).max(50) }),
+  z.strictObject({ mode: z.literal('replay') }), // re-injects original envelope; no 'to'
+])
+export type MessageReleaseRequest = z.infer<typeof MessageReleaseRequest>
+
+// ---------- admin settings (anonymous visibility + retention) ----------
+export const RetentionPolicy = z.object({
+  ttlSeconds: z.number().int().positive().nullable().optional(), // null/absent = keep forever
+  maxCount: z.number().int().positive().nullable().optional(),   // oldest evicted first
+  maxSizeBytes: z.number().int().positive().nullable().optional(),
+})
+export type RetentionPolicy = z.infer<typeof RetentionPolicy>
+
+export const AdminSettingsPatch = z.object({
+  anonymousVisibility: z.enum(['allow_all', 'restricted']).optional(),
+  retention: RetentionPolicy.optional(),
+})
+export type AdminSettingsPatch = z.infer<typeof AdminSettingsPatch>
+
+// ---------- bootstrap: setup wizard (/setup) + create-admin (env var + CLI) ----------
+export const CreateAdminRequest = z.object({
+  email: z.string().email(),
+  name: z.string().min(1).max(100).optional(),
+  password: z.string().min(8).max(500),
+})
+export type CreateAdminRequest = z.infer<typeof CreateAdminRequest>
+export const SetupWizardRequest = CreateAdminRequest // identical payload; distinct names for routes
