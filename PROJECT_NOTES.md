@@ -19,11 +19,9 @@ rule-based, and designed for both solo local use and team deployments**.
 The self-hosted incumbent is **Mailpit** (MIT, ~11k stars, single static binary — the
 default catcher in Laravel Sail/DDEV), and it is explicitly **single-inbox**: its own
 README points teams at Mailtrap. MailCollect's multi-user + rules + filters + webhooks
-+ `wait` CLI niche is a genuine gap. But adopters will A/B the basics against Mailpit,
-so these are table stakes or consciously-skipped roadmap items: message pruning by
-count, link checking, HTML client-compat scoring, screenshots, spam scoring, chaos
-mode (deliberate SMTP failures — cheap and high dev-tool value), POP3, Prometheus
-metrics. Retention default "keep newest N" is worth mirroring alongside TTL.
++ `wait` CLI niche is a genuine gap. **Decision (2026-12-14): v1 ships FULL Mailpit
+feature parity** — nothing Mailpit does is left for later — on top of the multi-user
+differentiation. Item-by-item spec in **Mailpit Parity Scope** below.
 
 ---
 
