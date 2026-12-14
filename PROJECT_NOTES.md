@@ -1,7 +1,8 @@
 # MailCollect — Project Notes (Draft)
 
 > Domain: mailcollect.dev (to be purchased)
-> Status: Early ideation. Core decisions mostly locked, details still open.
+> Status: Reviewed 2026-12-14. Core and secondary decisions locked; open items are
+> listed in Open Questions. Spec is implementation-ready.
 
 ---
 
@@ -13,6 +14,16 @@ allowing inspection and testing.
 
 Unlike simple mail catchers (Mailhog, Mailtrap.io), MailCollect is **multi-user,
 rule-based, and designed for both solo local use and team deployments**.
+
+### Competitive Position (checked 2026-12)
+The self-hosted incumbent is **Mailpit** (MIT, ~11k stars, single static binary — the
+default catcher in Laravel Sail/DDEV), and it is explicitly **single-inbox**: its own
+README points teams at Mailtrap. MailCollect's multi-user + rules + filters + webhooks
++ `wait` CLI niche is a genuine gap. But adopters will A/B the basics against Mailpit,
+so these are table stakes or consciously-skipped roadmap items: message pruning by
+count, link checking, HTML client-compat scoring, screenshots, spam scoring, chaos
+mode (deliberate SMTP failures — cheap and high dev-tool value), POP3, Prometheus
+metrics. Retention default "keep newest N" is worth mirroring alongside TTL.
 
 ---
 
@@ -29,7 +40,12 @@ Primary target: **self-hosted via Docker**.
 ### Local / Zero-Config (Default)
 - Single Docker container, no external dependencies
 - **SQLite** as the default database — bundled, no extra container needed
-- Default config: anonymous access enabled, all incoming messages visible to everyone
+- Default config: anonymous access enabled. At bootstrap the instance **seeds a
+  permissive `allow all → anonymous` visibility rule** so a fresh install shows every
+  incoming message to unauthenticated visitors — this is what makes zero-config work
+  (see Visibility Rules → Bootstrap)
+- The container requires a **named volume** for the SQLite DB and the message/attachment
+  store — recreating the container without it loses all data. Documented prominently.
 - Goal: `docker run`, open browser, see emails — zero admin interaction required
 - The anonymous shared user's state (read/unread, folders) persists across restarts
   and is never reset — local developers should never need to touch the admin panel
@@ -39,10 +55,15 @@ Primary target: **self-hosted via Docker**.
 - Authentication required, visibility rules configured by admin
 
 ### DB Agnosticism ✅
-- ORM required — no raw SQL
+- ORM required — **no raw SQL in application code**. Engine-specific DDL (FTS5 virtual
+  tables, tsvector/GIN) is allowed in migrations only, always isolated behind a single
+  `SearchProvider` interface with one implementation per dialect
 - Must support: **SQLite** (default) and **PostgreSQL** (production)
-- MySQL/MariaDB as a bonus if the ORM makes it free
+- MySQL/MariaDB: **explicitly deferred to community contributions** — Drizzle supports
+  it, but full-text search diverges again (FULLTEXT index), so it is not free effort
 - No feature may hard-require a specific DB engine
+- CI runs the test suite against **both SQLite and PostgreSQL from day one** —
+  dual-dialect support is a core requirement, untested PG queries are a liability
 
 ---
 
@@ -72,6 +93,9 @@ Primary target: **self-hosted via Docker**.
 
 ### Anonymous Access — Shared Identity ✅
 - All unauthenticated visitors share a single virtual `anonymous` user
+- Fresh installs seed an `allow all → anonymous` visibility rule (see Visibility Rules →
+  Bootstrap); the first-login admin warning is the mechanism that flips this seed to
+  restricted
 - Full-featured: read/unread flags, folders, soft deletion — all shared across sessions
 - State is **never reset** — not on restart, not ever (unless manually cleared by admin)
 - Primary use case: local developer, `docker run`, immediately working inbox with no setup
@@ -88,7 +112,8 @@ When an administrator first accesses the dashboard, a blocking prompt must appea
 > Do you want to keep this setting or restrict anonymous visibility?"
 
 - **Keep** → confirm, dismiss, never shown again
-- **Restrict** → sets a deny-all rule for anonymous, dismiss
+- **Restrict** → disables the seeded allow-all rule (or sets a deny-all rule for
+  anonymous), dismiss
 - Not dismissible without an explicit choice (not a toast — a modal or dedicated step)
 
 ---
@@ -115,9 +140,21 @@ Rules determine which messages are visible to which entities.
 
 ### Default (No Rule Matches) ✅
 - Messages with no matching rule are **visible to admins only**
-- TBD: flag such messages in the admin view to signal "this message is invisible to
-  others" — useful when there are other users on the instance, unnecessary noise
-  when running solo locally. Condition: only show the flag if non-admin users exist.
+- **Bootstrap seed rule**: fresh installs create a permissive `allow all → anonymous`
+  rule so the zero-config local use case works out of the box; the first-login admin
+  warning (see Access Model) restricts it. The no-rule default governs everything the
+  seed rule does not match. This resolves the former contradiction between
+  "anonymous sees everything by default" and "no-rule messages are admin-only".
+- Resolved: messages matching no rule are flagged in the admin view **only when
+  non-admin users exist** on the instance — useful signal on team deployments,
+  zero noise when running solo locally.
+
+### Rule Evaluation Timing ✅
+- Visibility rules are evaluated **at query time**, not snapshotted at ingest: changing
+  a rule immediately affects what a user sees, with no re-indexing pass needed
+- Ingest-time evaluation happens only for side effects — per-user filters and webhooks
+  fire as the message arrives; retroactive changes go through the explicit
+  "run filters on existing messages" action (see Per-User Filters)
 
 ### Rule UI ✅
 - **Condition groups** — visual builder with AND/OR logic, no typing required
@@ -138,6 +175,8 @@ Every user (including anonymous) sees messages through their own lens:
   folders serve as labels (Gmail model); IMAP-compatible without future data changes
 - **Starred** — built-in system folder (`Starred`), maps to IMAP `\Flagged`; appears
   permanently in the sidebar above user-created folders
+- **Archive** — built-in system folder (`Archive`), the target of the archive
+  action/shortcut (`e`); sits beside `Starred` in the sidebar
 - **Per-user read/unread flag** — independent across users
 - **Per-user folder assignment** — independent across users
 - **Per-user soft deletion** — removes from that user's view only
@@ -161,8 +200,9 @@ and is visible to them. Inspired by mail client filtering (Thunderbird, Apple Ma
 - Filters run per-user, in user-defined order
 - Filters are applied after visibility rules — a message must be visible to a user
   before their filters can act on it
-- Multiple filters can match the same message; all matching filters run (no stop-on-match
-  by default — TBD: add optional stop flag per filter?)
+- Multiple filters can match the same message; all matching filters run by default.
+  Each filter carries an optional **stop** flag — when set, no further filters run for
+  that message (Gmail-style)
 - Filters are evaluated on message arrival (real-time, via the same in-process event
   that drives WebSocket push) and also available as a "run filter on existing messages"
   action for retroactive application
@@ -178,6 +218,8 @@ matching standard email client behaviour.
 - Thread grouping is purely frontend — no schema changes needed beyond storing the
   raw headers (which are stored anyway)
 - Thread root is determined by the oldest message in the chain visible to the user
+  (known caveat: when visibility rules hide part of a chain, the apparent root can
+  differ between users — acceptable for a dev tool)
 
 ### Search ✅
 
@@ -188,6 +230,10 @@ Full-text search across subject, sender, recipient, and body.
 - Schema must include FTS setup from day one — retrofitting is painful
 - Search is scoped to messages visible to the current user (visibility rules apply)
 - Searches run against an index, not raw message content — index updated on ingest
+- Both engines sit behind one `SearchProvider` interface. Drizzle has **no native FTS5
+  virtual-table support** (long-open upstream issue), so the SQLite index, sync triggers
+  and backfill live in a dedicated hand-written migration — generated tooling like
+  `drizzle-sqlite-fts` can emit it as a normal drizzle-kit migration
 
 ### API Tokens ✅
 
@@ -208,8 +254,9 @@ Outbound HTTP notifications when a message arrives and matches a rule.
 - Payload: message metadata + full content as JSON
 - Configurable target URL, optional secret for HMAC signature verification
 - Delivery: at-least-once, with retry on failure (exponential backoff, configurable attempts)
-- Webhook firing is scoped by visibility rules — a webhook only fires for messages
-  that would be visible under the configured rule context
+- Each webhook is bound to an **explicit target** (a visibility rule or a named user
+  context) and fires only for messages visible under that bound context — never an
+  implicit "whatever anonymous can see"
 - Delivery log visible in admin dashboard (status, response code, timestamp)
 
 ### REST API ✅
@@ -218,7 +265,11 @@ The primary interface between the Nuxt frontend and the backend — also a first
 public API for programmatic access and CI/CD integration.
 
 - All webmail and admin operations go through the same REST API (no private back-channel)
-- Authenticated via JWT (session) or API token (Bearer)
+- Web UI sessions use **short-TTL JWT access tokens (minutes) paired with DB-backed
+  refresh tokens**: stateless request handling, but every refresh is revocable — logout,
+  account disable or credential change invalidates the stored refresh chain, so a kicked
+  user is really gone within minutes
+- API/CI access uses personal API tokens (Bearer) — see API Tokens
 - Key endpoints:
   - `GET /api/messages` — list messages (filterable by sender, recipient, subject, date)
   - `GET /api/messages/:id` — full message content + headers + attachments
@@ -233,7 +284,7 @@ public API for programmatic access and CI/CD integration.
 Standard mail-client shortcuts for keyboard-driven navigation.
 
 - `j` / `k` — next / previous message
-- `e` — archive (move to a designated archive folder)
+- `e` — archive (move to the built-in `Archive` system folder — see Folder Model)
 - `u` — mark as unread
 - `s` — star / unstar
 - `#` — delete
@@ -257,9 +308,14 @@ for scripting, CI pipelines, and terminal-native workflows.
 **Commands:**
 - `mailcollect messages` — list recent messages (filterable by sender, recipient, subject)
 - `mailcollect read <id>` — print full message content to stdout
-- `mailcollect wait` — block until a matching message arrives, then print it and exit;
-  accepts the same filter flags as `messages` (e.g. `--from noreply@stripe.com`,
-  `--to staging@myapp.com`, `--subject "Welcome"`)
+- `mailcollect wait` — **check already-stored messages first**, then block until a
+  matching *new* message arrives, then print it and exit. Backlog-first is mandatory
+  semantics: in CI the message usually lands before the wait call starts, and a
+  new-arrivals-only design would make the command racy. Accepts the same filter flags
+  as `messages` (e.g. `--from noreply@stripe.com`, `--to staging@myapp.com`,
+  `--subject "Welcome"`)
+- `mailcollect messages` and `wait` support `--json` for machine-readable output, so
+  test suites can assert on fields instead of scraping stdout
 - `mailcollect wait` exits with the message content on stdout, making it composable
   with other shell tools and trivially usable in test scripts and CI assertions
 - Optional `--timeout <seconds>` flag — exit with a non-zero code if no message arrives
@@ -294,8 +350,11 @@ directly to an IMAP mailbox, exactly as Gmail does. No data model changes needed
 
 - Configurable TTL via env variable / config
 - **Default: keep forever**
-- Purge job (cron inside container) handles cleanup when TTL is set
-- Hard delete of message + all associated per-user state
+- Optional **max message count** and **max store size** caps (oldest evicted first) —
+  a noisy dev instance can fill a laptop disk long before any TTL would trigger
+- Purge job (cron inside container) handles cleanup when TTL or caps are set
+- Hard delete removes the DB row, the on-disk `.eml`/attachment files and all associated
+  per-user state (see SMTP Ingestion & Storage)
 
 ---
 
@@ -310,9 +369,74 @@ directly to an IMAP mailbox, exactly as Gmail does. No data model changes needed
 
 ---
 
+## SMTP Ingestion & Storage ✅
+
+The ingestion path is the product's core — specified explicitly before implementation.
+
+### Ingestion
+- Libraries: `smtp-server` (protocol) + **`mailparser`** (MIME parsing), both from the
+  nodemailer ecosystem and actively maintained
+- On receive: keep the **raw MIME stream** first (backs `/raw`, `.eml` export and future
+  replay), then parse with `mailparser` for structured fields — decoded subject/from,
+  body parts, attachments
+- Configurable max message size and max recipients per message (reject over-limit at
+  SMTP level, not after accept)
+- SMTP AUTH: **open by default for local mode; AUTH required in team/production mode** —
+  an unauthenticated catcher bound to `0.0.0.0:1025` is an open spam relay
+- STARTTLS supported; plain dev connections allowed. The local quickstart binds SMTP and
+  UI ports to `127.0.0.1` by default — never accidentally exposed on the LAN
+- Duplicate `Message-ID`s are stored as separate messages (dev tools re-send the same
+  logical mail constantly); no dedup by default
+
+### Storage Layout
+- Raw `.eml` files and each attachment live on the **filesystem** (content-addressed
+  names under a data dir); the DB stores metadata + pointers only — SQLite is not a
+  MIME blob store
+- The image documents a **named volume** covering the SQLite file + data dir; losing it
+  loses everything. Backup story = copy the volume, plus a `VACUUM INTO` tip for a
+  consistent SQLite snapshot
+
+### SQLite Specifics
+- Driver: `better-sqlite3` (Drizzle-supported) with **WAL journal mode and
+  `busy_timeout` set at startup** — one process doing SMTP writes while HTTP handlers
+  read hits default-locking pain otherwise
+
+### Operations
+- `GET /healthz` liveness endpoint
+- Optional Prometheus metrics endpoint (`/metrics`): messages received, store size,
+  webhook queue depth — off by default
+- Structured JSON logs via pino (Fastify's native logger)
+- **Single-process constraint is explicit**: in-process pub/sub means one container,
+  no replicas — a documented product boundary, not an accident
+- Retention purge + webhook retries run inside the same process (see Message Retention)
+
+### Security Baseline
+- Passwords hashed with argon2id
+- Session cookies: SameSite + Secure when TLS is on; CSRF protection on
+  cookie-authenticated state-changing routes (Bearer routes exempt)
+- Rendered HTML emails: sandboxed iframe + strict CSP, no external resources
+  (already specced in Message Preview)
+- Audit log for admin-level actions (user/rule/group changes, forwards) — who, when,
+  what, not just forwarding
+
+---
+
 ## Future Implementations
 
 Ideas captured for future versions. All considered desirable — prioritisation TBD.
+
+---
+
+### POP3 Server (milestone before full IMAP)
+
+Serve each user's mailbox over POP3 — roughly 10% of full-IMAP effort, and it covers
+the common "open my trapped mail in Thunderbird/Apple Mail" use case. Mailpit ships
+POP3 for exactly this reason.
+
+- Read-only pull of the user's messages; POP3 has no folders, so v1 = Inbox only
+  (or one POP3 mailbox per folder, config choice)
+- Per-user POP3 credentials + shared anonymous credential
+- Same network-exposure guardrails as SMTP: localhost by default, credentials in team mode
 
 ---
 
@@ -324,8 +448,11 @@ mail client (Thunderbird, Apple Mail, Outlook, etc.).
 - Each user's folders map directly to IMAP mailboxes (data model already compatible)
 - Per-user flags (`\Seen`, `\Flagged`, `\Deleted`) map to existing per-user state
 - Anonymous user accessible via a shared IMAP credential
-- High implementation complexity — plan for a dedicated milestone
-- Libraries: `imapflow`, or a custom server using `node-imap-server`
+- High implementation complexity — plan for a dedicated milestone; the POP3 milestone
+  above ships the read-only use case first
+- Libraries: **note — `imapflow` is an IMAP *client*, not a server** (wrong tool here).
+  Server-side options in Node are thin: `nodemailer/imap-server` (low-level protocol
+  layer) or a custom implementation built on `mailsplit`
 
 ---
 
@@ -397,7 +524,8 @@ Richer handling of message attachments beyond download links.
 - PDF preview (browser-native)
 - Download individual attachments
 - List all attachments with filename, size, and MIME type in a dedicated panel
-- Attachments stored separately from message body in the DB / filesystem
+- Attachment *storage* is already decided (filesystem + DB metadata, see SMTP Ingestion
+  & Storage) — this milestone is purely about rendering and previews
 
 ---
 
@@ -462,13 +590,13 @@ Surface a deliverability score for each message.
 
 ### Scriptable Rules
 
-Sandboxed JavaScript snippet as a rule condition, for cases the condition group
-builder cannot express.
+~~Removed from consideration.~~
 
-- `(message) => message.headers['X-Tenant-ID'] === process.env.TENANT`
-- Runs in a secure sandbox (e.g. `vm2` or a Worker thread with resource limits)
-- Available as an additional condition type alongside the visual builder
-- Power-user feature; documented clearly as advanced
+Sandboxed user-supplied JavaScript is a security liability with no clean answer in Node:
+`vm2` is deprecated/unmaintained with known escape CVEs, and QuickJS/Worker sandboxes are
+real ongoing maintenance effort. The `matches_regex` operator plus JSON/YAML raw edit
+mode already cover the realistic cases. Reconsider only if users demonstrably hit the
+wall — and then with QuickJS, never `vm`.
 
 ---
 
@@ -499,10 +627,6 @@ A companion browser extension for developers.
 
 ---
 
-*Last updated: 2026-05-15*
-
----
-
 ## Repository Structure ✅
 
 ### 1. Main monorepo — `mailcollect/mailcollect`
@@ -510,7 +634,7 @@ A companion browser extension for developers.
 /
 ├── backend/       # HTTP API + SMTP ingestion server (Node.js / Fastify)
 ├── app/           # Webmail client + admin UI (Nuxt)
-└── docs/          # Project documentation (VitePress or plain markdown)
+└── docs/          # Project documentation (VitePress)
 ```
 - `pnpm workspaces` for package management
 - Shared TypeScript types between `backend/` and `app/`
@@ -529,13 +653,16 @@ Both the webmail+admin app (monorepo) and the website (separate repo).
 
 ### Backend — Node.js + Fastify
 - **Fastify**: HTTP API framework
-  - `@fastify/jwt` — stateless auth for API
+  - `@fastify/jwt` — short-TTL access tokens paired with DB-backed, revocable refresh
+    tokens (see REST API → auth)
   - `@fastify/websocket` — live message push (wraps `ws`)
   - `@fastify/cors`, `@fastify/rate-limit` — standard concerns
   - JSON schema validation built-in (ajv) — input validation on all routes
   - Plugin system for clean auth/ACL decorators on routes
 - **smtp-server** (nodemailer ecosystem) — SMTP ingestion, runs as a separate TCP
   server in the same Node process, started/stopped via Fastify lifecycle hooks
+- **mailparser** (nodemailer ecosystem) — MIME parsing on ingest: decoded headers,
+  body parts, attachments (see SMTP Ingestion & Storage)
 - In-process EventEmitter for pub/sub between SMTP server and WebSocket push
 
 ### ORM — Drizzle ✅
@@ -548,18 +675,29 @@ Both the webmail+admin app (monorepo) and the website (separate repo).
 |---|---|
 | **SQLite** | Default — ships inside Docker container, zero config |
 | **PostgreSQL** | Recommended for production / team deployments |
-| MySQL/MariaDB | Bonus if Drizzle supports it without extra effort |
+| SQLite driver | `better-sqlite3` + **WAL mode** (see SMTP Ingestion & Storage) |
+| MySQL/MariaDB | Deferred to community contributions (FTS differs again — not free) |
 
 ---
 
 ## Open Questions
 
 - [x] Rule UI: condition groups (visual AND/OR groups, no expression language)
-- [ ] Admin flag for "no-rule" messages: show only when non-admin users exist? Always? TBD.
-- [ ] IMAP: target version?
 - [x] First admin bootstrap: env variable (first-run seed) + setup wizard (/setup) + CLI — all three implemented
-- [ ] MySQL/MariaDB: explicitly support or leave as community contribution?
+- [x] Default-visibility contradiction: resolved by the **bootstrap seed rule**
+  (allow-all → anonymous, flipped by the first-admin modal)
+- [x] "No-rule" message flag: shown only when non-admin users exist on the instance
+- [x] MySQL/MariaDB: deferred to community contributions
+- [x] Session model: short-TTL JWT + DB-backed revocable refresh tokens
+- [x] Raw messages/attachments: filesystem volume + DB metadata (volume documented)
+- [x] Scriptable Rules: removed (regex + YAML raw mode cover it)
+- [x] Filter stop flag: added, per filter
+- [x] Docs tooling: VitePress
+- [ ] IMAP target version — POP3 milestone agreed as the lighter step first
+- [ ] Mailpit-parity table stakes (link check, screenshots, chaos mode): which, if any,
+      make it into v1 vs. fast-follow
 
 ---
 
-*Last updated: 2026-05-15*
+*Last updated: 2026-12-14 — review pass; decisions locked via interactive session.
+Baseline (2026-05-15, drafted with a previous LLM) preserved in git history: commit 905d21d.*
