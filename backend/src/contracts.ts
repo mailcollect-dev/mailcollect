@@ -1,0 +1,65 @@
+// Integrator-owned internal seams. Modules depend on these interfaces only.
+import type { ConditionGroup, ErrorEnvelope, FilterAction, ListQuery,
+  ListResult, MessageDetail, MessageStatePatch, VisibilityRule, WsEvent } from '@mailcollect/shared'
+
+export interface AppEnv { NODE_ENV: string; DATA_DIR: string; DB_URL: string; SMTP_HOST: string; SMTP_PORT: number;
+  HTTP_PORT: number; JWT_SECRET: string; ADMIN_EMAIL?: string; ADMIN_PASSWORD?: string;
+  MAX_MESSAGE_SIZE: number; SMTP_AUTH: boolean; TZ: string }
+
+// ---- storage ----
+export interface StoredMessageMeta {
+  id: string; rawPath: string; receivedAt: string // ISO-8601 UTC
+  from: string; to: string[]; cc: string[]; bcc: string[]; subject: string
+  messageId: string | null; inReplyTo: string | null; references: string[]
+  size: number; snippet: string; attachments: { id: string; path: string; filename: string; mimeType: string; size: number }[]
+}
+export interface UserStateRow { read: boolean; deleted: boolean; starred: boolean; folderIds: string[] }
+export interface UserStore {
+  getUserByEmail(email: string): Promise<{ id: string; email: string; passwordHash: string; role: 'admin' | 'user'; enabled: boolean } | null>
+  createRefreshSession(userId: string): Promise<{ tokenId: string; secret: string }>
+  validateRefreshSession(tokenId: string, secret: string): Promise<{ userId: string } | null>
+  revokeAllSessions(userId: string): Promise<void>
+  verifyApiToken(token: string): Promise<{ userId: string; role: 'admin' | 'user' } | null>
+}
+export interface MessageStore {
+  insert(meta: StoredMessageMeta): Promise<void>
+  getDetail(id: string): Promise<StoredMessageMeta | null>
+  list(userId: string, q: ListQuery): Promise<ListResult> // visibility already applied via rules
+  state(userId: string, messageId: string): Promise<UserStateRow | null>
+  setState(userId: string, messageId: string, patch: MessageStatePatch): Promise<void>
+  softDelete(userId: string, messageId: string): Promise<void>
+  visibleTo(userId: string, messageId: string): Promise<boolean>
+}
+export interface SearchProvider {
+  index(meta: StoredMessageMeta): Promise<void>
+  search(userId: string, term: string, limit: number): Promise<string[]> // ordered message ids, visibility-scoped
+}
+export interface FolderStore { ensureSystemFolders(userId: string): Promise<void> }
+
+// ---- event bus ----
+export type BusEvents = {
+  message_ingested: { meta: StoredMessageMeta }
+  state_changed: { userId: string; messageId: string }
+  rule_changed: Record<string, never>
+  webhook_due: { webhookId: string; meta: StoredMessageMeta }
+}
+export interface EventBus {
+  emit<K extends keyof BusEvents>(event: K, payload: BusEvents[K]): void
+  on<K extends keyof BusEvents>(event: K, handler: (p: BusEvents[K]) => void | Promise<void>): void
+}
+
+// ---- rules engine (pure) ----
+export interface ParsedEmail { from: string; to: string[]; cc: string[]; bcc: string[];
+  subject: string; body: string; headers: Record<string, string> }
+export interface RulesEngine {
+  matches(group: ConditionGroup, email: ParsedEmail): boolean
+  visibilityFor(message: ParsedEmail, rules: VisibilityRule[]): {
+    anonymous: boolean; users: Record<string, boolean> }
+  applyFilterActions(actions: FilterAction[]): void // executed by caller via MessageStore
+}
+
+// ---- realtime ----
+export interface RealtimeHub { broadcast(userId: string, ev: WsEvent): void; broadcastAll(ev: WsEvent): void }
+
+// ---- config/health ----
+export interface Health { ok: boolean; checks: Record<string, 'ok' | 'degraded' | 'down'> }
