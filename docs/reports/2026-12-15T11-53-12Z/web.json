@@ -1,0 +1,69 @@
+{
+  "suite": "web",
+  "status": "crashed",
+  "error": "Error: login did not redirect after 3 attempts",
+  "records": [
+    {
+      "route": "index",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "finalUrl": "http://localhost:3105/inbox",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T11-53-12Z\\shots\\index-1440x900.png"
+      ]
+    },
+    {
+      "route": "inbox",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "messageRows": 52,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T11-53-12Z\\shots\\inbox-1440x900.png"
+      ]
+    },
+    {
+      "route": "message-detail-msg_055",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T11-53-12Z\\shots\\message-detail-msg_055-1440x900--html.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T11-53-12Z\\shots\\message-detail-msg_055-1440x900--text.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T11-53-12Z\\shots\\message-detail-msg_055-1440x900--raw.png"
+      ],
+      "rawTabContainsMessageId": true
+    },
+    {
+      "route": "settings",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T11-53-12Z\\shots\\settings-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-users",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null
+    }
+  ]
+}

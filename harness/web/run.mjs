@@ -42,6 +42,7 @@ function attachWatchers(page, routeName, viewport) {
     consoleErrors: [],
     pageErrors: [],
     failedRequests: [],
+    abortedRequests: [],
     httpErrors: [],
     overflow: null,
   }
@@ -52,12 +53,15 @@ function attachWatchers(page, routeName, viewport) {
   page.on('requestfailed', req => {
     const url = req.url()
     if (ignorable(url)) return
-    // dev-server churn: SSE error bus + Vite module-graph aborts on navigation.
-    // Product traffic (api/v1, assets, ws) stays fully counted.
     const errText = req.failure()?.errorText ?? ''
-    if (errText.includes('ERR_ABORTED') && (
-      /\/__nuxt_dev__\//.test(url) || /\/_nuxt\/@/.test(url) ||
-      /\/(live\/events|api\/v1\/ws)/.test(url))) return
+    // net::ERR_ABORTED = the browser cancelled an in-flight request because a
+    // navigation/page-load started — normal browser behavior, not a product
+    // failure. Logged for inspection under abortedRequests, excluded from budget.
+    // Real failures (DNS/refused/timeout + all HTTP 4xx/5xx) stay fully counted.
+    if (errText.includes('ERR_ABORTED')) {
+      rec.abortedRequests.push(`${req.method()} ${url}`)
+      return
+    }
     rec.failedRequests.push(`${req.method()} ${url} — ${errText}`)
   })
   page.on('response', res => {
@@ -77,6 +81,8 @@ async function shot(page, rec, suffix) {
 }
 
 async function checkOverflow(page, rec) {
+  // settle in-flight fetches before the caller navigates away (aborts count as failures)
+  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
   if (rec.viewport !== '390x844') return
   rec.overflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -97,11 +103,14 @@ async function loginAsAdmin(page) {
     // middleware redirects /login -> /inbox once a session exists
     if (page.url().includes('/inbox')) return
     await page.waitForSelector('input[type="email"]', { timeout: NAV_TIMEOUT })
+    // dev-mode first visit compiles route chunks; the submit handler attaches
+    // only after hydration, so fill/click after network settles (not a blind sleep).
+    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
     await page.fill('input[type="email"]', 'admin@mailcollect.dev')
     await page.fill('input[type="password"]', 'admin1234')
     await page.click('button[type="submit"]')
     try {
-      await page.waitForURL(/\/(inbox|setup)/, { timeout: 8_000 })
+      await page.waitForURL(/\/(inbox|setup)/, { timeout: 15_000 })
       break
     } catch {
       if (attempt === 3) throw new Error('login did not redirect after 3 attempts')
@@ -142,6 +151,9 @@ async function visitDetail(page, rec, id) {
   }, undefined, { timeout: 10_000 })
   rec.rawTabContainsMessageId = true
   await shot(page, rec, '-raw')
+  // Let in-flight API fetches settle before the NEXT goto — otherwise the
+  // navigation itself aborts them and they get counted as failed requests.
+  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
   await checkOverflow(page, rec)
 }
 

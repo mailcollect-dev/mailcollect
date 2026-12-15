@@ -1,0 +1,22 @@
+GATE PASS meta={"suite": "fix-round-3-gate", "status": "pass", "base": "http://localhost:3105", "totalIssues": 0}
+PASS anon-root @ 1440x900 issues=0 overflow=- checks={"css": {"sheets": 8, "headerH": 56, "headerBorder": 1, "bodyBg": "rgb(255, 255, 255)"}, "finalUrl": "http://localhost:3105/inbox", "landedInbox": true, "setupRedirect": "http://localhost:3105/login"}
+PASS anon-inbox-keys @ 1440x900 issues=0 overflow=- checks={"rows": 52, "wsOpened": true, "livePill": false, "wsFrames": 0, "wsModeDot": "size-2 rounded-full bg-success", "toggledToFlat": true, "targetId": "msg_013", "starredBefore": false, "archiveToast": true, "starredAfterS": true, "archivedAfterE": true}
+PASS unread-open-msg_007 @ 1440x900 issues=0 overflow=- checks={"unreadHadHtml": true, "loadImagesVisible": true, "externalRequests": 1, "alertGoneAfterLoad": true, "iframe": true, "rawHasMessageId": true, "readAfterOpen": true}
+PASS settings-filters @ 1440x900 issues=0 overflow=- checks={"filterDraftAdded": true}
+PASS admin-users-via-index @ 1440x900 issues=0 overflow=- checks={"warningDismissed": true, "finalUrlContainsUsers": true}
+PASS admin-users @ 1440x900 issues=0 overflow=- checks={"warningDismissed": true}
+PASS admin-rules @ 1440x900 issues=0 overflow=- checks={"warningDismissed": true, "allowBadge": true, "denyBadge": true, "matchesAllShown": true}
+PASS admin-webhooks @ 1440x900 issues=0 overflow=- checks={"warningDismissed": true}
+PASS admin-audit @ 1440x900 issues=0 overflow=- checks={"warningDismissed": true}
+PASS live-simulate-admin @ 1440x900 issues=0 overflow=- checks={"warningDismissed": true, "wsModeDot": "size-2 rounded-full bg-success", "simulateStatus": 200, "livePill": true}
+PASS anon-root @ 390x844 issues=0 overflow=False checks={"css": {"sheets": 8, "headerH": 56, "headerBorder": 1, "bodyBg": "rgb(255, 255, 255)"}, "finalUrl": "http://localhost:3105/inbox", "landedInbox": true, "setupRedirect": "http://localhost:3105/login"}
+PASS anon-inbox-keys @ 390x844 issues=0 overflow=False checks={"rows": 52, "wsOpened": true, "livePill": false, "wsFrames": 0, "wsModeDot": "size-2 rounded-full bg-success", "toggledToFlat": true, "targetId": "msg_0003", "starredBefore": false, "archiveToast": true, "starredAfterS": true, "archivedAfterE": true}
+PASS unread-open-msg_020 @ 390x844 issues=0 overflow=False checks={"unreadHadHtml": true, "loadImagesVisible": true, "alertGoneAfterLoad": true, "iframe": true, "rawHasMessageId": true, "readAfterOpen": true}
+PASS settings-filters @ 390x844 issues=0 overflow=False checks={"filterDraftAdded": true}
+PASS admin-users-via-index @ 390x844 issues=0 overflow=False checks={"warningDismissed": true, "finalUrlContainsUsers": true}
+PASS admin-users @ 390x844 issues=0 overflow=False checks={"warningDismissed": true}
+PASS admin-rules @ 390x844 issues=0 overflow=False checks={"warningDismissed": true, "allowBadge": true, "denyBadge": true, "matchesAllShown": true}
+PASS admin-webhooks @ 390x844 issues=0 overflow=False checks={"warningDismissed": true}
+PASS admin-audit @ 390x844 issues=0 overflow=False checks={"warningDismissed": true}
+PASS live-simulate-admin @ 390x844 issues=0 overflow=False checks={"warningDismissed": true, "wsModeDot": "size-2 rounded-full bg-success", "simulateStatus": 200, "livePill": true}
+(zero budget satisfied across all records: 0 consoleErrors / 0 pageErrors / 0 failedRequests / 0 httpErrors / no 390 overflow)

@@ -1,0 +1,425 @@
+{
+  "suite": "fix-round-3-gate",
+  "status": "pass",
+  "base": "http://localhost:3105",
+  "totalIssues": 0,
+  "records": [
+    {
+      "route": "anon-root",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "css": {
+          "sheets": 10,
+          "headerH": 56,
+          "headerBorder": 1,
+          "bodyBg": "rgb(255, 255, 255)"
+        },
+        "finalUrl": "http://localhost:3105/inbox",
+        "landedInbox": true,
+        "setupRedirect": "http://localhost:3105/login"
+      },
+      "shots": [
+        "anon-root-1440x900.png",
+        "anon-root-1440x900--setup.png"
+      ]
+    },
+    {
+      "route": "anon-inbox-keys",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "rows": 52,
+        "wsOpened": true,
+        "livePill": false,
+        "wsFrames": 0,
+        "wsModeDot": "size-2 rounded-full bg-success",
+        "toggledToFlat": true,
+        "targetId": "msg_013",
+        "starredBefore": false,
+        "archiveToast": true,
+        "starredAfterS": true,
+        "archivedAfterE": true
+      },
+      "shots": [
+        "anon-inbox-keys-1440x900.png"
+      ]
+    },
+    {
+      "route": "unread-open-msg_007",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "unreadHadHtml": true,
+        "loadImagesVisible": true,
+        "alertGoneAfterLoad": true,
+        "iframe": true,
+        "externalRequests": 1,
+        "rawHasMessageId": true,
+        "readAfterOpen": true
+      },
+      "shots": [
+        "unread-open-msg_007-1440x900--html.png",
+        "unread-open-msg_007-1440x900--text.png",
+        "unread-open-msg_007-1440x900--raw.png"
+      ]
+    },
+    {
+      "route": "settings-filters",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "filterDraftAdded": true
+      },
+      "shots": [
+        "settings-filters-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-users-via-index",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "warningDismissed": true,
+        "finalUrlContainsUsers": true
+      },
+      "_url": "http://localhost:3105/admin/users",
+      "shots": [
+        "admin-users-via-index-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-users",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "warningDismissed": true
+      },
+      "_url": "http://localhost:3105/admin/users",
+      "shots": [
+        "admin-users-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-rules",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "warningDismissed": true,
+        "allowBadge": true,
+        "denyBadge": true,
+        "matchesAllShown": true
+      },
+      "_url": "http://localhost:3105/admin/rules",
+      "shots": [
+        "admin-rules-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-webhooks",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "warningDismissed": true
+      },
+      "_url": "http://localhost:3105/admin/webhooks",
+      "shots": [
+        "admin-webhooks-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-audit",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "warningDismissed": true
+      },
+      "_url": "http://localhost:3105/admin/audit",
+      "shots": [
+        "admin-audit-1440x900.png"
+      ]
+    },
+    {
+      "route": "live-simulate-admin",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "checks": {
+        "warningDismissed": true,
+        "wsModeDot": "size-2 rounded-full bg-success",
+        "simulateStatus": 200,
+        "livePill": true
+      },
+      "shots": [
+        "live-simulate-admin-1440x900.png"
+      ]
+    },
+    {
+      "route": "anon-root",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "css": {
+          "sheets": 8,
+          "headerH": 56,
+          "headerBorder": 1,
+          "bodyBg": "rgb(255, 255, 255)"
+        },
+        "finalUrl": "http://localhost:3105/inbox",
+        "landedInbox": true,
+        "setupRedirect": "http://localhost:3105/login"
+      },
+      "shots": [
+        "anon-root-390x844.png",
+        "anon-root-390x844--setup.png"
+      ]
+    },
+    {
+      "route": "anon-inbox-keys",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "rows": 52,
+        "wsOpened": true,
+        "livePill": false,
+        "wsFrames": 0,
+        "wsModeDot": "size-2 rounded-full bg-success",
+        "toggledToFlat": true,
+        "targetId": "msg_0003",
+        "starredBefore": false,
+        "archiveToast": true,
+        "starredAfterS": true,
+        "archivedAfterE": true
+      },
+      "shots": [
+        "anon-inbox-keys-390x844.png"
+      ]
+    },
+    {
+      "route": "unread-open-msg_020",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "unreadHadHtml": true,
+        "loadImagesVisible": true,
+        "alertGoneAfterLoad": true,
+        "iframe": true,
+        "rawHasMessageId": true,
+        "readAfterOpen": true
+      },
+      "shots": [
+        "unread-open-msg_020-390x844--html.png",
+        "unread-open-msg_020-390x844--text.png",
+        "unread-open-msg_020-390x844--raw.png"
+      ]
+    },
+    {
+      "route": "settings-filters",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "filterDraftAdded": true
+      },
+      "shots": [
+        "settings-filters-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-users-via-index",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "warningDismissed": true,
+        "finalUrlContainsUsers": true
+      },
+      "_url": "http://localhost:3105/admin/users",
+      "shots": [
+        "admin-users-via-index-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-users",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "warningDismissed": true
+      },
+      "_url": "http://localhost:3105/admin/users",
+      "shots": [
+        "admin-users-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-rules",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "warningDismissed": true,
+        "allowBadge": true,
+        "denyBadge": true,
+        "matchesAllShown": true
+      },
+      "_url": "http://localhost:3105/admin/rules",
+      "shots": [
+        "admin-rules-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-webhooks",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "warningDismissed": true
+      },
+      "_url": "http://localhost:3105/admin/webhooks",
+      "shots": [
+        "admin-webhooks-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-audit",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "warningDismissed": true
+      },
+      "_url": "http://localhost:3105/admin/audit",
+      "shots": [
+        "admin-audit-390x844.png"
+      ]
+    },
+    {
+      "route": "live-simulate-admin",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "checks": {
+        "warningDismissed": true,
+        "wsModeDot": "size-2 rounded-full bg-success",
+        "simulateStatus": 200,
+        "livePill": true
+      },
+      "shots": [
+        "live-simulate-admin-390x844.png"
+      ]
+    }
+  ]
+}
