@@ -12,7 +12,7 @@ export function usePrefs() {
 
   async function load(force = false) {
     if (loaded.value && !force) return
-    prefs.value = await apiFetch<Prefs>('/api/v1/me/prefs')
+    prefs.value = await apiFetch<Prefs>('/api/v1/auth/me/preferences')
     loaded.value = true
     applyTheme(prefs.value.theme)
   }
@@ -28,7 +28,7 @@ export function usePrefs() {
     prefs.value = { ...prefs.value, ...patch }
     if (patch.theme) applyTheme(patch.theme)
     try {
-      prefs.value = await apiFetch<Prefs>('/api/v1/me/prefs', { method: 'PATCH', body: patch })
+      prefs.value = await apiFetch<Prefs>('/api/v1/auth/me/preferences', { method: 'PATCH', body: patch })
       if (patch.theme) applyTheme(patch.theme)
     } catch {
       // local value already optimistic; mock will persist on next successful patch

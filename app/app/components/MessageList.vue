@@ -41,7 +41,7 @@ function toggle(id: string) {
       </UAlert>
     </div>
 
-    <UEmptyState
+    <EmptyState
       v-else-if="!items.length && !threads.length"
       color="neutral"
       :title="q ? 'No results' : folder === 'starred' ? 'Nothing starred' : folder === 'archive' ? 'Archive is empty' : 'Inbox zero'"
@@ -52,7 +52,7 @@ function toggle(id: string) {
       <template #actions>
         <UButton size="sm" variant="soft" color="neutral" label="Refresh" icon="i-lucide-rotate-cw" @click="load" />
       </template>
-    </UEmptyState>
+    </EmptyState>
 
     <div v-else class="overflow-y-auto" role="list">
       <template v-if="threading">

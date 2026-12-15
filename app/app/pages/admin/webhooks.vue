@@ -158,7 +158,7 @@ async function doDelete() {
 
     <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" title="Could not load webhooks" :description="error" class="mb-3" />
     <div v-if="loading" class="space-y-2"><USkeleton v-for="i in 3" :key="i" class="h-16 w-full rounded-lg" /></div>
-    <UEmptyState v-else-if="!webhooks.length" icon="i-lucide-webhook" color="neutral" title="No webhooks" description="Configure a webhook to get HTTP notifications on new matching mail." />
+    <EmptyState v-else-if="!webhooks.length" icon="i-lucide-webhook" color="neutral" title="No webhooks" description="Configure a webhook to get HTTP notifications on new matching mail." />
 
     <div v-else class="space-y-2">
       <UCard v-for="w in webhooks" :key="w.id">
@@ -184,7 +184,7 @@ async function doDelete() {
         <div v-if="deliveriesLoading" class="space-y-2">
           <USkeleton v-for="i in 5" :key="i" class="h-12 w-full rounded" />
         </div>
-        <UEmptyState v-else-if="!deliveries.length" icon="i-lucide-inbox" color="neutral" title="No deliveries yet" />
+        <EmptyState v-else-if="!deliveries.length" icon="i-lucide-inbox" color="neutral" title="No deliveries yet" />
         <div v-else class="space-y-2">
           <div
             v-for="d in deliveries" :key="d.id"

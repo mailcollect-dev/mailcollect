@@ -1,0 +1,2 @@
+//# allFunctionsCalledOnLoad
+import{Dn as e,Lt as t,On as n,W as r,_t as i,an as a,g as o,hn as s,nn as c,zt as l}from"#entry";var u={base:`animate-pulse rounded-md bg-elevated`},d={__name:`USkeleton`,props:{as:{type:null,required:!1},class:{type:null,required:!1}},setup(d){let f=d,p=i(),m=t(()=>o({extend:o(u),...p.ui?.skeleton||{}}));return(t,i)=>(c(),l(e(r),{as:d.as,"aria-busy":`true`,"aria-label":`loading`,"aria-live":`polite`,role:`alert`,class:n(m.value({class:f.class}))},{default:s(()=>[a(t.$slots,`default`)]),_:3},8,[`as`,`class`]))}};export{d as t};

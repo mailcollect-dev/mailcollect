@@ -225,7 +225,7 @@ const themes: Array<{ value: ThemePref; label: string }> = [
         <USkeleton v-for="i in 2" :key="i" class="h-40 w-full rounded-lg" />
       </div>
 
-      <UEmptyState
+      <EmptyState
         v-else-if="!drafts.length"
         icon="i-lucide-filter"
         color="neutral"

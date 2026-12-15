@@ -165,7 +165,7 @@ async function toggleEnabled(r: VisibilityRule) {
     <div v-if="loading" class="space-y-3">
       <USkeleton v-for="i in 3" :key="i" class="h-28 w-full rounded-lg" />
     </div>
-    <UEmptyState v-else-if="!rules.length" icon="i-lucide-shield" color="neutral" title="No rules" description="Without rules, only admins see messages." />
+    <EmptyState v-else-if="!rules.length" icon="i-lucide-shield" color="neutral" title="No rules" description="Without rules, only admins see messages." />
 
     <div v-else class="space-y-3">
       <UCard v-for="r in rules" :key="r.id">

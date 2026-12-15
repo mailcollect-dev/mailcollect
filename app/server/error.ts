@@ -16,6 +16,12 @@ interface EnvelopeError extends Error {
 }
 
 export default defineNitroErrorHandler((error: EnvelopeError, event) => {
+  // WebSocket upgrade path: h3's websocket route answers the upgrade request
+  // with a 426 "base response" that crossws turns into the 101 handshake.
+  // Serializing an error body here rebuilds the response, drops the ws hooks
+  // crossws reads back, and the browser sees an opaque 426 — so leave
+  // upgrade requests untouched for crossws to complete.
+  if ((getHeader(event, 'upgrade') ?? '').toLowerCase() === 'websocket') return
   const fromHandler = error?.data?.error
   const knownCodes = Object.keys(ERROR_HTTP_STATUS)
   const fallback = STATUS_TO_CODE[error?.statusCode ?? 500] ?? 'INTERNAL'

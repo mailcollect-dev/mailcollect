@@ -92,7 +92,7 @@ async function doDelete() {
 
     <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" title="Could not load groups" :description="error" class="mb-3" />
     <div v-if="loading" class="space-y-2"><USkeleton v-for="i in 3" :key="i" class="h-20 w-full rounded-lg" /></div>
-    <UEmptyState v-else-if="!groups.length" icon="i-lucide-users" color="neutral" title="No groups" description="Create a group to target visibility rules at a team." />
+    <EmptyState v-else-if="!groups.length" icon="i-lucide-users" color="neutral" title="No groups" description="Create a group to target visibility rules at a team." />
 
     <div v-else class="space-y-2">
       <UCard v-for="g in groups" :key="g.id">

@@ -17,7 +17,7 @@ async function submit() {
   if (password.value !== confirm.value) { error.value = 'Passwords do not match'; return }
   busy.value = true
   try {
-    await $fetch('/api/v1/setup/create-admin', {
+    await $fetch('/api/v1/auth/create-admin', {
       method: 'POST',
       body: { email: email.value, password: password.value, name: name.value || undefined },
     })

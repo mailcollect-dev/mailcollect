@@ -167,7 +167,7 @@ async function markUnread() {
           >
             <UIcon :name="t.icon" class="size-4" /> {{ t.label }}
           </button>
-          <USpan class="ml-auto text-xs text-dimmed hidden sm:inline">last-used tab remembered</USpan>
+          <span class="ml-auto text-xs text-dimmed hidden sm:inline">last-used tab remembered</span>
         </div>
       </div>
 
@@ -187,7 +187,7 @@ async function markUnread() {
             </template>
           </UAlert>
           <MessageHtmlPane v-if="detail.htmlBody" :html="detail.htmlBody" :allow-images="allowImages" />
-          <UEmptyState v-else icon="i-lucide-file-x" color="neutral" title="No HTML part" description="This message has no text/html body part." class="py-10" />
+          <EmptyState v-else icon="i-lucide-file-x" color="neutral" title="No HTML part" description="This message has no text/html body part." class="py-10" />
         </div>
 
         <div v-else-if="activeTab === 'text'">
@@ -195,7 +195,7 @@ async function markUnread() {
             <UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" @click="copyText(detail.textBody ?? '', 'Text')">Copy</UButton>
           </div>
           <pre v-if="detail.textBody" class="whitespace-pre-wrap break-words font-mono text-sm leading-6">{{ detail.textBody }}</pre>
-          <UEmptyState v-else icon="i-lucide-file-x" color="neutral" title="No plain-text part" description="This message has no text/plain body part." class="py-10" />
+          <EmptyState v-else icon="i-lucide-file-x" color="neutral" title="No plain-text part" description="This message has no text/plain body part." class="py-10" />
         </div>
 
         <div v-else>

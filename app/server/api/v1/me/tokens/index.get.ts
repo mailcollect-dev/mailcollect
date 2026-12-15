@@ -1,10 +1,2 @@
-import type { ApiTokenInfo } from '#shared/types'
-import { requireAuthed } from '../../../../utils/auth'
-import { db } from '../../../../utils/store'
-
-// Self-service API tokens (ARCHITECTURE §3 / PROJECT_NOTES "API Tokens").
-// GET lists the caller's own tokens (metadata only — plaintext never returned).
-export default defineEventHandler((event): ApiTokenInfo[] => {
-  const user = requireAuthed(event)
-  return db().tokens.filter(t => t.userId === user.id).map(t => t.info)
-})
+// Deprecated alias → canonical GET /auth/tokens (kept for wave-3 transition).
+export { default } from '../../auth/tokens/index.get.ts'

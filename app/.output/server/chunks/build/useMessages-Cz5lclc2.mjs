@@ -1,0 +1,156 @@
+import { ag as useState, af as usePrefs, v as vue_exports, g as apiFetch, h as errMessage } from '../virtual/entry.mjs';
+import { u as useFolders } from './useFolders-DjPl1377.mjs';
+
+// app/composables/useMessages.ts
+function useMessages() {
+	const folder = useState("view-folder", () => "inbox");
+	const q = useState("view-q", () => "");
+	const items = useState("msg-items", () => []);
+	const threads = useState("msg-threads", () => []);
+	const loading = useState("msg-loading", () => false);
+	const error = useState("msg-error", () => "");
+	const total = useState("msg-total", () => 0);
+	const newCount = useState("msg-new", () => 0);
+	const { prefs } = usePrefs();
+	const { archiveId } = useFolders();
+	const threading = (0, vue_exports.computed)(() => prefs.value.threadingEnabled && q.value === "");
+	async function load() {
+		loading.value = true;
+		error.value = "";
+		try {
+			if (q.value) {
+				const res = await apiFetch("/api/v1/search", { query: {
+					q: q.value,
+					...folder.value !== "inbox" ? { folder: folder.value } : {}
+				} });
+				items.value = res.items;
+				threads.value = [];
+				total.value = res.total;
+			} else if (threading.value) {
+				threads.value = await apiFetch("/api/v1/threads", { query: {
+					folder: folder.value,
+					limit: 100
+				} });
+				items.value = [];
+				total.value = threads.value.reduce((n, t) => n + t.messages.length, 0);
+			} else {
+				const res = await apiFetch("/api/v1/messages", { query: {
+					folder: folder.value,
+					limit: 100
+				} });
+				items.value = res.items;
+				threads.value = [];
+				total.value = res.total;
+			}
+			newCount.value = 0;
+		} catch (e) {
+			error.value = errMessage(e);
+		} finally {
+			loading.value = false;
+		}
+	}
+	function allItems() {
+		if (threading.value) return threads.value.flatMap((t) => t.messages);
+		return items.value;
+	}
+	function findItem(id) {
+		return allItems().find((m) => m.id === id);
+	}
+	/** optimistic local mutation across flat list + thread groups */
+	function mutate(id, fn) {
+		items.value = items.value.map((m) => m.id === id ? fn(m) : m);
+		threads.value = threads.value.map((t) => ({
+			...t,
+			messages: t.messages.map((m) => m.id === id ? fn(m) : m)
+		}));
+	}
+	async function patchState(id, body, local) {
+		const prev = findItem(id);
+		if (!prev) return;
+		const snapshot = { ...prev };
+		mutate(id, local);
+		try {
+			await apiFetch(`/api/v1/messages/${id}/state`, {
+				method: "PATCH",
+				body
+			});
+		} catch (e) {
+			mutate(id, () => snapshot);
+			throw new Error(errMessage(e));
+		}
+	}
+	/** merge fields into locally cached copies (list + threads) without an API call */
+	function localUpdate(id, fields) {
+		mutate(id, (m) => ({
+			...m,
+			...fields
+		}));
+	}
+	async function toggleStar(id) {
+		const cur = findItem(id);
+		if (!cur) return;
+		await patchState(id, { starred: !cur.starred }, (m) => ({
+			...m,
+			starred: !m.starred
+		}));
+	}
+	async function setRead(id, read) {
+		await patchState(id, { read }, (m) => ({
+			...m,
+			read
+		}));
+	}
+	async function archive(id) {
+		const cur = findItem(id);
+		if (!cur || !archiveId.value || cur.folderIds.includes(archiveId.value)) return;
+		const next = [...cur.folderIds, archiveId.value];
+		await patchState(id, { folderIds: next }, (m) => ({
+			...m,
+			folderIds: next
+		}));
+	}
+	async function remove(id) {
+		items.value = items.value.filter((m) => m.id !== id);
+		threads.value = threads.value.map((t) => ({
+			...t,
+			messages: t.messages.filter((m) => m.id !== id)
+		})).filter((t) => t.messages.length > 0);
+		try {
+			await apiFetch(`/api/v1/messages/${id}`, { method: "DELETE" });
+		} catch (e) {
+			await load();
+			throw new Error(errMessage(e));
+		}
+	}
+	/** ordered target ids for j/k navigation (threads resolve to newest msg) */
+	const orderedIds = (0, vue_exports.computed)(() => {
+		if (threading.value) return threads.value.map((t) => t.messages[t.messages.length - 1]?.id ?? t.id);
+		return items.value.map((m) => m.id);
+	});
+	function onIngested() {
+		newCount.value += 1;
+	}
+	return {
+		folder,
+		q,
+		items,
+		threads,
+		loading,
+		error,
+		total,
+		newCount,
+		threading,
+		load,
+		findItem,
+		orderedIds,
+		onIngested,
+		localUpdate,
+		toggleStar,
+		setRead,
+		archive,
+		remove
+	};
+}
+
+export { useMessages as u };
+//# sourceMappingURL=useMessages-Cz5lclc2.mjs.map

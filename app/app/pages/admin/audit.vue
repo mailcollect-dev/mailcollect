@@ -27,7 +27,7 @@ onMounted(load)
 
     <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" title="Could not load audit log" :description="error" class="mb-3" />
     <div v-if="loading" class="space-y-2"><USkeleton v-for="i in 6" :key="i" class="h-10 w-full rounded" /></div>
-    <UEmptyState v-else-if="!entries.length" icon="i-lucide-scroll-text" color="neutral" title="Nothing logged" />
+    <EmptyState v-else-if="!entries.length" icon="i-lucide-scroll-text" color="neutral" title="Nothing logged" />
 
     <div v-else class="divide-y divide-default border border-default rounded-lg overflow-hidden">
       <div v-for="a in entries" :key="a.id" class="flex flex-wrap gap-x-3 gap-y-1 px-3 py-2 text-sm bg-default">

@@ -96,8 +96,17 @@ export function draftFromConditionGroup(group: ConditionGroup): DraftGroup {
   }
 }
 
+/** True when the group is a match-everything wildcard (seed bootstrap rules). */
+export function isMatchAll(group: DraftGroup): boolean {
+  return group.conditions.length === 1
+    && group.conditions[0]!.op === 'contains'
+    && group.conditions[0]!.value === ''
+}
+
 /** Human-readable one-liner for list views. */
 export function describeGroup(group: DraftGroup): string {
+  if (isMatchAll(group)) return 'matches all messages'
+  if (!group.conditions.length) return 'matches all messages'
   const joiner = group.logic === 'ALL' ? ' AND ' : ' OR '
   return group.conditions
     .map(c => `${conditionFieldLabel(c)} ${c.op.replace(/_/g, ' ')} “${c.value}”`)

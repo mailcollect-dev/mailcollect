@@ -75,4 +75,18 @@ describe('ConditionGroupBuilder serialization', () => {
     expect(text).toContain(' OR ')
     expect(text).toContain('Header: X-Env ends with “dev”')
   })
+
+  it('renders seed bootstrap wildcard as “matches all messages”', () => {
+    const seedLike = draftFromConditionGroup({
+      logic: 'ALL',
+      conditions: [{ field: { kind: 'from' }, op: 'contains', value: '' }],
+    })
+    expect(describeGroup(seedLike)).toBe('matches all messages')
+    // a real (non-empty) condition must NOT be treated as match-all
+    const real = draftFromConditionGroup({
+      logic: 'ALL',
+      conditions: [{ field: { kind: 'from' }, op: 'contains', value: 'acme.dev' }],
+    })
+    expect(describeGroup(real)).toContain('from contains “acme.dev”')
+  })
 })

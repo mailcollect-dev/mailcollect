@@ -179,7 +179,7 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
         v-else
         class="hidden lg:flex flex-1 items-center justify-center text-center p-8"
       >
-        <UEmptyState
+        <EmptyState
           icon="i-lucide-mail-open"
           color="neutral"
           title="Select a message"

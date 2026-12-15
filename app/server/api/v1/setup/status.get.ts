@@ -1,6 +1,2 @@
-import type { SetupStatus } from '#shared/types'
-import { db } from '../../../utils/store'
-
-export default defineEventHandler((): SetupStatus => {
-  return { needsSetup: !db().users.some(u => u.role === 'admin') }
-})
+// Deprecated alias → canonical GET /auth/setup-status (kept for wave-3 transition).
+export { default } from '../auth/setup-status.get.ts'

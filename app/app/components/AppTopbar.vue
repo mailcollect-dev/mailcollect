@@ -78,12 +78,20 @@ function cycleMode() {
 
     <UButton v-if="user" icon="i-lucide-zap" color="neutral" variant="ghost" size="sm" aria-label="Simulate incoming mail" title="Simulate incoming mail (dev)" @click="simulate" />
 
-    <UTooltip :text="`Theme: ${colorMode.preference}`">
-      <UButton
-        :icon="modeIcon" color="neutral" variant="ghost" size="sm"
-        aria-label="Cycle light / dark / system theme" @click="cycleMode"
-      />
-    </UTooltip>
+    <!-- colorMode.value is unknown on the server (resolved client-side by the
+         @nuxtjs/color-mode inline script), so render the icon client-only to
+         avoid SSR hydration class/icon mismatches -->
+    <ClientOnly>
+      <UTooltip :text="`Theme: ${colorMode.preference}`">
+        <UButton
+          :icon="modeIcon" color="neutral" variant="ghost" size="sm"
+          aria-label="Cycle light / dark / system theme" @click="cycleMode"
+        />
+      </UTooltip>
+      <template #fallback>
+        <UButton icon="i-lucide-monitor" color="neutral" variant="ghost" size="sm" disabled aria-label="Theme" />
+      </template>
+    </ClientOnly>
 
     <UDropdownMenu v-if="user" :items="userItems">
       <UButton color="neutral" variant="ghost" size="sm" class="gap-1.5">
