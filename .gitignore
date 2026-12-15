@@ -6,6 +6,5 @@ dist/
 *.db-*
 playwright-report/
 screenshots/
-docs/reports/
 .env
 .DS_Store

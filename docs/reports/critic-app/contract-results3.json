@@ -1,0 +1,47 @@
+{
+ "total": 8,
+ "pass": 5,
+ "fail": 3,
+ "results": [
+  {
+   "name": "stray test webhooks cleaned",
+   "pass": true,
+   "detail": "remaining=2"
+  },
+  {
+   "name": "seed allow-all toggle -> anon visibility changes at query time",
+   "pass": true,
+   "detail": "list 55->0->55; detail 404(NOT_FOUND) -> 200"
+  },
+  {
+   "name": "deny rule: list drops, detail denied, delete restores",
+   "pass": false,
+   "detail": "list 0->0; detail 404(NOT_FOUND) -> 200"
+  },
+  {
+   "name": "filter retro run: star+markRead applied",
+   "pass": true,
+   "detail": "f=200 applied=1 state read=true starred=true"
+  },
+  {
+   "name": "moveTo empty folderIds -> VALIDATION (shared schema)",
+   "pass": true,
+   "detail": "422 VALIDATION"
+  },
+  {
+   "name": "stop flag: second matching filter does not run",
+   "pass": true,
+   "detail": "{\"id\":\"msg_030\",\"read\":false,\"starred\":true}"
+  },
+  {
+   "name": "webhook makes REAL HTTP delivery (harness can verify)",
+   "pass": false,
+   "detail": "listener hits=0 (mock may be simulated)"
+  },
+  {
+   "name": "new users get system folders (Inbox/Starred/Archive)",
+   "pass": false,
+   "detail": "admin folders=[] user=[]"
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "notes": [
+  "unread targets: [{\"id\":\"msg_0008\",\"subject\":\"Payment failed: $42.00 (simulated) #102\"},{\"id\":\"msg_015\",\"subject\":\"Workflow succeeded: acme/web — main\"},{\"id\":\"msg_016\",\"subject\":\"Delivery attempt failure\"}]",
+  "open unread msg_0008 (Payment failed: $42.00 (simulated) #102) -> crashed=true ",
+  "open unread msg_015 (Workflow succeeded: acme/web — main) -> crashed=true ",
+  "second open of same id renders tabs=true (confirms unread-only crash)",
+  "desktop click: url=http://localhost:3100/inbox iframes=0 body=MailCollect § MailCollect § pollingSign in § Mailbox §  Inbox16 Starred Archive § Labels § Verify § Viewing: Inbox § Inbox § ThreadedSplit on § Payment failed: $42.00 (simulated) #102101:53 § Simulated arrival #101101:52 § Payment succeeded: $1,249.001Dec 14 § 🧪 Test e-mail: naïve café — Ω “smart quotes” ∑1Dec 14 § Workflow f",
+  "mobile click: url=http://localhost:3100/inbox"
+ ],
+ "pageerrors": [],
+ "console": [
+  "Hydration completed but contains mismatches.",
+  "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+  "Hydration completed but contains mismatches.",
+  "Hydration completed but contains mismatches.",
+  "Hydration completed but contains mismatches.",
+  "Hydration completed but contains mismatches.",
+  "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+  "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426"
+ ]
+}

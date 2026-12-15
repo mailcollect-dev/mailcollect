@@ -1,0 +1,146 @@
+[
+ {
+  "vp": "1440",
+  "console": [
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "Hydration completed but contains mismatches.",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "Hydration completed but contains mismatches.",
+   "Loading the image 'https://stripe.com/img/pixel.gif' violates the following Content Security Policy directive: \"img-src 'none'\". The action has been blocked.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches."
+  ],
+  "pageerrors": [],
+  "failed": [
+   {
+    "url": "https://stripe.com/img/pixel.gif",
+    "err": "csp"
+   }
+  ],
+  "notes": [
+   "logged in at http://localhost:3100/inbox",
+   "buttons/links on message view: [\"MailCollect\",\"admin@critic.dev\",\"Users\",\"Visibility rules\",\"Webhooks\",\"Audit log\",\"Instance settings\",\"Back\"]",
+   "body text: MailCollect § MailCollect § offline admin@critic.dev § Mailbox § Labels § No labels yet § Admin § UsersVisibility rulesWebhooksAudit logInstance settings § Viewing: Inbox § Backmsg_013 § Message unavailable § msgs.localUpdate is not a function",
+   "NO Load images button",
+   "tab Text absent",
+   "tab Raw absent",
+   "tab HTML absent",
+   "raw headers visible=false",
+   "newest subject=Payment failed: $42.00 (simulated) #102",
+   "clicks: after1=http://localhost:3100/inbox after2=http://localhost:3100/inbox",
+   "preview-ish elements after click=0",
+   "cheatsheet=true",
+   "starred total after s=1",
+   "archive folder count after e=0",
+   "flat inbox interactive-ish=55",
+   "overflow /inbox: scrollW=1440 innerW=1440 ok",
+   "overflow /messages/msg_013: scrollW=1440 innerW=1440 ok",
+   "overflow /settings: scrollW=1440 innerW=1440 ok",
+   "overflow /admin: scrollW=1440 innerW=1440 ok",
+   "overflow /admin/rules: scrollW=1440 innerW=1440 ok",
+   "overflow /admin/users: scrollW=1440 innerW=1440 ok",
+   "overflow /admin/webhooks: scrollW=1440 innerW=1440 ok",
+   "overflow /admin/settings: scrollW=1440 innerW=1440 ok",
+   "overflow /admin/audit: scrollW=1440 innerW=1440 ok",
+   "overflow /admin/groups: scrollW=1440 innerW=1440 ok"
+  ],
+  "screens": [
+   "20-message-html",
+   "23-inbox-click",
+   "25-inbox-flat"
+  ]
+ },
+ {
+  "vp": "390",
+  "console": [
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "Hydration completed but contains mismatches.",
+   "Loading the image 'https://stripe.com/img/pixel.gif' violates the following Content Security Policy directive: \"img-src 'none'\". The action has been blocked.",
+   "Hydration completed but contains mismatches.",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "Hydration completed but contains mismatches.",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+   "Hydration completed but contains mismatches.",
+   "Loading the image 'https://stripe.com/img/pixel.gif' violates the following Content Security Policy directive: \"img-src 'none'\". The action has been blocked.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches.",
+   "Hydration completed but contains mismatches."
+  ],
+  "pageerrors": [],
+  "failed": [
+   {
+    "url": "https://stripe.com/img/pixel.gif",
+    "err": "csp"
+   },
+   {
+    "url": "https://stripe.com/img/pixel.gif",
+    "err": "net::ERR_ABORTED"
+   },
+   {
+    "url": "https://stripe.com/img/pixel.gif",
+    "err": "csp"
+   }
+  ],
+  "notes": [
+   "logged in at http://localhost:3100/inbox",
+   "buttons/links on message view: [\"MailCollect\",\"admin@critic.dev\",\"Users\",\"Visibility rules\",\"Webhooks\",\"Audit log\",\"Instance settings\",\"Back\",\"HTML\",\"Text\",\"Raw MIME\",\"Load images\"]",
+   "body text: MailCollect § MailCollect § offline admin@critic.dev § Mailbox § Labels § No labels yet § Admin § UsersVisibility rulesWebhooksAudit logInstance settings § Viewing: Inbox § Backmsg_013 § Payment succeeded: $1,249.00 § From \"Stripe\" <noreply@stripe.com> § To: billing@acme.dev § Dec 14, 2026, 08:18885 B §  HTML Text Raw MIMElast-used tab remembered § External images blocked § Tracking pixels and remote images are blocked by default. § Load images",
+   "clicked Load images OK",
+   "tab Text absent",
+   "tab Raw absent",
+   "tab HTML absent",
+   "raw headers visible=false",
+   "newest subject=Payment failed: $42.00 (simulated) #102",
+   "clicks: after1=http://localhost:3100/inbox after2=http://localhost:3100/inbox",
+   "preview-ish elements after click=0",
+   "cheatsheet=true",
+   "starred total after s=0",
+   "archive folder count after e=0",
+   "flat inbox interactive-ish=55",
+   "overflow /inbox: scrollW=390 innerW=390 ok",
+   "overflow /messages/msg_013: scrollW=390 innerW=390 ok",
+   "overflow /settings: scrollW=390 innerW=390 ok",
+   "overflow /admin: scrollW=390 innerW=390 ok",
+   "overflow /admin/rules: scrollW=390 innerW=390 ok",
+   "overflow /admin/users: scrollW=390 innerW=390 ok",
+   "overflow /admin/webhooks: scrollW=390 innerW=390 ok",
+   "overflow /admin/settings: scrollW=390 innerW=390 ok",
+   "overflow /admin/audit: scrollW=473 innerW=390 OVERFLOW!",
+   "overflow /admin/groups: scrollW=390 innerW=390 ok"
+  ],
+  "screens": [
+   "20-message-html",
+   "21-message-images",
+   "23-inbox-click",
+   "25-inbox-flat"
+  ]
+ }
+]

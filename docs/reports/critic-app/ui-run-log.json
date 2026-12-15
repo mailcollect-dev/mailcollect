@@ -1,0 +1,477 @@
+{
+ "runs": [
+  {
+   "vp": "1440",
+   "console": [
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Hydration completed but contains mismatches."
+   ],
+   "pageerrors": [],
+   "failed": [
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsetup&requestId=55cfb06a-c382-4cd2-b46c-1bb8e67190ea",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsetup&requestId=2b3c2714-17c4-4a13-9928-0a702f5e6126",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsetup&requestId=d9ad5df6-76f9-42ad-bea9-ee90cef79e54",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsetup&requestId=681758fc-f3d2-4fac-b262-735e672d718a",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsetup&requestId=277764e5-75cb-497c-ba6f-543262cc0ec3",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsetup&requestId=39e4a862-94f5-4520-94bd-dd723bed0779",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Fusers&requestId=cba26ffd-2d11-4e50-ae4f-df0694b9cdeb",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Frules&requestId=fd17710c-5b83-4f43-8273-beffc92213ec",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Fusers&requestId=e9bf8ca2-6947-4783-80a8-a28a19c6a083",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Fwebhooks&requestId=b14bc193-46fb-4cc2-a5f5-e23d1890338d",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Fsettings&requestId=d4f4bddf-4df0-42c3-b585-c151df8ad655",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Faudit&requestId=75cfdb66-d023-4f14-bd49-96133cf76060",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsettings&requestId=964acedc-9b6c-4dd9-8889-387fafd04ada",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Finbox&requestId=fb2b60df-ce9a-401c-a79a-d9d9760a0a19",
+     "err": "net::ERR_ABORTED"
+    }
+   ],
+   "http4xx": [],
+   "screens": [
+    {
+     "name": "01-inbox-anon",
+     "path": "/",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\nFirst-run setup\n\nNo administrator exists yet. Create the first admin account to finish setup. This wizard is disabled permanently once an admin exists.\n\nAdmin email\nDisplay name (optional)\nPassword\nConfirm password\nCreate admin & finish setup\n\nMail trap for development — captures outgoing mail, never delivers it."
+    },
+    {
+     "name": "02-message-html",
+     "path": "/messages/msg_013",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\nFirst-run setup\n\nNo administrator exists yet. Create the first admin account to finish setup. This wizard is disabled permanently once an admin exists.\n\nAdmin email\nDisplay name (optional)\nPassword\nConfirm password\nCreate admin & finish setup\n\nMail trap for development — captures outgoing mail, never delivers it."
+    },
+    {
+     "name": "04-shortcuts-overlay",
+     "path": "http://localhost:3100/setup",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\nFirst-run setup\n\nNo administrator exists yet. Create the first admin account to finish setup. This wizard is disabled permanently once an admin exists.\n\nAdmin email\nDisplay name (optional)\nPassword\nConfirm password\nCreate admin & finish setup\n\nMail trap for development — captures outgoing mail, never delivers it."
+    },
+    {
+     "name": "05-settings-anon",
+     "path": "/settings",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\nFirst-run setup\n\nNo administrator exists yet. Create the first admin account to finish setup. This wizard is disabled permanently once an admin exists.\n\nAdmin email\nDisplay name (optional)\nPassword\nConfirm password\nCreate admin & finish setup\n\nMail trap for development — captures outgoing mail, never delivers it."
+    },
+    {
+     "name": "06-setup-wizard",
+     "path": "/setup",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\nFirst-run setup\n\nNo administrator exists yet. Create the first admin account to finish setup. This wizard is disabled permanently once an admin exists.\n\nAdmin email\nDisplay name (optional)\nPassword\nConfirm password\nCreate admin & finish setup\n\nMail trap for development — captures outgoing mail, never delivers it."
+    },
+    {
+     "name": "07-admin-warning-modal",
+     "path": "http://localhost:3100/inbox",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\npolling admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nInbox\nThreadedSplit on\nPayment succeeded: $1,249.001 new1Dec 14\n🧪 Test e-mail: naïve café — Ω “smart quotes” ∑1 new1Dec 14\nWorkflow failed: acme/web — main1 new1Dec 14\nWorkflow succeeded: acme/web — main1 new1Dec 14\nRe: Campaña de Navidad 🎉 — "
+    },
+    {
+     "name": "08-admin-index",
+     "path": "/admin",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nUsers\nCreate user\n \n—\nadmin@critic.dev\nadminenabled"
+    },
+    {
+     "name": "09-admin-rules",
+     "path": "/admin/rules",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nVisibility rules\nNew rule\nDeny always wins\nIf any matching deny rule covers a target, the message is hidden for it — regardless of rule order or specificity. Messages that match no rule at all are visible to admins only.\nALLOWrule_seed_allow_all"
+    },
+    {
+     "name": "10-admin-rule-editor",
+     "path": "http://localhost:3100/admin/rules",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nVisibility rules\nNew rule\nDeny always wins\nIf any matching deny rule covers a target, the message is hidden for it — regardless of rule order or specificity. Messages that match no rule at all are visible to admins only.\nALLOWrule_seed_allow_all"
+    },
+    {
+     "name": "11-admin-users",
+     "path": "/admin/users",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nUsers\nCreate user\n \n—\nadmin@critic.dev\nadminenabled"
+    },
+    {
+     "name": "12-admin-webhooks",
+     "path": "/admin/webhooks",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nWebhooks\nAdd webhook\n\nEach webhook is bound to an explicit target (a visibility rule or a named user) and fires only for messages visible under that context. Delivery is at-least-once with retries.\n\nhttps://hooks.acme.dev/mail-collect\nrule:rule_"
+    },
+    {
+     "name": "13-admin-settings",
+     "path": "/admin/settings",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nInstance settings\nRetention\n\nKeep forever by default. Oldest messages are evicted first when caps trigger. (Mock: caps are stored, no purge job runs here.)\n\nTTL (days, empty = keep forever)\nMax messages\nMax store size (MB)\nSave retention\nAccess\n"
+    },
+    {
+     "name": "14-admin-audit",
+     "path": "/admin/audit",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nAudit log\n\nAdmin-level actions: user / group / rule / webhook / settings changes — who, when, what.\n\nDec 15, 2026, 01:52auth.setup-adminfirst admin created via setup wizardadmin@critic.dev\nDec 15, 2026, 01:50dev.reset-freshno-admin instanceadmin"
+    },
+    {
+     "name": "15-settings-admin",
+     "path": "/settings",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nSettings\nProfile\n \nAnonymous (shared identity)\nadmin@critic.dev\nadmin\n\nProfile details and passwords are managed by administrators (Admin → Users).\n\nAppearance\nTheme (stored in your profile, persists across devices)\nSystemLightDark\nKeyboard shor"
+    },
+    {
+     "name": "16-filter-editor",
+     "path": "http://localhost:3100/settings",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nSettings\nProfile\n \nAnonymous (shared identity)\nadmin@critic.dev\nadmin\n\nProfile details and passwords are managed by administrators (Admin → Users).\n\nAppearance\nTheme (stored in your profile, persists across devices)\nSystemLightDark\nKeyboard shor"
+    },
+    {
+     "name": "17-inbox-after-simulate",
+     "path": "http://localhost:3100/inbox",
+     "scrollW": 1440,
+     "innerW": 1440,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\npolling admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nInbox\nThreadedSplit on\nPayment succeeded: $1,249.001 new1Dec 14\n🧪 Test e-mail: naïve café — Ω “smart quotes” ∑1 new1Dec 14\nWorkflow failed: acme/web — main1 new1Dec 14\nWorkflow succeeded: acme/web — main1 new1Dec 14\nRe: Campaña de Navidad 🎉 — "
+    }
+   ],
+   "notes": [
+    "root redirect landed at http://localhost:3100/setup",
+    "inbox interactive rows/articles=0",
+    "html+img message: {\"id\":\"msg_013\",\"subject\":\"Payment succeeded: $1,249.00\"}",
+    "load-images prompt present=false",
+    "tab Text NOT FOUND",
+    "tab Raw NOT FOUND",
+    "inbox click-through lands at http://localhost:3100/setup",
+    "split preview visible=false",
+    "cheatsheet overlay via ? = false",
+    "j/k pressed; url now http://localhost:3100/setup",
+    "s pressed (star toggle)",
+    "settings mentions filters count=0",
+    "setup wizard inputs=3",
+    "after setup at http://localhost:3100/inbox",
+    "admin warning modal: anon-text=4 keep=1 restrict=1",
+    "modal buttons=0",
+    "rule editor opened; condition UI present=true",
+    "settings filters manager add button=1",
+    "regex in page text=0",
+    "simulate: toast=3 total 56->57 (live push: true)",
+    "theme control mentions=2"
+   ]
+  },
+  {
+   "vp": "390",
+   "console": [
+    "Hydration completed but contains mismatches.",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Hydration completed but contains mismatches.",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Hydration completed but contains mismatches.",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "Hydration completed but contains mismatches.",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "WebSocket connection to 'ws://localhost:3100/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Hydration completed but contains mismatches."
+   ],
+   "pageerrors": [],
+   "failed": [
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Finbox&requestId=e43de04c-0753-4e0c-bc10-bc60d22d01c1",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fmessages%2Fmsg_013&requestId=f31c62ab-d7de-421e-94ed-027e13e6b6d0",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Finbox&requestId=d73b4bfc-bff1-4b6f-a6cf-2f82bf3d0bd0",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Finbox&requestId=ec15ea99-cacb-4e83-9d8a-c2b062b5bc14",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsettings&requestId=2f05fbab-2a31-4235-80c1-800069438a24",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Flogin&requestId=331ca73e-2b94-4658-a80f-64140ab31b2a",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Fusers&requestId=b4340757-a5dd-4e68-9e4f-e10d800116ed",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Frules&requestId=196ff6c8-a592-40f3-9ab5-24329179dfcf",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Fusers&requestId=1d5450a3-a7f5-4827-a6ad-b244fd7914e1",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Fwebhooks&requestId=413faa6b-551c-4948-9c48-7717a6b58daf",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Fsettings&requestId=2ed3bb30-86d6-4c84-b69f-6caf7e26c6c4",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fadmin%2Faudit&requestId=88c79f2c-db9b-41a4-a238-3df73c777a80",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Fsettings&requestId=b05260f1-50a5-426b-9cd1-99a62d464c71",
+     "err": "net::ERR_ABORTED"
+    },
+    {
+     "url": "http://localhost:3100/__nuxt_dev__/error/events?path=%2Finbox&requestId=ed85e794-d579-4bf0-9f20-b289c1f42250",
+     "err": "net::ERR_ABORTED"
+    }
+   ],
+   "http4xx": [],
+   "screens": [
+    {
+     "name": "01-inbox-anon",
+     "path": "/",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\npollingSign in\nMailbox\n Inbox19 Starred Archive\nLabels\nVerify\nViewing: Inbox\nInbox\nThreadedSplit on\nSimulated arrival #1011 new101:52\nPayment succeeded: $1,249.001 new1Dec 14\n🧪 Test e-mail: naïve café — Ω “smart quotes” ∑1Dec 14\nWorkflow failed: acme/web — main1Dec 14\nWorkflow succeeded: acme/web — main1 new1Dec 14\nRe: Campaña de Navidad 🎉 — ¡URGENTE!1Dec 14\nPing 101 from"
+    },
+    {
+     "name": "02-message-html",
+     "path": "/messages/msg_013",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\nofflineSign in\nMailbox\n Inbox18 Starred Archive\nLabels\nVerify\nViewing: Inbox\nBackmsg_013\nMessage unavailable\nmsgs.localUpdate is not a function"
+    },
+    {
+     "name": "04-shortcuts-overlay",
+     "path": "http://localhost:3100/inbox",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\npollingSign in\nMailbox\n Inbox18 Starred Archive\nLabels\nVerify\nViewing: Inbox\nInbox\nThreadedSplit on\nSimulated arrival #1011 new101:52\nPayment succeeded: $1,249.001Dec 14\n🧪 Test e-mail: naïve café — Ω “smart quotes” ∑1Dec 14\nWorkflow failed: acme/web — main1Dec 14\nWorkflow succeeded: acme/web — main1 new1Dec 14\nRe: Campaña de Navidad 🎉 — ¡URGENTE!1Dec 14\nPing 101 from hook"
+    },
+    {
+     "name": "05-settings-anon",
+     "path": "/settings",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\nofflineSign in\nMailbox\n Inbox17 Starred Archive\nLabels\nVerify\nViewing: Inbox\nSettings\nProfile\n \nAnonymous (shared identity)\nunauthenticated\nanonymous\n\nProfile details and passwords are managed by administrators (Admin → Users).\n\nAppearance\nTheme (stored in your profile, persists across devices)\nSystemLightDark\nKeyboard shortcuts\nEnable mail-client shortcuts\nj/k, e, u, s, #,"
+    },
+    {
+     "name": "06-setup-wizard",
+     "path": "/setup",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\nSign in\n\nAccounts are created by administrators — there is no self-signup.\n\nEmail\nPassword\nSign in\nDemo instance quick-fill:\nAdminAlice (user)Bob (user)\nContinue as anonymous →\n\nMail trap for development — captures outgoing mail, never delivers it."
+    },
+    {
+     "name": "07-admin-warning-modal",
+     "path": "http://localhost:3100/inbox",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\npolling admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nInbox\nThreadedSplit on\nSimulated arrival #1011 new101:52\nPayment succeeded: $1,249.001 new1Dec 14\n🧪 Test e-mail: naïve café — Ω “smart quotes” ∑1 new1Dec 14\nWorkflow failed: acme/web — main1 new1Dec 14\nWorkflow succeeded: acme/web — main1 new1D"
+    },
+    {
+     "name": "08-admin-index",
+     "path": "/admin",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nUsers\nCreate user\n \n—\nadmin@critic.dev\nadminenabled"
+    },
+    {
+     "name": "09-admin-rules",
+     "path": "/admin/rules",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nVisibility rules\nNew rule\nDeny always wins\nIf any matching deny rule covers a target, the message is hidden for it — regardless of rule order or specificity. Messages that match no rule at all are visible to admins only.\nALLOWrule_seed_allow_all"
+    },
+    {
+     "name": "10-admin-rule-editor",
+     "path": "http://localhost:3100/admin/rules",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nVisibility rules\nNew rule\nDeny always wins\nIf any matching deny rule covers a target, the message is hidden for it — regardless of rule order or specificity. Messages that match no rule at all are visible to admins only.\nALLOWrule_seed_allow_all"
+    },
+    {
+     "name": "11-admin-users",
+     "path": "/admin/users",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nUsers\nCreate user\n \n—\nadmin@critic.dev\nadminenabled"
+    },
+    {
+     "name": "12-admin-webhooks",
+     "path": "/admin/webhooks",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nWebhooks\nAdd webhook\n\nEach webhook is bound to an explicit target (a visibility rule or a named user) and fires only for messages visible under that context. Delivery is at-least-once with retries.\n\nhttps://hooks.acme.dev/mail-collect\nrule:rule_"
+    },
+    {
+     "name": "13-admin-settings",
+     "path": "/admin/settings",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nInstance settings\nRetention\n\nKeep forever by default. Oldest messages are evicted first when caps trigger. (Mock: caps are stored, no purge job runs here.)\n\nTTL (days, empty = keep forever)\nMax messages\nMax store size (MB)\nSave retention\nAccess\n"
+    },
+    {
+     "name": "14-admin-audit",
+     "path": "/admin/audit",
+     "scrollW": 473,
+     "innerW": 390,
+     "overflow": true,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nAudit log\n\nAdmin-level actions: user / group / rule / webhook / settings changes — who, when, what.\n\nDec 15, 2026, 01:52auth.loginadmin sessionadmin@critic.dev\nDec 15, 2026, 01:52dev.simulate-ingestSimulated arrival #101admin@critic.dev\nDec 15, "
+    },
+    {
+     "name": "15-settings-admin",
+     "path": "/settings",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nSettings\nProfile\n \nAnonymous (shared identity)\nadmin@critic.dev\nadmin\n\nProfile details and passwords are managed by administrators (Admin → Users).\n\nAppearance\nTheme (stored in your profile, persists across devices)\nSystemLightDark\nKeyboard shor"
+    },
+    {
+     "name": "16-filter-editor",
+     "path": "http://localhost:3100/settings",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\noffline admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nSettings\nProfile\n \nAnonymous (shared identity)\nadmin@critic.dev\nadmin\n\nProfile details and passwords are managed by administrators (Admin → Users).\n\nAppearance\nTheme (stored in your profile, persists across devices)\nSystemLightDark\nKeyboard shor"
+    },
+    {
+     "name": "17-inbox-after-simulate",
+     "path": "http://localhost:3100/inbox",
+     "scrollW": 390,
+     "innerW": 390,
+     "overflow": false,
+     "text": "MailCollect\nMailCollect\npolling admin@critic.dev\nMailbox\nLabels\nNo labels yet\nAdmin\nUsersVisibility rulesWebhooksAudit logInstance settings\nViewing: Inbox\nInbox\nThreadedSplit on\nSimulated arrival #1011 new101:52\nPayment succeeded: $1,249.001 new1Dec 14\n🧪 Test e-mail: naïve café — Ω “smart quotes” ∑1 new1Dec 14\nWorkflow failed: acme/web — main1 new1Dec 14\nWorkflow succeeded: acme/web — main1 new1D"
+    }
+   ],
+   "notes": [
+    "root redirect landed at http://localhost:3100/inbox",
+    "inbox interactive rows/articles=0",
+    "html+img message: {\"id\":\"msg_013\",\"subject\":\"Payment succeeded: $1,249.00\"}",
+    "load-images prompt present=false",
+    "tab Text NOT FOUND",
+    "tab Raw NOT FOUND",
+    "inbox click-through lands at http://localhost:3100/inbox",
+    "split preview visible=false",
+    "cheatsheet overlay via ? = true",
+    "j/k pressed; url now http://localhost:3100/inbox",
+    "s pressed (star toggle)",
+    "settings mentions filters count=1",
+    "setup wizard inputs=2",
+    "after setup at http://localhost:3100/inbox",
+    "admin warning modal: anon-text=4 keep=1 restrict=1",
+    "modal buttons=0",
+    "rule editor opened; condition UI present=true",
+    "settings filters manager add button=1",
+    "regex in page text=0",
+    "simulate: toast=3 total 57->58 (live push: true)",
+    "theme control mentions=2"
+   ]
+  }
+ ]
+}

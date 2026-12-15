@@ -1,0 +1,292 @@
+{
+ "total": 57,
+ "pass": 40,
+ "fail": 17,
+ "results": [
+  {
+   "name": "setup/status",
+   "pass": true,
+   "detail": "{\"needsSetup\":false}"
+  },
+  {
+   "name": "login admin SessionResponse schema",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "login status 200",
+   "pass": true,
+   "detail": "200"
+  },
+  {
+   "name": "login wrong pw -> 401 + envelope code",
+   "pass": true,
+   "detail": "401 AUTH_INVALID"
+  },
+  {
+   "name": "anon list ListResult schema",
+   "pass": true,
+   "detail": "total=54"
+  },
+  {
+   "name": "anon list item MessageSummary schema",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "anon sees ~40+ messages",
+   "pass": true,
+   "detail": "total=54"
+  },
+  {
+   "name": "filter read=unread subsets all",
+   "pass": true,
+   "detail": "unread=18 all=54"
+  },
+  {
+   "name": "search query=stripe hits",
+   "pass": true,
+   "detail": "total=1"
+  },
+  {
+   "name": "filter from=",
+   "pass": true,
+   "detail": "total=4"
+  },
+  {
+   "name": "bad query param -> VALIDATION",
+   "pass": false,
+   "detail": "422 VALIDATION"
+  },
+  {
+   "name": "message detail MessageDetail schema",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "raw MIME endpoint",
+   "pass": true,
+   "detail": "200 len=885 Return-Path: <noreply@stripe.com>\r From: \"Stripe\" <noreply@s"
+  },
+  {
+   "name": "attachments list+download",
+   "pass": true,
+   "detail": "200/200 checkout-mobile.png"
+  },
+  {
+   "name": "missing message -> 404 NOT_FOUND",
+   "pass": true,
+   "detail": "404 NOT_FOUND"
+  },
+  {
+   "name": "PATCH state star",
+   "pass": true,
+   "detail": "200 {\"id\":\"msg_013\",\"receivedAt\":\"2026-12-14T08:18:00.000Z\",\"from\":\"\\\"Stripe\\\" <noreply@stripe.com>\",\"to\":[\"billing@acme.dev"
+  },
+  {
+   "name": "filter starred=true contains it",
+   "pass": true,
+   "detail": "total=4"
+  },
+  {
+   "name": "create folder Folder schema",
+   "pass": true,
+   "detail": "f_anonymous_0002"
+  },
+  {
+   "name": "PATCH folderIds + folder filter",
+   "pass": true,
+   "detail": "filter total=1"
+  },
+  {
+   "name": "rename folder",
+   "pass": true,
+   "detail": "200 Critic Folder Renamed"
+  },
+  {
+   "name": "DELETE system /folders/Starred blocked",
+   "pass": true,
+   "detail": "422 VALIDATION {\"error\":true,\"url\":\"http://localhost:3100/api/v1/folders/f_anonymous_starred\",\"statusCode\":422,\"statusMessage\":\"VALIDAT"
+  },
+  {
+   "name": "soft delete msg -> gone for anon",
+   "pass": true,
+   "detail": "200/404"
+  },
+  {
+   "name": "threads endpoint multi-member groups",
+   "pass": true,
+   "detail": "total groups=47 multi=2 shape={\"id\":\"msg_012\",\"subject\":\"🧪 Test e-mail: naïve café — Ω “smart quotes” ∑\",\"messages\":[{\"id\":\"msg_012\",\"receivedAt\":\"2026-12-14T07:27:00.000Z\",\"from\":\"\\\"QA\\\" <"
+  },
+  {
+   "name": "fixture ConditionGroup valid in shared schema",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "create filter MessageFilter schema",
+   "pass": false,
+   "detail": "{\"error\":true,\"url\":\"http://localhost:3100/api/v1/filters\",\"statusCode\":401,\"statusMessage\":\"AUTH_REQUIRED\",\"message\":\"Anonymous cannot own filters\",\"data\":{\"error\":{\"code\":\"AUTH_REQUIRED\",\"message\":\""
+  },
+  {
+   "name": "list filters contains new",
+   "pass": false,
+   "detail": "count=0"
+  },
+  {
+   "name": "patch filter stop/order",
+   "pass": false,
+   "detail": "{\"error\":true,\"url\":\"http://localhost:3100/api/v1/filters/null\",\"statusCode\":404,\"statusMessage\":\"NOT_FOUND\",\"message\":\"Filter not found\",\"data\":{\"err"
+  },
+  {
+   "name": "patch filter match (regex)",
+   "pass": false,
+   "detail": ""
+  },
+  {
+   "name": "retroactive filters/run applies star action",
+   "pass": false,
+   "detail": "applied=0 starred=3"
+  },
+  {
+   "name": "GET /search?q=stripe",
+   "pass": false,
+   "detail": "n=0 shape={\"items\":[],\"nextCursor\":null,\"total\":0}"
+  },
+  {
+   "name": "bad filter body -> VALIDATION",
+   "pass": false,
+   "detail": "401 AUTH_REQUIRED"
+  },
+  {
+   "name": "delete filter",
+   "pass": false,
+   "detail": "404"
+  },
+  {
+   "name": "admin rules list schema (admin token)",
+   "pass": true,
+   "detail": "n=4 [{\"id\":\"rule_seed_allow_all\",\"kind\":\"allow\",\"targets\":[{\"kind\":\"anonymous\"}],\"match\":{\"logic\":\"ALL\",\"conditions\":[{\"field\":{\"kind\":\"from\"},\""
+  },
+  {
+   "name": "seeded allow-all -> anonymous exists",
+   "pass": true,
+   "detail": "[\"allow\",\"deny\"]"
+  },
+  {
+   "name": "create deny rule VisibilityRule schema",
+   "pass": true,
+   "detail": "rule_0003"
+  },
+  {
+   "name": "deny rule query-time effect for anon",
+   "pass": false,
+   "detail": "0 -> 0"
+  },
+  {
+   "name": "hidden msg: anon denied, admin sees",
+   "pass": false,
+   "detail": "no newsletter msg found before rule"
+  },
+  {
+   "name": "rules/unmatched endpoint",
+   "pass": true,
+   "detail": "{\"count\":0,\"shown\":true}"
+  },
+  {
+   "name": "disable rule restores anon visibility",
+   "pass": true,
+   "detail": "0 vs 0"
+  },
+  {
+   "name": "delete rule",
+   "pass": true,
+   "detail": "200"
+  },
+  {
+   "name": "admin rules without token rejected",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "name": "user token -> admin rules FORBIDDEN",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "name": "create webhook",
+   "pass": false,
+   "detail": "{\"error\":true,\"url\":\"http://localhost:3100/api/v1/admin/webhooks\",\"statusCode\":422,\"statusMessage\":\"VALIDATION\",\"message\":\"Request body failed validation\",\"data\":{\"error\":{\"code\":\""
+  },
+  {
+   "name": "webhook bad url scheme -> VALIDATION",
+   "pass": false,
+   "detail": "422 VALIDATION"
+  },
+  {
+   "name": "dev ingest simulate -> new message visible",
+   "pass": true,
+   "detail": "id=msg_0005 total 53->54"
+  },
+  {
+   "name": "webhook deliveries logged",
+   "pass": false,
+   "detail": "n=undefined undefined"
+  },
+  {
+   "name": "ingested msg visible to anon detail",
+   "pass": true,
+   "detail": "200"
+  },
+  {
+   "name": "audit log records recent actions",
+   "pass": true,
+   "detail": "n=13 sample={\"id\":\"aud_13_6\",\"at\":\"2026-12-15T01:30:33.249Z\",\"actorEmail\":\"admin@mailcollect.dev\",\"action\":\"dev.simulate-ingest\",\"target\":\"Simulated arr"
+  },
+  {
+   "name": "admin users list, no password leak",
+   "pass": true,
+   "detail": "n=3 leaked=false sample={\"id\":\"u_admin\",\"email\":\"admin@mailcollect.dev\",\"name\":\"Ada Root\",\"role\":\"admin\",\"enabled\":true,\"createdAt\":\"2026-11-30T00:00:00Z\",\"hasPassw"
+  },
+  {
+   "name": "create user",
+   "pass": false,
+   "detail": "{\"error\":true,\"url\":\"http://localhost:3100/api/v1/admin/users\",\"statusCode\":422,\"statusMessage\":\"VALIDATION\",\"message\":\"Request body failed "
+  },
+  {
+   "name": "short pw -> VALIDATION",
+   "pass": false,
+   "detail": "422"
+  },
+  {
+   "name": "groups list",
+   "pass": true,
+   "detail": "[{\"id\":\"g_devs\",\"name\":\"developers\",\"memberIds\":[\"u_alice\",\"u_bob\"]}]"
+  },
+  {
+   "name": "admin settings get",
+   "pass": true,
+   "detail": "{\"retentionDays\":null,\"maxMessageCount\":null,\"maxStoreSizeMb\":null,\"anonymousEnabled\":true,\"seededAllowAllActive\":true,\"linkCheckEnabled\":true}"
+  },
+  {
+   "name": "settings restrict -> anon count drops, restore",
+   "pass": false,
+   "detail": "54 -> 54 -> 54"
+  },
+  {
+   "name": "me/prefs patch theme/shortcuts",
+   "pass": true,
+   "detail": "get={\"theme\":\"system\",\"shortcutsEnabled\":true,\"threadingEnabled\":true,\"splitView\":true,\"lastMessageTab\":\"html\",\"adminWarningSeen\":false} after={\"theme\":\"dark\",\"shortcutsEnabled\":false,\"threadingEnabled\":true,\"splitView\":true,\"lastMessageTab\":\"html\",\"adminWarningSeen\":false}"
+  },
+  {
+   "name": "AdminSettingsPatch retention accepted by schema",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "dev/fresh reseeds",
+   "pass": true,
+   "detail": "{\"ok\":true}"
+  }
+ ]
+}

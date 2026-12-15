@@ -1,0 +1,132 @@
+{
+ "total": 25,
+ "pass": 18,
+ "fail": 7,
+ "results": [
+  {
+   "name": "fresh instance needsSetup=true",
+   "pass": true,
+   "detail": "{\"needsSetup\":true}"
+  },
+  {
+   "name": "create-admin SessionResponse schema",
+   "pass": true,
+   "detail": "{\"accessToken\":\"sess.u_0001.2imgsfq\",\"user\":{\"id\":\"u_0001\",\"email\":\"admin@critic.dev\",\"name\":\"Critic Admin\",\"role\":\"admin\"}}"
+  },
+  {
+   "name": "setup wizard disabled after admin exists",
+   "pass": true,
+   "detail": "409 CONFLICT"
+  },
+  {
+   "name": "needsSetup false after create",
+   "pass": true,
+   "detail": "{\"needsSetup\":false}"
+  },
+  {
+   "name": "login new admin",
+   "pass": true,
+   "detail": "200"
+  },
+  {
+   "name": "/search?q=Payment hits",
+   "pass": true,
+   "detail": "total=1"
+  },
+  {
+   "name": "/search unicode subject hit",
+   "pass": true,
+   "detail": "total=1"
+  },
+  {
+   "name": "/search body/snippet match",
+   "pass": true,
+   "detail": "total=1"
+  },
+  {
+   "name": "settings toggle seed allow-all changes anon visibility (query-time)",
+   "pass": false,
+   "detail": "56 -> 56 -> 56"
+  },
+  {
+   "name": "shared AdminSettingsPatch payload accepted-and-noop (deviation)",
+   "pass": true,
+   "detail": "200 total=56"
+  },
+  {
+   "name": "deny rule (regex op) hides from anon at query time",
+   "pass": false,
+   "detail": "1->1 anon=200(undefined) disabled->200 re-enabled->200(undefined)"
+  },
+  {
+   "name": "rules list validates VisibilityRule[] for admin",
+   "pass": true,
+   "detail": "n=4"
+  },
+  {
+   "name": "seed rule exists",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "create webhook (app schema)",
+   "pass": true,
+   "detail": "{\"id\":\"wh_0005\",\"url\":\"http://127.0.0.1:4099/hook\",\"secretSet\":true,\"boundTarget\":\"rule:rule_seed_allow_all\",\"enabled\":true,\"createdAt\":\"2026-12-15T01:38:05.578"
+  },
+  {
+   "name": "webhook non-http url rejected",
+   "pass": false,
+   "detail": "200 undefined"
+  },
+  {
+   "name": "shared WebhookCreateRequest payload accepted (contract parity)",
+   "pass": false,
+   "detail": "422 Request body failed validation"
+  },
+  {
+   "name": "deliveries logged after ingest",
+   "pass": true,
+   "detail": "n=1 first={\"id\":\"dlv_0010\",\"webhookId\":\"wh_0005\",\"messageId\":\"msg_0008\",\"status\":\"delivered\",\"responseCode\":200,\"attemptedAt\":\"2026-12-15T01:38:05.593Z\"}"
+  },
+  {
+   "name": "create user (role required — deviation from shared UserCreateRequest)",
+   "pass": true,
+   "detail": "200 id=u_0012"
+  },
+  {
+   "name": "shared UserCreateRequest payload (no role) rejected (deviation)",
+   "pass": true,
+   "detail": "422 Request body failed validation"
+  },
+  {
+   "name": "create filter as user w/ header+regex condition",
+   "pass": true,
+   "detail": "200 {\"id\":\"flt_0014\",\"userId\":\"u_0012\",\"order\":0,\"stop\":false,\"match\":{\"logic\":\"ALL\",\"conditions\":[{\"field\":{\"kind\":\"header\",\"name\":\"X-Category\""
+  },
+  {
+   "name": "retroactive run: markRead applied to Payment msg",
+   "pass": false,
+   "detail": "applied=0 readTotal=0"
+  },
+  {
+   "name": "system folders Inbox/Starred/Archive present for user",
+   "pass": false,
+   "detail": "[]"
+  },
+  {
+   "name": "NOTE: anon cannot own filters (design choice)",
+   "pass": true,
+   "detail": "401 Anonymous cannot own filters"
+  },
+  {
+   "name": "API tokens self-service route exists (spec: user settings page)",
+   "pass": false,
+   "detail": "404"
+  },
+  {
+   "name": "audit log has setup + settings + webhook entries",
+   "pass": true,
+   "detail": "n=24 actions=auth.login,user.create,webhook.delete,dev.simulate-ingest,webhook.create,rule.delete,rule.update,rule.create,settings.update,auth.setup-admin,dev.reset-fresh,group.update,token.create"
+  }
+ ]
+}
