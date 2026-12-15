@@ -1,0 +1,183 @@
+// buildApp — the Fastify assembly point. Everything is dependency-injected
+// (storage handles, bus, rules engine, hub, releaser) so tests run the real
+// stack on a temp SQLite file and the harness can stand up an ephemeral
+// instance with fixture seed.
+//
+// Layout decision (noted for the report): the WS hub and its bus fan-out live
+// in api/ this wave because upgrade auth and per-user visibility of pushes are
+// api concerns; src/realtime/ remains the integrator's fold-in point later.
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify'
+import cors from '@fastify/cors'
+import rateLimit from '@fastify/rate-limit'
+import websocket from '@fastify/websocket'
+import type { AppEnv } from '../contracts.js'
+import type { StorageHandles } from '../storage/index.js'
+import { InProcessEventBus, DefaultRulesEngine, type GroupMembershipResolver } from '../core/index.js'
+import { emailFromMeta, type ApiContext } from './context.js'
+import { WsHub } from './hub.js'
+import { UnavailableReleaser, type Releaser } from './releaser.js'
+import { createMetrics } from './metrics.js'
+import { registerAuth, viewerOf } from './auth.js'
+import { setErrorHandlers } from './errors.js'
+import { registerAuthRoutes } from './routes/auth.js'
+import { registerMessageRoutes } from './routes/messages.js'
+import { registerFolderRoutes } from './routes/folders.js'
+import { registerFilterRoutes, registerIngestFilters } from './routes/filters.js'
+import { registerSearchRoutes } from './routes/search.js'
+import { registerAdminRoutes } from './routes/admin.js'
+import { registerWsRoute } from './routes/ws.js'
+import { registerSystemRoutes } from './routes/system.js'
+
+export interface BuildAppOptions {
+  env: AppEnv
+  storage: StorageHandles
+  bus?: InProcessEventBus
+  rules?: DefaultRulesEngine
+  hub?: WsHub
+  releaser?: Releaser
+  logger?: FastifyBaseLogger
+}
+
+export interface ApiBundle {
+  app: FastifyInstance
+  bus: InProcessEventBus
+  hub: WsHub
+  rules: DefaultRulesEngine
+  metrics: ReturnType<typeof createMetrics>
+  ctx: ApiContext
+  refreshGroups: () => Promise<void>
+}
+
+export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
+  const { env, storage } = options
+  const logger = options.logger
+  const bus = options.bus ?? new InProcessEventBus({ warn: (obj, msg) => logger?.warn(obj, msg ?? 'bus') })
+  const hub = options.hub ?? new WsHub()
+  const releaser: Releaser = options.releaser ?? new UnavailableReleaser()
+  const metrics = createMetrics()
+
+  // Sync group-membership snapshot for the pure rules engine; refreshed after
+  // any group mutation and at startup (engine resolver must stay sync).
+  const groupSnapshot = new Map<string, readonly string[]>()
+  const refreshGroups = async (): Promise<void> => {
+    const groups = await storage.admin.listGroups()
+    groupSnapshot.clear()
+    for (const g of groups) groupSnapshot.set(g.id, [...g.memberIds])
+  }
+  const resolveGroupMembers: GroupMembershipResolver = (groupId) => groupSnapshot.get(groupId) ?? []
+  const rules =
+    options.rules ?? new DefaultRulesEngine({ logger: { warn: (obj, msg) => logger?.warn(obj, msg ?? 'rules') }, resolveGroupMembers })
+
+  const groupIdsFor = (userId: string): string[] => {
+    const out: string[] = []
+    for (const [groupId, members] of groupSnapshot) {
+      if (members.includes(userId)) out.push(groupId)
+    }
+    return out
+  }
+
+  await refreshGroups()
+
+  const ctx: ApiContext = { env, storage, bus, rules, hub, releaser, metrics, refreshGroups, groupIdsFor }
+
+  const app = Fastify({
+    // Fastify v5: a pre-built logger goes in `loggerInstance`; `logger` only
+    // accepts false or a pino config object (passing an instance throws at boot).
+    ...(logger
+      ? { loggerInstance: logger }
+      : { logger: env.NODE_ENV === 'test' ? false : { level: process.env.LOG_LEVEL ?? 'info' } }),
+    disableRequestLogging: env.NODE_ENV === 'test',
+    trustProxy: false,
+  })
+
+  setErrorHandlers(app, logger ?? { error: () => undefined })
+
+  // healthz/metrics/ws exemptions: set route config before the rate-limit
+  // plugin's own onRoute hook sees the route (hooks run in add order).
+  app.addHook('onRoute', (routeOptions) => {
+    const url = routeOptions.url ?? ''
+    if (url.includes('healthz') || url.includes('metrics') || url === '/ws' || url === '/api/v1/ws') {
+      routeOptions.config = { ...(routeOptions.config ?? {}), rateLimit: false }
+    }
+  })
+
+  await app.register(cors, { origin: true, credentials: true })
+  await app.register(rateLimit, {
+    global: true,
+    max: 500,
+    timeWindow: '1 minute',
+    errorResponseBuilder: (_req, context) => ({
+      error: {
+        code: 'RATE_LIMITED',
+        message: `too many requests (limit ${String(context.max)}, retry in ${String(Math.ceil(context.ttl / 1000))}s)`,
+      },
+    }),
+  })
+  await app.register(websocket)
+  registerAuth(app, storage.users, env.JWT_SECRET)
+
+  // /api/v1 surface (ARCHITECTURE §3). system routes self-mount both prefixes.
+  registerSystemRoutes(app, ctx)
+  app.register(
+    async (api) => {
+      registerAuthRoutes(api, ctx)
+      registerMessageRoutes(api, ctx)
+      registerFolderRoutes(api, ctx)
+      registerFilterRoutes(api, ctx)
+      registerSearchRoutes(api, ctx)
+      registerAdminRoutes(api, ctx)
+    },
+    { prefix: '/api/v1' },
+  )
+  registerWsRoute(app, ctx)
+
+  wireRealtime(ctx)
+  registerIngestFilters(ctx)
+
+  await app.ready()
+  return { app, bus, hub, rules, metrics, ctx, refreshGroups }
+}
+
+// ---------------- realtime fan-out ----------------
+// message_ingested -> per-user MessageSummary push, only for users the
+// query-time visibility rules admit; state_changed -> the affected user's
+// connections; rule_changed -> everyone (clients re-fetch).
+
+function wireRealtime(ctx: ApiContext): void {
+  const { bus, hub, storage, rules } = ctx
+
+  bus.on('message_ingested', async ({ meta }) => {
+    ctx.metrics.messagesReceived.inc()
+    const rulesList = await storage.admin.listRules()
+    const email = emailFromMeta(meta)
+    const summary = {
+      id: meta.id,
+      receivedAt: meta.receivedAt,
+      from: meta.from,
+      to: meta.to ?? [],
+      subject: meta.subject ?? '',
+      snippet: meta.snippet ?? '',
+      hasAttachments: (meta.attachments?.length ?? 0) > 0,
+      size: meta.size ?? 0,
+      read: false,
+      starred: false,
+      folderIds: [] as string[],
+    }
+    hub.broadcastWhere({ type: 'message_ingested', message: summary }, (client) => {
+      const viewer = client.anonymous
+        ? ({ kind: 'anonymous' } as const)
+        : ({ kind: 'user', userId: client.userId, isAdmin: client.role === 'admin', groupIds: ctx.groupIdsFor(client.userId) } as const)
+      return rules.isVisible(email, rulesList, viewer)
+    })
+  })
+
+  bus.on('state_changed', ({ userId, messageId }) => {
+    hub.broadcast(userId, { type: 'state_changed', messageId })
+  })
+
+  bus.on('rule_changed', () => {
+    hub.broadcastAll({ type: 'rule_changed' })
+  })
+}
+
+export { viewerOf }
