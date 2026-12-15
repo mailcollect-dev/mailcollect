@@ -1,0 +1,9 @@
+/* Nuxt UI v3 / Tailwind v4 entrypoint. Nuxt UI does NOT auto-inject the
+   Tailwind layer in v3: this file must be referenced from nuxt.config `css`.
+   @source: on this Windows/pnpm setup Tailwind v4's auto content detection
+   finds zero candidates from the Vite root, so scan the Nuxt srcDir (..) and
+   the module sources explicitly. */
+@import "@nuxt/ui";
+
+@source "../";
+@source "../..";
