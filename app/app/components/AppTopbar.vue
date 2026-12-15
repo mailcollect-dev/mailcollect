@@ -1,0 +1,82 @@
+<script setup lang="ts">
+const emit = defineEmits<{ (e: 'openMenu'): void }>()
+
+const { user, logout } = useSession()
+const { q } = useMessages()
+const mode = useLiveMode()
+const toast = useToast()
+
+const searchInput = ref(q.value)
+let debounce: ReturnType<typeof setTimeout> | null = null
+watch(searchInput, (v) => {
+  if (debounce) clearTimeout(debounce)
+  debounce = setTimeout(() => { q.value = v.trim() }, 300)
+})
+// keep in sync when other views clear the query
+watch(q, (v) => { if (v !== searchInput.value) searchInput.value = v })
+
+async function doLogout() {
+  await logout()
+  toast.add({ title: 'Signed out', color: 'info' })
+  await navigateTo('/login')
+}
+
+async function simulate() {
+  try {
+    const msg = await apiFetch<{ subject: string }>('/api/v1/ingest/simulate', { method: 'POST' })
+    toast.add({ title: 'Simulated arrival', description: msg.subject, color: 'success' })
+  } catch (e) {
+    toast.add({ title: 'Simulate failed', description: errMessage(e), color: 'error' })
+  }
+}
+
+const userItems = computed(() => [[
+  { label: user.value?.email ?? '', disabled: true },
+  { label: 'Settings', icon: 'i-lucide-settings', onSelect: () => navigateTo('/settings') },
+  { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: () => void doLogout() },
+]])
+</script>
+
+<template>
+  <header class="sticky top-0 z-30 flex items-center gap-2 h-14 px-3 md:px-4 border-b border-default bg-default/80 backdrop-blur">
+    <UButton icon="i-lucide-menu" color="neutral" variant="ghost" class="lg:hidden" aria-label="Open mailbox menu" @click="emit('openMenu')" />
+    <NuxtLink to="/inbox" class="flex items-center gap-2 font-semibold tracking-tight shrink-0">
+      <UIcon name="i-lucide-inbox" class="size-5 text-primary" />
+      <span class="hidden sm:inline">MailCollect</span>
+    </NuxtLink>
+
+    <div class="flex-1 max-w-xl mx-2">
+      <UInput
+        v-model="searchInput"
+        icon="i-lucide-search"
+        placeholder="Search mail…"
+        size="sm"
+        class="w-full"
+        aria-label="Search mail"
+      />
+    </div>
+
+    <UTooltip :text="`Live updates: ${mode}`">
+      <span class="flex items-center gap-1.5 text-xs text-dimmed">
+        <span
+          class="size-2 rounded-full"
+          :class="mode === 'ws' ? 'bg-success' : mode === 'polling' ? 'bg-warning' : 'bg-dimmed'"
+        />
+        <span class="hidden md:inline">{{ mode === 'ws' ? 'live' : mode === 'polling' ? 'polling' : 'offline' }}</span>
+      </span>
+    </UTooltip>
+
+    <UButton v-if="user" icon="i-lucide-zap" color="neutral" variant="ghost" size="sm" aria-label="Simulate incoming mail" title="Simulate incoming mail (dev)" @click="simulate" />
+
+    <UColorModeSelect size="sm" class="hidden sm:block" />
+    <UColorModeButton size="sm" class="sm:hidden" />
+
+    <UDropdownMenu v-if="user" :items="userItems">
+      <UButton color="neutral" variant="ghost" size="sm" class="gap-1.5">
+        <UAvatar :name="user.name ?? user.email" size="xs" />
+        <span class="hidden md:inline max-w-32 truncate">{{ user.name ?? user.email }}</span>
+      </UButton>
+    </UDropdownMenu>
+    <UButton v-else label="Sign in" size="sm" variant="subtle" @click="navigateTo('/login')" />
+  </header>
+</template>

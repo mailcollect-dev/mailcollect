@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "nuxt dev", "build": "nuxt build", "typecheck": "nuxt prepare && tsc --noEmit -p .nuxt/tsconfig.json", "test": "echo app-no-tests-yet" },
-  "dependencies": { "nuxt": "^4.0.0", "@nuxt/ui": "^3.0.0", "@mailcollect/shared": "workspace:*" },
+  "scripts": { "dev": "nuxt dev", "build": "nuxt build", "typecheck": "nuxt prepare && tsc --noEmit -p .nuxt/tsconfig.json", "test": "vitest run --config vitest.config.ts" },
+  "dependencies": { "nuxt": "^4.0.0", "@nuxt/ui": "^3.0.0", "@mailcollect/shared": "workspace:*", "zod": "^4.1.0" },
   "devDependencies": { "typescript": "^5.9.0", "vue-tsc": "^3.0.0" }
 }

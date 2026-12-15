@@ -1,0 +1,239 @@
+<script setup lang="ts">
+const props = defineProps<{ id: string }>()
+const emit = defineEmits<{ (e: 'deleted'): void; (e: 'archived'): void }>()
+
+import type { MessageDetail } from '@mailcollect/shared'
+import type { MessageTab } from '#shared/types'
+import { formatFullDate, formatSize, displayName } from '#shared/utils/format'
+
+const msgs = useMessages()
+const { prefs, setTab } = usePrefs()
+const toast = useToast()
+
+const detail = ref<MessageDetail | null>(null)
+const loading = ref(false)
+const loadError = ref('')
+const raw = ref<string>('')
+const activeTab = ref<MessageTab>(prefs.value.lastMessageTab)
+const allowImages = ref(false)
+
+async function loadMessage(id: string) {
+  loading.value = true
+  loadError.value = ''
+  raw.value = ''
+  allowImages.value = false
+  try {
+    const d = await apiFetch<MessageDetail>(`/api/v1/messages/${id}`)
+    detail.value = d
+    if (!d.read) {
+      await apiFetch(`/api/v1/messages/${id}/state`, { method: 'PATCH', body: { read: true } }).catch(() => {})
+      msgs.localUpdate(id, { read: true })
+    }
+  } catch (e) {
+    detail.value = null
+    loadError.value = errMessage(e)
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => props.id, id => void loadMessage(id), { immediate: true })
+
+const tabDefs: Array<{ id: MessageTab; label: string; icon: string }> = [
+  { id: 'html', label: 'HTML', icon: 'i-lucide-globe' },
+  { id: 'text', label: 'Text', icon: 'i-lucide-file-text' },
+  { id: 'raw', label: 'Raw MIME', icon: 'i-lucide-scroll' },
+]
+
+async function ensureRaw() {
+  if (raw.value || !detail.value) return
+  try {
+    raw.value = await apiFetch<string>(`/api/v1/messages/${detail.value.id}/raw`)
+  } catch (e) {
+    raw.value = `— failed to load raw source: ${errMessage(e)}`
+  }
+}
+
+function pickTab(tab: MessageTab) {
+  activeTab.value = tab
+  setTab(tab)
+  if (tab === 'raw') void ensureRaw()
+}
+
+async function copyText(text: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.add({ title: `${what} copied to clipboard`, color: 'success' })
+  } catch {
+    toast.add({ title: 'Clipboard unavailable', color: 'error' })
+  }
+}
+
+async function toggleStar() {
+  if (!detail.value) return
+  try {
+    await msgs.toggleStar(detail.value.id)
+    detail.value = { ...detail.value, starred: !detail.value.starred }
+  } catch (e) {
+    toast.add({ title: 'Star failed', description: errMessage(e), color: 'error' })
+  }
+}
+
+async function doArchive() {
+  if (!detail.value) return
+  try {
+    await msgs.archive(detail.value.id)
+    toast.add({ title: 'Archived', color: 'success' })
+    emit('archived')
+  } catch (e) {
+    toast.add({ title: 'Archive failed', description: errMessage(e), color: 'error' })
+  }
+}
+
+async function doDelete() {
+  if (!detail.value) return
+  try {
+    await msgs.remove(detail.value.id)
+    toast.add({ title: 'Deleted', color: 'success' })
+    emit('deleted')
+  } catch (e) {
+    toast.add({ title: 'Delete failed', description: errMessage(e), color: 'error' })
+  }
+}
+
+async function markUnread() {
+  if (!detail.value) return
+  await msgs.setRead(detail.value.id, false).catch(() => {})
+  toast.add({ title: 'Marked unread', color: 'info' })
+}
+</script>
+
+<template>
+  <div class="flex flex-col h-full">
+    <div v-if="loading" class="p-4 space-y-3" aria-busy="true">
+      <USkeleton class="h-6 w-2/3" />
+      <USkeleton class="h-4 w-1/2" />
+      <USkeleton class="h-64 w-full" />
+    </div>
+
+    <UAlert
+      v-else-if="loadError"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      title="Message unavailable"
+      :description="loadError"
+      class="m-4"
+    />
+
+    <template v-else-if="detail">
+      <div class="px-4 pt-3 pb-2 border-b border-default">
+        <div class="flex items-start gap-2">
+          <div class="min-w-0 flex-1">
+            <h1 class="text-base font-semibold truncate">{{ detail.subject || '(no subject)' }}</h1>
+            <div class="text-sm text-muted mt-0.5 truncate">
+              From <span class="font-medium text-default">{{ detail.from }}</span>
+            </div>
+            <div class="text-xs text-dimmed mt-0.5">
+              To: {{ detail.to.join(', ') || '—' }}
+              <template v-if="detail.cc.length"> · Cc: {{ detail.cc.join(', ') }}</template>
+            </div>
+            <div class="text-xs text-dimmed mt-0.5 flex flex-wrap gap-x-3">
+              <span>{{ formatFullDate(detail.receivedAt) }}</span>
+              <span>{{ formatSize(detail.size) }}</span>
+              <span v-if="detail.messageId" class="font-mono">{{ detail.messageId }}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <UButton
+              :icon="'i-lucide-star'" size="sm"
+              :color="detail.starred ? 'warning' : 'neutral'"
+              :variant="detail.starred ? 'solid' : 'ghost'"
+              aria-label="Star or unstar" :title="`Star (s)`"
+              @click="toggleStar"
+            />
+            <UButton icon="i-lucide-archive" size="sm" color="neutral" variant="ghost" aria-label="Archive" title="Archive (e)" @click="doArchive" />
+            <UButton icon="i-lucide-mail" size="sm" color="neutral" variant="ghost" aria-label="Mark unread" title="Mark unread (u)" @click="markUnread" />
+            <UButton icon="i-lucide-trash-2" size="sm" color="neutral" variant="ghost" aria-label="Delete" title="Delete (#)" @click="doDelete" />
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 mt-3">
+          <button
+            v-for="t in tabDefs" :key="t.id"
+            class="px-3 py-1.5 text-sm rounded-md flex items-center gap-1.5 transition-colors"
+            :class="activeTab === t.id ? 'bg-elevated font-medium text-default' : 'text-muted hover:bg-elevated/50'"
+            @click="pickTab(t.id)"
+          >
+            <UIcon :name="t.icon" class="size-4" /> {{ t.label }}
+          </button>
+          <USpan class="ml-auto text-xs text-dimmed hidden sm:inline">last-used tab remembered</USpan>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4">
+        <div v-if="activeTab === 'html'">
+          <UAlert
+            v-if="detail.htmlBody && !allowImages"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-image-off"
+            title="External images blocked"
+            description="Tracking pixels and remote images are blocked by default."
+            class="mb-3"
+          >
+            <template #actions>
+              <UButton size="xs" variant="outline" color="warning" @click="allowImages = true">Load images</UButton>
+            </template>
+          </UAlert>
+          <MessageHtmlPane v-if="detail.htmlBody" :html="detail.htmlBody" :allow-images="allowImages" />
+          <UEmptyState v-else icon="i-lucide-file-x" color="neutral" title="No HTML part" description="This message has no text/html body part." class="py-10" />
+        </div>
+
+        <div v-else-if="activeTab === 'text'">
+          <div class="flex justify-end mb-2" v-if="detail.textBody">
+            <UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" @click="copyText(detail.textBody ?? '', 'Text')">Copy</UButton>
+          </div>
+          <pre v-if="detail.textBody" class="whitespace-pre-wrap break-words font-mono text-sm leading-6">{{ detail.textBody }}</pre>
+          <UEmptyState v-else icon="i-lucide-file-x" color="neutral" title="No plain-text part" description="This message has no text/plain body part." class="py-10" />
+        </div>
+
+        <div v-else>
+          <div class="flex justify-end mb-2">
+            <UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :disabled="!raw" @click="copyText(raw, 'Raw MIME')">Copy</UButton>
+          </div>
+          <pre class="whitespace-pre-wrap break-words font-mono text-xs leading-5 bg-elevated/40 rounded-lg p-3 border border-default">{{ raw || 'Loading raw source…' }}</pre>
+        </div>
+
+        <div v-if="detail.attachments.length" class="mt-4 border-t border-default pt-3">
+          <div class="text-xs font-semibold text-dimmed uppercase tracking-wide mb-2">
+            Attachments ({{ detail.attachments.length }})
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div
+              v-for="a in detail.attachments" :key="a.id"
+              class="flex items-center gap-3 p-2 rounded-lg border border-default bg-elevated/30"
+            >
+              <img
+                v-if="a.mimeType.startsWith('image/')"
+                :src="`/api/v1/messages/${detail.id}/attachments/${a.id}`"
+                :alt="a.filename"
+                class="size-10 rounded object-cover border border-default bg-white"
+              >
+              <UIcon v-else name="i-lucide-paperclip" class="size-5 text-dimmed shrink-0 ml-1" />
+              <div class="min-w-0 flex-1">
+                <div class="text-sm truncate">{{ a.filename }}</div>
+                <div class="text-xs text-dimmed">{{ a.mimeType }} · {{ formatSize(a.size) }}</div>
+              </div>
+              <UButton
+                :to="`/api/v1/messages/${detail.id}/attachments/${a.id}`"
+                icon="i-lucide-download" size="xs" variant="subtle" color="neutral"
+                :label="`Download ${a.filename}`"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+</template>

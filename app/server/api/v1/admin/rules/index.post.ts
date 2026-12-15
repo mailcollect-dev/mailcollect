@@ -1,0 +1,44 @@
+import { z } from 'zod'
+import {
+  ConditionGroup as ConditionGroupSchema, RuleTarget, type VisibilityRule,
+} from '@mailcollect/shared'
+import { audit, requireAdmin } from '../../../../utils/auth'
+import { fail, parseBody } from '../../../../utils/http'
+import { db, nextId } from '../../../../utils/store'
+import { emitLive } from '../../../../utils/live'
+
+export const RuleInput = z.object({
+  kind: z.enum(['allow', 'deny']),
+  targets: z.array(RuleTarget).min(1),
+  match: ConditionGroupSchema,
+  enabled: z.boolean().optional(),
+})
+
+function validateTargets(d: ReturnType<typeof db>, targets: z.infer<typeof RuleTarget>[]): void {
+  for (const t of targets) {
+    if (t.kind === 'user' && !d.users.some(u => u.id === t.userId && u.id !== 'anonymous')) {
+      fail('VALIDATION', `Unknown target user: ${t.userId}`)
+    }
+    if (t.kind === 'group' && !d.groups.some(g => g.id === t.groupId)) {
+      fail('VALIDATION', `Unknown target group: ${t.groupId}`)
+    }
+  }
+}
+
+export default defineEventHandler(async (event): Promise<VisibilityRule> => {
+  const admin = requireAdmin(event)
+  const body = await parseBody(event, RuleInput)
+  const d = db()
+  validateTargets(d, body.targets)
+  const rule: VisibilityRule = {
+    id: nextId('rule'),
+    kind: body.kind,
+    targets: body.targets,
+    match: body.match,
+    enabled: body.enabled ?? true,
+  }
+  d.rules.push(rule)
+  audit(admin.email, 'rule.create', `${rule.kind} rule ${rule.id}`)
+  emitLive({ type: 'rule_changed' })
+  return rule
+})
