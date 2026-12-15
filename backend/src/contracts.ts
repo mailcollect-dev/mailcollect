@@ -12,6 +12,8 @@ export interface StoredMessageMeta {
   from: string; to: string[]; cc: string[]; bcc: string[]; subject: string
   messageId: string | null; inReplyTo: string | null; references: string[]
   size: number; snippet: string; attachments: { id: string; path: string; filename: string; mimeType: string; size: number }[]
+  bodyText?: string                        // decoded text body (FTS + body rule conditions)
+  headers?: Record<string, string>         // decoded header record (header rule conditions)
 }
 export interface UserStateRow { read: boolean; deleted: boolean; starred: boolean; folderIds: string[] }
 export interface UserStore {

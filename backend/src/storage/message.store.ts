@@ -1,0 +1,485 @@
+// MessageStore — shared implementation for SQLite and PostgreSQL.
+// Visibility rules are compiled into the query (see visibility.ts), soft deletion and
+// folder assignment are per-user, and the derived search row is written in the same
+// transaction as the message so the index can never drift ahead of the metadata.
+import { sql, type Column, type SQL } from 'drizzle-orm'
+import type { FilterAction, ListQuery, ListResult, MessageStatePatch, MessageSummary } from '@mailcollect/shared'
+import type { MessageStore, StoredMessageMeta, UserStateRow } from '../contracts.js'
+import type { Db, Logger, Row } from './db.js'
+import type { StorageSchema } from './schema/types.js'
+import type { ConditionCtx } from './conditions.js'
+import { conditionSql } from './conditions.js'
+import { encodeJsonColumn, resolveVisibility, visibilityPredicate } from './visibility.js'
+import { upsertSearchRow } from './search.provider.js'
+import { andAll, bare, bareCols, excl, intLit } from './sql-dialect.js'
+import { newId, nowIso, toIsoUtc } from './ids.js'
+import { toBool, toInt, toRecord, toStr, toStrArray, toStrOrNull } from './rows.js'
+
+/** Parsed message plus the derived text storage keeps for rule/search evaluation. */
+export interface ParsedMessage extends StoredMessageMeta {
+  bodyText: string
+  headers: Record<string, string>
+}
+
+export class SqlMessageStore implements MessageStore {
+  constructor(
+    private readonly db: Db,
+    private readonly schema: StorageSchema,
+    private readonly logger?: Logger,
+  ) {}
+
+  async insert(meta: StoredMessageMeta): Promise<void> {
+    const m = this.schema.messages
+    const a = this.schema.attachments
+    const receivedAt = toIsoUtc(meta.receivedAt)
+    const size = toInt(meta.size)
+    await this.db.transaction(async (tx) => {
+      await tx.run(
+        sql`insert into ${m} (
+              ${bare(m.id)}, ${bare(m.receivedAt)}, ${bare(m.createdAt)}, ${bare(m.fromAddr)}, ${bare(m.toJson)}, ${bare(m.ccJson)},
+              ${bare(m.bccJson)}, ${bare(m.subject)}, ${bare(m.messageId)}, ${bare(m.inReplyTo)}, ${bare(m.referencesJson)},
+              ${bare(m.size)}, ${bare(m.snippet)}, ${bare(m.rawPath)}, ${bare(m.hasAttachments)}
+            )
+            values (
+              ${meta.id}, ${receivedAt}, ${nowIso()}, ${meta.from}, ${encodeJsonColumn(meta.to ?? [])},
+              ${encodeJsonColumn(meta.cc ?? [])}, ${encodeJsonColumn(meta.bcc ?? [])},
+              ${meta.subject ?? ''}, ${meta.messageId ?? null}, ${meta.inReplyTo ?? null},
+              ${encodeJsonColumn(meta.references ?? [])}, ${size}, ${meta.snippet ?? ''},
+              ${meta.rawPath}, ${(meta.attachments?.length ?? 0) > 0}
+            )
+            on conflict (${bare(m.id)}) do nothing`,
+      )
+      for (const att of meta.attachments ?? []) {
+        await tx.run(
+          sql`insert into ${a} (${bare(a.id)}, ${bare(a.messageId)}, ${bare(a.path)}, ${bare(a.filename)}, ${bare(a.mimeType)}, ${bare(a.size)})
+              values (${att.id}, ${meta.id}, ${att.path}, ${att.filename}, ${att.mimeType}, ${toInt(att.size)})
+              on conflict (${bare(a.id)}) do nothing`,
+        )
+      }
+      await upsertSearchRow(tx, this.schema, meta)
+    })
+  }
+
+  async getDetail(id: string): Promise<StoredMessageMeta | null> {
+    const row = await this.db.get(this.messageSelectSql().append(sql` where ${this.schema.messages.id} = ${id}`))
+    if (!row) return null
+    const attachments = await this.db.all(
+      sql`select ${this.schema.attachments.id} as id, ${this.schema.attachments.path} as path,
+                ${this.schema.attachments.filename} as filename, ${this.schema.attachments.mimeType} as mime_type,
+                ${this.schema.attachments.size} as size
+         from ${this.schema.attachments} where ${this.schema.attachments.messageId} = ${id} order by id`,
+    )
+    return rowToMeta(row, attachments)
+  }
+
+  /** Beyond the contract: metadata + the indexed body/headers, so the API layer does not
+   *  have to re-parse the raw .eml for the detail view. */
+  async getParsed(id: string): Promise<ParsedMessage | null> {
+    const meta = await this.getDetail(id)
+    if (!meta) return null
+    const s = this.schema.messageSearch
+    const row = await this.db.get(
+      sql`select ${s.bodyText} as body, ${s.headersJson} as headers_json from ${s} where ${s.messageId} = ${id}`,
+    )
+    // text in SQLite, jsonb in PostgreSQL: toRecord() accepts both.
+    return { ...meta, bodyText: toStr(row?.body), headers: toRecord(row?.headers_json) }
+  }
+
+  async list(userId: string, q: ListQuery): Promise<ListResult> {
+    const limit = Math.min(200, Math.max(1, toInt(q.limit, 50)))
+    const offset = decodeCursor(q.cursor)
+    const built = await this.buildListQuery(userId, q)
+    if (!built) return { items: [], nextCursor: null, total: 0 }
+    const { where, fromSql } = built
+
+    const totalRow = await this.db.get(
+      sql`select count(*) as total ${fromSql} where ${andAll(where)}`,
+    )
+    const total = toInt(totalRow?.total)
+
+    const m = this.schema.messages
+    const st = this.schema.messageState
+    const f = this.db.f
+    const page = await this.db.all(
+      sql`select ${m.id} as id, ${m.receivedAt} as received_at, ${m.fromAddr} as from_addr,
+                ${m.toJson} as to_json, ${m.subject} as subject, ${m.snippet} as snippet,
+                ${m.size} as size, ${m.hasAttachments} as has_attachments,
+                coalesce(${st.read}, ${f.falseLit}) as is_read,
+                coalesce(${st.starred}, ${f.falseLit}) as is_starred
+         ${fromSql}
+         where ${andAll(where)}
+         order by ${m.receivedAt} desc, ${m.id} desc
+         limit ${intLit(limit + 1)} offset ${intLit(offset)}`,
+    )
+    const hasMore = page.length > limit
+    const rows = hasMore ? page.slice(0, limit) : page
+    const folderMap = await this.folderIdsForMany(userId, rows.map((r) => String(r.id)))
+    const items: MessageSummary[] = rows.map((row) => ({
+      id: toStr(row.id),
+      receivedAt: toStr(row.received_at),
+      from: toStr(row.from_addr),
+      to: toStrArray(row.to_json),
+      subject: toStr(row.subject),
+      snippet: toStr(row.snippet),
+      hasAttachments: toBool(row.has_attachments),
+      size: toInt(row.size),
+      read: toBool(row.is_read),
+      starred: toBool(row.is_starred),
+      folderIds: folderMap.get(toStr(row.id)) ?? [],
+    }))
+    return {
+      items,
+      nextCursor: hasMore ? encodeCursor(offset + limit) : null,
+      total,
+    }
+  }
+
+  async state(userId: string, messageId: string): Promise<UserStateRow | null> {
+    const st = this.schema.messageState
+    const row = await this.db.get(
+      sql`select ${st.read} as is_read, ${st.deleted} as is_deleted, ${st.starred} as is_starred
+          from ${st} where ${st.userId} = ${userId} and ${st.messageId} = ${messageId}`,
+    )
+    if (!row) return null
+    const folders = await this.folderIdsForMany(userId, [messageId])
+    return {
+      read: toBool(row.is_read),
+      deleted: toBool(row.is_deleted),
+      starred: toBool(row.is_starred),
+      folderIds: folders.get(messageId) ?? [],
+    }
+  }
+
+  async setState(userId: string, messageId: string, patch: MessageStatePatch): Promise<void> {
+    const st = this.schema.messageState
+    const mf = this.schema.messageFolders
+    const fo = this.schema.folders
+    const f = this.db.f
+    await this.db.transaction(async (tx) => {
+      const cols: Column[] = [st.userId, st.messageId, st.updatedAt]
+      const vals: SQL[] = [sql`${userId}`, sql`${messageId}`, sql`${nowIso()}`]
+      const updates: SQL[] = [sql`${bare(st.updatedAt)} = ${excl(st.updatedAt)}`]
+      if (patch.read !== undefined) {
+        cols.push(st.read)
+        vals.push(sql`${patch.read}`)
+        updates.push(sql`${bare(st.read)} = ${excl(st.read)}`)
+      }
+      if (patch.starred !== undefined) {
+        cols.push(st.starred)
+        vals.push(sql`${patch.starred}`)
+        updates.push(sql`${bare(st.starred)} = ${excl(st.starred)}`)
+      }
+      if (patch.folderIds !== undefined) {
+        // A state row always exists once any per-user flag is touched, so state() stays
+        // meaningful for folder-only changes too.
+        if (patch.read === undefined && patch.starred === undefined) {
+          cols.push(st.read, st.starred)
+          vals.push(sql`${f.falseLit}`, sql`${f.falseLit}`)
+        }
+      }
+      await tx.run(
+        sql`insert into ${st} (${bareCols(cols)})
+            values (${sql.join(vals, sql`, `)})
+            on conflict (${bare(st.userId)}, ${bare(st.messageId)}) do update set ${sql.join(updates, sql`, `)}`,
+      )
+
+      if (patch.folderIds !== undefined) {
+        const requested = [...new Set(patch.folderIds)]
+        let allowed: string[] = []
+        if (requested.length > 0) {
+          const found = await tx.all(
+            sql`select ${fo.id} as id from ${fo} where ${fo.userId} = ${userId} and ${fo.id} in (${sql.join(
+              requested.map((id) => sql`${id}`),
+              sql`, `,
+            )})`,
+          )
+          allowed = found.map((r) => String(r.id))
+          const dropped = requested.filter((id) => !allowed.includes(id))
+          if (dropped.length > 0) {
+            this.logger?.warn('ignored folder ids not owned by user', { userId, messageId, dropped })
+          }
+        }
+        await tx.run(
+          sql`delete from ${mf} where ${mf.userId} = ${userId} and ${mf.messageId} = ${messageId}`,
+        )
+        for (const folderId of allowed) {
+          await tx.run(
+            sql`insert into ${mf} (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}, ${bare(mf.addedAt)})
+                values (${userId}, ${messageId}, ${folderId}, ${nowIso()})
+                on conflict (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}) do nothing`,
+          )
+        }
+      }
+    })
+  }
+
+  async softDelete(userId: string, messageId: string): Promise<void> {
+    const st = this.schema.messageState
+    await this.db.run(
+      sql`insert into ${st} (${bare(st.userId)}, ${bare(st.messageId)}, ${bare(st.deleted)}, ${bare(st.updatedAt)})
+          values (${userId}, ${messageId}, ${true}, ${nowIso()})
+          on conflict (${bare(st.userId)}, ${bare(st.messageId)}) do update set
+            ${bare(st.deleted)} = ${true}, ${bare(st.updatedAt)} = ${excl(st.updatedAt)}`,
+    )
+  }
+
+  async visibleTo(userId: string, messageId: string): Promise<boolean> {
+    const m = this.schema.messages
+    const st = this.schema.messageState
+    const s = this.schema.messageSearch
+    const f = this.db.f
+    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger)
+    const ctx = this.conditionCtx()
+    const row = await this.db.get(
+      sql`select ${m.id} as id ${this.baseFrom(userId)}
+          where ${m.id} = ${messageId}
+            and coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}
+            and ${visibilityPredicate(ctx, vis)}
+          limit 1`,
+    )
+    return row !== undefined
+  }
+
+  // ---------- extras used by the API / CLI / filter engine ----------
+
+  /** Adds or removes one folder assignment without touching the others. */
+  async setFolder(userId: string, messageId: string, folderId: string, add: boolean): Promise<void> {
+    const mf = this.schema.messageFolders
+    if (add) {
+      await this.db.run(
+        sql`insert into ${mf} (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}, ${bare(mf.addedAt)})
+            values (${userId}, ${messageId}, ${folderId}, ${nowIso()})
+            on conflict (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}) do nothing`,
+      )
+    } else {
+      await this.db.run(
+        sql`delete from ${mf} where ${mf.userId} = ${userId} and ${mf.messageId} = ${messageId} and ${mf.folderId} = ${folderId}`,
+      )
+    }
+  }
+
+  /** Executes per-user filter actions (PROJECT_NOTES: Per-User Filters). */
+  async applyFilterActions(userId: string, messageId: string, actions: FilterAction[]): Promise<void> {
+    const patch: MessageStatePatch = {}
+    const folders: string[] = []
+    let markRead = false
+    let star = false
+    let remove = false
+    for (const action of actions) {
+      if (action.type === 'markRead') markRead = true
+      else if (action.type === 'star') star = true
+      else if (action.type === 'moveTo') folders.push(...action.folderIds)
+      else if (action.type === 'delete') remove = true
+    }
+    const current = await this.state(userId, messageId)
+    if (folders.length > 0) {
+      patch.folderIds = [...new Set([...(current?.folderIds ?? []), ...folders])]
+    }
+    if (markRead) patch.read = true
+    if (star) patch.starred = true
+    if (markRead || star || patch.folderIds) await this.setState(userId, messageId, patch)
+    if (remove) await this.softDelete(userId, messageId)
+  }
+
+  /** Hard delete for the retention job: drops rows and returns file paths to release. */
+  async hardDeleteMessage(messageId: string): Promise<{ paths: string[] }> {
+    const m = this.schema.messages
+    const a = this.schema.attachments
+    const row = await this.db.get(sql`select ${m.rawPath} as raw_path from ${m} where ${m.id} = ${messageId}`)
+    const atts = await this.db.all(sql`select ${a.path} as path from ${a} where ${a.messageId} = ${messageId}`)
+    const paths = [toStr(row?.raw_path), ...atts.map((r) => toStr(r.path))].filter((p) => p.length > 0)
+    await this.db.run(sql`delete from ${m} where ${m.id} = ${messageId}`)
+    return { paths }
+  }
+
+  /** Retention caps (PROJECT_NOTES: Message Retention) — oldest first. */
+  async idsOlderThan(iso: string, limit: number): Promise<string[]> {
+    const m = this.schema.messages
+    const rows = await this.db.all(
+      sql`select ${m.id} as id from ${m} where ${m.receivedAt} < ${iso} order by ${m.receivedAt} asc limit ${intLit(Math.max(1, limit))}`,
+    )
+    return rows.map((r) => String(r.id))
+  }
+
+  async idsBeyondCount(maxCount: number): Promise<string[]> {
+    const m = this.schema.messages
+    // SQLite needs an explicit "unlimited" LIMIT before OFFSET; PostgreSQL omits LIMIT.
+    const limitClause = this.db.dialect === 'sqlite' ? sql`limit -1` : sql.raw('')
+    const rows = await this.db.all(
+      sql`select ${m.id} as id from ${m} order by ${m.receivedAt} desc, ${m.id} desc
+          ${limitClause} offset ${intLit(Math.max(0, maxCount))}`,
+    )
+    return rows.map((r) => String(r.id))
+  }
+
+  async idsBeyondSize(maxBytes: number): Promise<string[]> {
+    const m = this.schema.messages
+    const rows = await this.db.all(sql`select ${m.id} as id, ${m.size} as size from ${m} order by ${m.receivedAt} desc, ${m.id} desc`)
+    let total = 0
+    const doomed: string[] = []
+    for (const row of rows) {
+      total += toInt(row.size)
+      if (total > maxBytes) doomed.push(String(row.id))
+    }
+    return doomed
+  }
+
+  async stats(): Promise<{ count: number; totalSize: number; oldestAt: string | null; newestAt: string | null }> {
+    const m = this.schema.messages
+    const row = await this.db.get(
+      sql`select count(*) as count, coalesce(sum(${m.size}), 0) as total_size,
+                min(${m.receivedAt}) as oldest_at, max(${m.receivedAt}) as newest_at from ${m}`,
+    )
+    return {
+      count: toInt(row?.count),
+      totalSize: toInt(row?.total_size),
+      oldestAt: toStrOrNull(row?.oldest_at),
+      newestAt: toStrOrNull(row?.newest_at),
+    }
+  }
+
+  // ---------- internals ----------
+
+  private conditionCtx(): ConditionCtx {
+    return {
+      messages: this.schema.messages,
+      search: this.schema.messageSearch,
+      f: this.db.f,
+      warn: this.logger?.warn,
+    }
+  }
+
+  private messageSelectSql(): SQL {
+    const m = this.schema.messages
+    return sql`select ${m.id} as id, ${m.receivedAt} as received_at, ${m.rawPath} as raw_path,
+                 ${m.fromAddr} as from_addr, ${m.toJson} as to_json, ${m.ccJson} as cc_json,
+                 ${m.bccJson} as bcc_json, ${m.subject} as subject, ${m.messageId} as message_id,
+                 ${m.inReplyTo} as in_reply_to, ${m.referencesJson} as references_json,
+                 ${m.size} as size, ${m.snippet} as snippet
+          from ${m}`
+  }
+
+  private baseFrom(userId: string): SQL {
+    const m = this.schema.messages
+    const st = this.schema.messageState
+    const s = this.schema.messageSearch
+    return sql`from ${m}
+        left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${m.id}
+        left join ${s} on ${s.messageId} = ${m.id}`
+  }
+
+  private async buildListQuery(
+    userId: string,
+    q: ListQuery,
+  ): Promise<{ where: SQL[]; fromSql: SQL } | null> {
+    const m = this.schema.messages
+    const st = this.schema.messageState
+    const mf = this.schema.messageFolders
+    const fo = this.schema.folders
+    const f = this.db.f
+    const ctx = this.conditionCtx()
+    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger)
+
+    const where: SQL[] = [
+      visibilityPredicate(ctx, vis),
+      sql`coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}`,
+    ]
+
+    if (q.folder) {
+      const folderRow = await this.db.get(
+        sql`select ${fo.id} as id from ${fo} where ${fo.userId} = ${userId} and (${fo.id} = ${q.folder} or lower(${fo.name}) = lower(${q.folder})) limit 1`,
+      )
+      const folderId = toStrOrNull(folderRow?.id) ?? q.folder
+      where.push(
+        sql`exists (select 1 from ${mf} where ${mf.messageId} = ${m.id} and ${mf.userId} = ${userId} and ${mf.folderId} = ${folderId})`,
+      )
+    }
+    if (q.read === 'read') where.push(sql`coalesce(${st.read}, ${f.falseLit}) = ${f.trueLit}`)
+    else if (q.read === 'unread') where.push(sql`coalesce(${st.read}, ${f.falseLit}) = ${f.falseLit}`)
+    if (q.starred !== undefined) {
+      where.push(
+        sql`coalesce(${st.starred}, ${f.falseLit}) = ${q.starred ? f.trueLit : f.falseLit}`,
+      )
+    }
+    if (q.from) where.push(conditionSql(ctx, { field: { kind: 'from' }, op: 'contains', value: q.from }))
+    if (q.to) where.push(conditionSql(ctx, { field: { kind: 'to' }, op: 'contains', value: q.to }))
+    if (q.subject) where.push(conditionSql(ctx, { field: { kind: 'subject' }, op: 'contains', value: q.subject }))
+    if (q.before) where.push(sql`${m.receivedAt} < ${toIsoUtc(q.before)}`)
+    if (q.after) where.push(sql`${m.receivedAt} > ${toIsoUtc(q.after)}`)
+    if (q.query) {
+      // free text across subject / sender / recipients / body, on top of visibility
+      where.push(
+        sql`(${conditionSql(ctx, { field: { kind: 'subject' }, op: 'contains', value: q.query })}
+             or ${conditionSql(ctx, { field: { kind: 'from' }, op: 'contains', value: q.query })}
+             or ${conditionSql(ctx, { field: { kind: 'to' }, op: 'contains', value: q.query })}
+             or ${conditionSql(ctx, { field: { kind: 'body' }, op: 'contains', value: q.query })})`,
+      )
+    }
+
+    const fromSql = sql`from ${m}
+        left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${m.id}
+        left join ${this.schema.messageSearch} on ${this.schema.messageSearch.messageId} = ${m.id}`
+    return { where, fromSql }
+  }
+
+  private async folderIdsForMany(userId: string, messageIds: string[]): Promise<Map<string, string[]>> {
+    const map = new Map<string, string[]>()
+    if (messageIds.length === 0) return map
+    const mf = this.schema.messageFolders
+    const rows = await this.db.all(
+      sql`select ${mf.messageId} as message_id, ${mf.folderId} as folder_id from ${mf}
+          where ${mf.userId} = ${userId} and ${mf.messageId} in (${sql.join(
+            messageIds.map((id) => sql`${id}`),
+            sql`, `,
+          )})
+          order by ${mf.folderId}`,
+    )
+    for (const row of rows) {
+      const id = String(row.message_id)
+      const list = map.get(id) ?? []
+      list.push(String(row.folder_id))
+      map.set(id, list)
+    }
+    return map
+  }
+}
+
+function rowToMeta(row: Row, attachmentRows: Row[]): StoredMessageMeta {
+  return {
+    id: toStr(row.id),
+    rawPath: toStr(row.raw_path),
+    receivedAt: toStr(row.received_at),
+    from: toStr(row.from_addr),
+    to: toStrArray(row.to_json),
+    cc: toStrArray(row.cc_json),
+    bcc: toStrArray(row.bcc_json),
+    subject: toStr(row.subject),
+    messageId: toStrOrNull(row.message_id),
+    inReplyTo: toStrOrNull(row.in_reply_to),
+    references: toStrArray(row.references_json),
+    size: toInt(row.size),
+    snippet: toStr(row.snippet),
+    attachments: attachmentRows.map((a) => ({
+      id: toStr(a.id),
+      path: toStr(a.path),
+      filename: toStr(a.filename),
+      mimeType: toStr(a.mime_type),
+      size: toInt(a.size),
+    })),
+  }
+}
+
+export function encodeCursor(offset: number): string {
+  return Buffer.from(String(offset), 'utf8').toString('base64url')
+}
+
+export function decodeCursor(cursor: string | undefined): number {
+  if (!cursor) return 0
+  const raw = Buffer.from(cursor, 'base64url').toString('utf8')
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 0 ? n : 0
+}
+
+export function newMessageId(): string {
+  return newId('msg')
+}
