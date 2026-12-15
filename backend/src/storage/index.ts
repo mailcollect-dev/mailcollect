@@ -58,7 +58,8 @@ export function detectDialect(dbUrl: string): Dialect {
 
 export function sqliteFilePath(dbUrl: string, dataDir: string): string {
   let target = dbUrl.trim()
-  if (/^sqlite:/i.test(target)) target = target.slice(7)
+  if (/^sqlite:\/\//i.test(target)) target = target.slice(9)
+  else if (/^sqlite:/i.test(target)) target = target.slice(7)
   if (target === '' || target === ':memory:') return ':memory:'
   const abs = path.isAbsolute(target) ? target : path.resolve(dataDir, target)
   mkdirSync(path.dirname(abs), { recursive: true })

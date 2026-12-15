@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { resolve } from 'node:path'
 import { ConfigError, loadConfig, parseEnv } from '../config.js'
 
 const base = { JWT_SECRET: 'x'.repeat(32) }
@@ -14,7 +15,7 @@ describe('config defaults (local zero-config mode)', () => {
     expect(env.TZ).toBe('UTC')
     expect(env.NODE_ENV).toBe('development')
     expect(env.MAX_MESSAGE_SIZE).toBe(10 * 1024 * 1024)
-    expect(env.DB_URL).toBe('sqlite:///.data/mailcollect.db')
+    expect(env.DB_URL).toBe(`sqlite://${resolve('./.data').replace(/\\/g, '/')}/mailcollect.db`)
     expect(env.ADMIN_EMAIL).toBeUndefined()
     expect(env.ADMIN_PASSWORD).toBeUndefined()
   })
@@ -22,8 +23,11 @@ describe('config defaults (local zero-config mode)', () => {
     const env = parseEnv({})
     expect(env.JWT_SECRET).toBe('dev-only-insecure-jwt-secret-change-me')
   })
-  it('DB_URL default derives from a custom DATA_DIR', () => {
-    expect(parseEnv({ ...base, DATA_DIR: '/srv/data/' }).DB_URL).toBe('sqlite:////srv/data/mailcollect.db')
+  it('DB_URL default derives from a custom DATA_DIR (resolved, URL-safe separators)', () => {
+    const env = parseEnv({ ...base, DATA_DIR: '/srv/data/' })
+    expect(env.DB_URL).toBe(`sqlite://${resolve('/srv/data').replace(/\\/g, '/')}/mailcollect.db`)
+    // the derived path must round-trip through the storage URL parser
+    expect(env.DB_URL).toMatch(/^sqlite:\/\/[A-Za-z]?:?[\/\\][^?]*mailcollect\.db$/)
   })
 })
 

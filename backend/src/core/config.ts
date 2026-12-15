@@ -4,6 +4,7 @@
 // NOTE: the backend package does not declare `zod` directly (pnpm strict
 // node_modules); we consume it through the additive `z` re-export in shared.
 import { z } from '@mailcollect/shared'
+import { resolve } from 'node:path'
 import type { AppEnv } from '../contracts.js'
 
 const booleanish = z.preprocess((v) => {
@@ -64,7 +65,7 @@ export function parseEnv(env: Record<string, string | undefined>): AppEnv {
   return {
     NODE_ENV: e.NODE_ENV,
     DATA_DIR: e.DATA_DIR,
-    DB_URL: e.DB_URL ?? `sqlite:///${e.DATA_DIR.replace(/\/+$/, '').replace(/^\.[/\\]+/, '')}/mailcollect.db`,
+    DB_URL: e.DB_URL ?? `sqlite://${resolve(e.DATA_DIR).replace(/\\/g, '/')}/mailcollect.db`,
     SMTP_HOST: e.SMTP_HOST,
     SMTP_PORT: e.SMTP_PORT,
     HTTP_PORT: e.HTTP_PORT,

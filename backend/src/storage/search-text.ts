@@ -11,7 +11,7 @@ export interface HeaderPair {
   value: string
 }
 
-export interface SearchableMeta extends StoredMessageMeta {
+export interface SearchableMeta extends Omit<StoredMessageMeta, 'headers'> {
   bodyText?: string
   textBody?: string
   htmlBody?: string
