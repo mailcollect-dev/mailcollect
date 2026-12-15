@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "typecheck": "tsc --noEmit", "test": "echo harness-no-tests-yet" },
+  "scripts": { "typecheck": "tsc --noEmit", "test": "node run-all.mjs --mode mock --out ../docs/reports/pkg-test" },
   "dependencies": { "@mailcollect/shared": "workspace:*", "playwright": "^1.55.0" },
   "devDependencies": { "typescript": "^5.9.0", "tsx": "^4.20.0", "@types/node": "^24.0.0" }
 }
