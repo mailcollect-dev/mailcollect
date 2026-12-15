@@ -1,16 +1,16 @@
 import { z } from 'zod'
+import { UserCreateRequest } from '@mailcollect/shared'
 import type { MockUserRef } from '#shared/types'
 import { DEFAULT_PREFS } from '#shared/types'
 import { audit, requireAdmin } from '../../../../utils/auth'
 import { fail, parseBody } from '../../../../utils/http'
-import { db, nextId } from '../../../../utils/store'
+import { db, ensureSystemFolders, nextId } from '../../../../utils/store'
 import { toUserRef } from '../../../../utils/mappers'
 
-const CreateUser = z.object({
-  email: z.string().email(),
-  password: z.string().min(8).max(500),
-  name: z.string().min(1).max(120).optional(),
-  role: z.enum(['admin', 'user']),
+// Shared contract is the base (email, optional name, password >= 8); the mock
+// additionally accepts role (defaults to 'user', promotion via PATCH per notes).
+const CreateUser = UserCreateRequest.extend({
+  role: z.enum(['admin', 'user']).default('user'),
 })
 
 export default defineEventHandler(async (event): Promise<MockUserRef> => {
@@ -27,6 +27,8 @@ export default defineEventHandler(async (event): Promise<MockUserRef> => {
   d.users.push(user)
   d.prefs[user.id] = { ...DEFAULT_PREFS }
   d.states[user.id] = {}
+  // parity with the real storage bootstrap: system folders exist at creation time
+  ensureSystemFolders(d, user.id)
   audit(admin.email, 'user.create', `${user.email} (${user.role})`)
   return toUserRef(user)
 })

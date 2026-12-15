@@ -1,34 +1,26 @@
-import { z } from 'zod'
+import { WebhookCreateRequest } from '@mailcollect/shared'
 import type { Webhook } from '#shared/types'
 import { audit, requireAdmin } from '../../../../utils/auth'
 import { fail, parseBody } from '../../../../utils/http'
 import { db, nextId } from '../../../../utils/store'
 
-const CreateWebhook = z.object({
-  url: z.string().url(),
-  secret: z.string().max(200).optional(),
-  boundTarget: z.string().min(1).max(200),
-  enabled: z.boolean().optional(),
-})
-
+// Shared contract (WebhookCreateRequest): url restricted to http(s), boundTarget
+// is the union object { kind: rule|anonymous|user|group, ... }, attempts 1..20.
 export default defineEventHandler(async (event): Promise<Webhook> => {
   const admin = requireAdmin(event)
-  const body = await parseBody(event, CreateWebhook)
+  const body = await parseBody(event, WebhookCreateRequest)
   const d = db()
-  const bound = body.boundTarget.split(':')
-  const boundKind = bound[0] ?? ''
-  const boundId = bound[1] ?? ''
-  if (bound.length !== 2 || !['rule', 'user'].includes(boundKind)) {
-    fail('VALIDATION', 'boundTarget must be "rule:<id>" or "user:<id>"')
-  }
-  if (boundKind === 'rule' && !d.rules.some(r => r.id === boundId)) fail('VALIDATION', `Unknown rule: ${boundId}`)
-  if (boundKind === 'user' && !d.users.some(u => u.id === boundId)) fail('VALIDATION', `Unknown user: ${boundId}`)
+  const t = body.boundTarget
+  if (t.kind === 'rule' && !d.rules.some(r => r.id === t.ruleId)) fail('VALIDATION', `Unknown rule: ${t.ruleId}`)
+  if (t.kind === 'user' && !d.users.some(u => u.id === t.userId)) fail('VALIDATION', `Unknown user: ${t.userId}`)
+  if (t.kind === 'group' && !d.groups.some(g => g.id === t.groupId)) fail('VALIDATION', `Unknown group: ${t.groupId}`)
   const webhook: Webhook = {
     id: nextId('wh'),
     url: body.url,
     secretSet: !!body.secret,
     boundTarget: body.boundTarget,
-    enabled: body.enabled ?? true,
+    attempts: body.attempts,
+    enabled: body.enabled,
     createdAt: new Date().toISOString(),
   }
   d.webhooks.push(webhook)

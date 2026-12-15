@@ -35,6 +35,16 @@ const userItems = computed(() => [[
   { label: 'Settings', icon: 'i-lucide-settings', onSelect: () => navigateTo('/settings') },
   { label: 'Sign out', icon: 'i-lucide-log-out', onSelect: () => void doLogout() },
 ]])
+
+// color-mode switch (Nuxt UI v3 has no UColorMode* components; the module
+// provides useColorMode from @nuxtjs/color-mode)
+const colorMode = useColorMode()
+const modeIcon = computed(() =>
+  colorMode.value === 'dark' ? 'i-lucide-moon' : colorMode.value === 'light' ? 'i-lucide-sun' : 'i-lucide-monitor')
+function cycleMode() {
+  const order = ['light', 'dark', 'system'] as const
+  colorMode.preference = order[(order.indexOf(colorMode.preference as typeof order[number]) + 1) % order.length]
+}
 </script>
 
 <template>
@@ -68,8 +78,12 @@ const userItems = computed(() => [[
 
     <UButton v-if="user" icon="i-lucide-zap" color="neutral" variant="ghost" size="sm" aria-label="Simulate incoming mail" title="Simulate incoming mail (dev)" @click="simulate" />
 
-    <UColorModeSelect size="sm" class="hidden sm:block" />
-    <UColorModeButton size="sm" class="sm:hidden" />
+    <UTooltip :text="`Theme: ${colorMode.preference}`">
+      <UButton
+        :icon="modeIcon" color="neutral" variant="ghost" size="sm"
+        aria-label="Cycle light / dark / system theme" @click="cycleMode"
+      />
+    </UTooltip>
 
     <UDropdownMenu v-if="user" :items="userItems">
       <UButton color="neutral" variant="ghost" size="sm" class="gap-1.5">

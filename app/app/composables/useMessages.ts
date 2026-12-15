@@ -130,6 +130,6 @@ export function useMessages() {
   return {
     folder, q, items, threads, loading, error, total, newCount, threading,
     load, findItem, orderedIds, onIngested,
-    toggleStar, setRead, archive, remove,
+    localUpdate, toggleStar, setRead, archive, remove,
   }
 }

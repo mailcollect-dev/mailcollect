@@ -1,4 +1,7 @@
-// Global guard: bootstrap redirect (/setup when no admin), admin route gating.
+// Global guard: admin route gating + setup-wizard reachability.
+// Zero-config rule (PROJECT_NOTES): a no-admin instance must NOT bounce
+// visitors to /setup — anonymous visitors see the inbox immediately.
+// /setup is only served when visited explicitly.
 export default defineNuxtRouteMiddleware(async (to) => {
   const { user, load } = useSession()
   const { load: loadPrefs } = usePrefs()
@@ -10,7 +13,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return // backend down — render what we can; pages surface their own errors
   }
 
-  if (status.needsSetup && to.path !== '/setup') return navigateTo('/setup')
+  // Setup wizard: only reachable while the instance needs one (no admin yet).
   if (!status.needsSetup && to.path === '/setup') return navigateTo('/login')
 
   await load()

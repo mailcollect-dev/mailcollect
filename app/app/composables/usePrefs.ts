@@ -5,6 +5,10 @@ import { apiFetch } from './useApi'
 export function usePrefs() {
   const prefs = useState<Prefs>('prefs', () => ({ ...DEFAULT_PREFS }))
   const loaded = useState<boolean>('prefs-loaded', () => false)
+  // capture the color-mode handle synchronously while the Nuxt context is
+  // valid; calling useColorMode() from a detached async continuation throws
+  // "composable called outside of a Nuxt instance".
+  const colorMode = useColorMode()
 
   async function load(force = false) {
     if (loaded.value && !force) return
@@ -14,7 +18,9 @@ export function usePrefs() {
   }
 
   function applyTheme(theme: ThemePref) {
-    const colorMode = useColorMode()
+    // writing preference only makes sense on the client; SSR render stays
+    // neutral so the @nuxtjs/color-mode inline script cannot hydration-mismatch
+    if (import.meta.server) return
     colorMode.preference = theme
   }
 

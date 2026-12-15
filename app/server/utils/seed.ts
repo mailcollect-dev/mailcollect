@@ -513,8 +513,8 @@ export function createSeedDb(): Db {
   ]
 
   const webhooks: Webhook[] = [
-    { id: 'wh_acme', url: 'https://hooks.acme.dev/mail-collect', secretSet: true, boundTarget: 'rule:rule_seed_allow_all', enabled: true, createdAt: '2026-12-02T10:00:00Z' },
-    { id: 'wh_local', url: 'http://localhost:4000/ingest', secretSet: false, boundTarget: 'user:u_alice', enabled: false, createdAt: '2026-12-05T14:30:00Z' },
+    { id: 'wh_acme', url: 'https://hooks.acme.dev/mail-collect', secretSet: true, boundTarget: { kind: 'rule', ruleId: 'rule_seed_allow_all' }, attempts: 5, enabled: true, createdAt: '2026-12-02T10:00:00Z' },
+    { id: 'wh_local', url: 'http://localhost:4000/ingest', secretSet: false, boundTarget: { kind: 'user', userId: 'u_alice' }, attempts: 3, enabled: false, createdAt: '2026-12-05T14:30:00Z' },
   ]
   const deliveries: WebhookDelivery[] = [
     { id: 'dlv_1', webhookId: 'wh_acme', messageId: messages[0]?.id ?? null, status: 'delivered', responseCode: 200, attemptedAt: t(0, 10) },

@@ -41,3 +41,17 @@ export function userById(id: string) {
 export function messageExists(id: string): boolean {
   return db().messages.some(m => m.id === id)
 }
+
+/**
+ * Parity with the real storage bootstrap: every user (created via the admin
+ * UI included) owns the Inbox/Starred/Archive system folder rows.
+ * Idempotent — safe to call on users that already have them.
+ */
+export function ensureSystemFolders(d: Db, userId: string): void {
+  for (const name of ['Inbox', 'Starred', 'Archive'] as const) {
+    const id = `f_${userId}_${name.toLowerCase()}`
+    if (!d.folders.some(f => f.id === id)) {
+      d.folders.push({ id, userId, name, system: true })
+    }
+  }
+}

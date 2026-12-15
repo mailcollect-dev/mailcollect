@@ -3,7 +3,12 @@
    @source: on this Windows/pnpm setup Tailwind v4's auto content detection
    finds zero candidates from the Vite root, so scan the Nuxt srcDir (..) and
    the module sources explicitly. */
+@import "tailwindcss";
 @import "@nuxt/ui";
 
-@source "../";
-@source "../..";
+@source "../../pages/**/*.vue";
+@source "../../components/**/*.vue";
+@source "../../layouts/**/*.vue";
+@source "../../composables/**/*.ts";
+@source "../../middleware/**/*.ts";
+@source "../**/*.vue";

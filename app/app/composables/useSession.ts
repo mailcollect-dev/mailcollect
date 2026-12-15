@@ -35,6 +35,14 @@ export function useSession() {
     loaded.value = true
   }
 
+  /** rotate the revocable session (POST /auth/refresh) */
+  async function refresh() {
+    const res = await apiFetch<SessionResponse>('/api/v1/auth/refresh', { method: 'POST' })
+    user.value = res.user
+    loaded.value = true
+    return res.user
+  }
+
   return {
     user,
     loaded,
@@ -43,5 +51,6 @@ export function useSession() {
     load,
     login,
     logout,
+    refresh,
   }
 }

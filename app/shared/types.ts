@@ -2,7 +2,7 @@
 // has a shared contract type uses that type directly; these are the mock-local
 // extensions (prefs, admin settings, threads, webhooks, audit). Proposed contract
 // additions are flagged for the integrator in the builder report.
-import type { ConditionGroup, MessageSummary, WsEvent } from '@mailcollect/shared'
+import type { ConditionGroup, MessageSummary, WsEvent, WebhookBoundTarget } from '@mailcollect/shared'
 
 // ---------- error HTTP mapping (proposed for shared/) ----------
 export const ERROR_HTTP_STATUS: Record<string, number> = {
@@ -62,6 +62,8 @@ export interface AdminSettings {
   anonymousEnabled: boolean
   seededAllowAllActive: boolean
   linkCheckEnabled: boolean
+  /** derived view of the seeded allow-all rule, mirrors shared AdminSettingsPatch */
+  anonymousVisibility?: 'allow_all' | 'restricted'
 }
 
 // ---------- admin entities ----------
@@ -70,7 +72,9 @@ export interface Webhook {
   id: string
   url: string
   secretSet: boolean
-  boundTarget: string
+  /** shared contract shape (WebhookBoundTarget) — never a "kind:id" string */
+  boundTarget: WebhookBoundTarget
+  attempts: number
   enabled: boolean
   createdAt: string
 }

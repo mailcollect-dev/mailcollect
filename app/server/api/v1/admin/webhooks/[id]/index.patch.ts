@@ -1,10 +1,8 @@
-import { z } from 'zod'
+import { WebhookUpdateRequest } from '@mailcollect/shared'
 import type { Webhook } from '#shared/types'
 import { audit, requireAdmin } from '../../../../../utils/auth'
 import { fail, parseBody } from '../../../../../utils/http'
 import { db } from '../../../../../utils/store'
-
-const PatchWebhook = z.object({ enabled: z.boolean().optional() })
 
 export default defineEventHandler(async (event): Promise<Webhook> => {
   const admin = requireAdmin(event)
@@ -12,7 +10,17 @@ export default defineEventHandler(async (event): Promise<Webhook> => {
   const d = db()
   const webhook = d.webhooks.find(w => w.id === id)
   if (!webhook) fail('NOT_FOUND', 'Webhook not found')
-  const body = await parseBody(event, PatchWebhook)
+  const body = await parseBody(event, WebhookUpdateRequest)
+  const t = body.boundTarget
+  if (t) {
+    if (t.kind === 'rule' && !d.rules.some(r => r.id === t.ruleId)) fail('VALIDATION', `Unknown rule: ${t.ruleId}`)
+    if (t.kind === 'user' && !d.users.some(u => u.id === t.userId)) fail('VALIDATION', `Unknown user: ${t.userId}`)
+    if (t.kind === 'group' && !d.groups.some(g => g.id === t.groupId)) fail('VALIDATION', `Unknown group: ${t.groupId}`)
+    webhook.boundTarget = t
+  }
+  if (body.url !== undefined) webhook.url = body.url
+  if (body.secret !== undefined) webhook.secretSet = body.secret !== null
+  if (body.attempts !== undefined) webhook.attempts = body.attempts
   if (body.enabled !== undefined) webhook.enabled = body.enabled
   audit(admin.email, 'webhook.update', `${webhook.url} enabled=${webhook.enabled}`)
   return webhook

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { VisibilityRule, MessageSummary } from '@mailcollect/shared'
-import type { AdminSettings, MockUserRef, Webhook, WebhookDelivery } from '#shared/types'
+import type { AdminGroup, AdminSettings, MockUserRef, Webhook, WebhookDelivery } from '#shared/types'
 
 const toast = useToast()
 const webhooks = ref<Webhook[]>([])
 const rules = ref<VisibilityRule[]>([])
 const users = ref<MockUserRef[]>([])
+const groups = ref<AdminGroup[]>([])
 const loading = ref(true)
 const error = ref('')
 
@@ -13,14 +14,16 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [w, r, u] = await Promise.all([
+    const [w, r, u, g] = await Promise.all([
       apiFetch<Webhook[]>('/api/v1/admin/webhooks'),
       apiFetch<VisibilityRule[]>('/api/v1/admin/rules'),
       apiFetch<MockUserRef[]>('/api/v1/admin/users'),
+      apiFetch<AdminGroup[]>('/api/v1/admin/groups'),
     ])
     webhooks.value = w
     rules.value = r
     users.value = u
+    groups.value = g
   } catch (e) {
     error.value = errMessage(e)
   } finally {
@@ -29,10 +32,37 @@ async function load() {
 }
 onMounted(load)
 
-const boundItems = computed(() => [
-  ...rules.value.map(r => ({ value: `rule:${r.id}`, label: `rule → ${r.id} (${r.kind})` })),
-  ...users.value.map(u => ({ value: `user:${u.id}`, label: `user → ${u.email}` })),
-])
+// bound target = shared WebhookBoundTarget union object (never "kind:id")
+const kindItems = [
+  { value: 'rule', label: 'Visibility rule' },
+  { value: 'anonymous', label: 'Anonymous context' },
+  { value: 'user', label: 'Named user' },
+  { value: 'group', label: 'User group' },
+]
+const targetItems = computed(() => {
+  switch (cForm.boundKind) {
+    case 'rule': return rules.value.map(r => ({ value: r.id, label: `${r.id} (${r.kind})` }))
+    case 'user': return users.value.map(u => ({ value: u.id, label: u.email }))
+    case 'group': return groups.value.map(g => ({ value: g.id, label: g.name }))
+    default: return []
+  }
+})
+function buildTarget(): Record<string, string> {
+  switch (cForm.boundKind) {
+    case 'rule': return { kind: 'rule', ruleId: cForm.boundId }
+    case 'user': return { kind: 'user', userId: cForm.boundId }
+    case 'group': return { kind: 'group', groupId: cForm.boundId }
+    default: return { kind: 'anonymous' }
+  }
+}
+function boundLabel(t: Webhook['boundTarget']): string {
+  switch (t.kind) {
+    case 'rule': return `rule → ${t.ruleId}`
+    case 'user': return `user → ${users.value.find(u => u.id === t.userId)?.email ?? t.userId}`
+    case 'group': return `group → ${groups.value.find(g => g.id === t.groupId)?.name ?? t.groupId}`
+    default: return 'anonymous context'
+  }
+}
 
 // delivery drawer
 const drawerOpen = ref(false)
@@ -68,18 +98,24 @@ async function subjectOf(id: string | null): Promise<string> {
 
 // create
 const createOpen = ref(false)
-const cForm = reactive({ url: '', secret: '', boundTarget: '', enabled: true })
+const cForm = reactive({ url: '', secret: '', boundKind: 'rule', boundId: '', attempts: 5, enabled: true })
 const cError = ref('')
 async function doCreate() {
   cError.value = ''
   try {
     await apiFetch('/api/v1/admin/webhooks', {
       method: 'POST',
-      body: { url: cForm.url, secret: cForm.secret || undefined, boundTarget: cForm.boundTarget, enabled: cForm.enabled },
+      body: {
+        url: cForm.url,
+        secret: cForm.secret || undefined,
+        boundTarget: buildTarget(),
+        attempts: cForm.attempts,
+        enabled: cForm.enabled,
+      },
     })
     toast.add({ title: 'Webhook created', color: 'success' })
     createOpen.value = false
-    Object.assign(cForm, { url: '', secret: '', boundTarget: '', enabled: true })
+    Object.assign(cForm, { url: '', secret: '', boundKind: 'rule', boundId: '', attempts: 5, enabled: true })
     await load()
   } catch (e) { cError.value = errMessage(e) }
 }
@@ -129,9 +165,10 @@ async function doDelete() {
         <div class="flex flex-wrap items-center gap-3">
           <div class="min-w-0 flex-1">
             <div class="text-sm font-medium truncate">{{ w.url }}</div>
-            <div class="text-xs text-dimmed mt-0.5 font-mono">{{ w.boundTarget }}</div>
+            <div class="text-xs text-dimmed mt-0.5 font-mono">{{ boundLabel(w.boundTarget) }}</div>
           </div>
           <UBadge v-if="w.secretSet" color="neutral" variant="subtle" size="sm">HMAC secret</UBadge>
+          <UBadge color="neutral" variant="subtle" size="sm" :title="`max delivery attempts: ${w.attempts}`">×{{ w.attempts }}</UBadge>
           <UBadge :color="w.enabled ? 'success' : 'neutral'" variant="subtle" size="sm">{{ w.enabled ? 'enabled' : 'paused' }}</UBadge>
           <div class="flex items-center gap-1 shrink-0">
             <UButton size="xs" variant="subtle" color="neutral" icon="i-lucide-list" label="Deliveries" @click="openDrawer(w)" />
@@ -173,8 +210,14 @@ async function doDelete() {
           <UAlert v-if="cError" color="error" variant="subtle" :title="cError" />
           <UFormField label="Target URL"><UInput v-model="cForm.url" placeholder="https://hooks.example.dev/ingest" class="w-full" /></UFormField>
           <UFormField label="HMAC secret (optional)"><UInput v-model="cForm.secret" type="password" class="w-full" /></UFormField>
-          <UFormField label="Bound target">
-            <USelectMenu v-model="cForm.boundTarget" :items="boundItems" value-key="value" label-key="label" placeholder="rule or user context…" class="w-full" />
+          <UFormField label="Bound target kind">
+            <USelect v-model="cForm.boundKind" :items="kindItems" value-key="value" label-key="label" class="w-full" />
+          </UFormField>
+          <UFormField v-if="cForm.boundKind !== 'anonymous'" label="Bound target">
+            <USelectMenu v-model="cForm.boundId" :items="targetItems" value-key="value" label-key="label" placeholder="choose…" class="w-full" />
+          </UFormField>
+          <UFormField label="Max delivery attempts (1–20)">
+            <UInput v-model.number="cForm.attempts" type="number" min="1" max="20" class="w-32" />
           </UFormField>
           <div class="flex items-center gap-2"><USwitch v-model="cForm.enabled" /><span class="text-sm">Enabled</span></div>
         </div>

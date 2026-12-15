@@ -52,14 +52,23 @@ export function simulateIngest(source: 'button' | 'interval'): StoredMessage {
   let n = 0
   for (const wh of d.webhooks) {
     if (!wh.enabled) continue
-    const bound = wh.boundTarget.split(':')
+    const t = wh.boundTarget
     let fires = false
-    if (bound[0] === 'rule') {
-      const rule = d.rules.find(r => r.id === bound[1])
+    if (t.kind === 'rule') {
+      const rule = d.rules.find(r => r.id === t.ruleId)
       fires = !!rule && matchGroup(msg, rule.match)
-    } else if (bound[0] === 'user') {
-      const user = d.users.find(x => x.id === bound[1])
+    } else if (t.kind === 'user') {
+      const user = d.users.find(x => x.id === t.userId)
       fires = !!user && isVisibleTo(msg, user)
+    } else if (t.kind === 'group') {
+      const group = d.groups.find(g => g.id === t.groupId)
+      fires = !!group && group.memberIds.some(uid => {
+        const u = d.users.find(x => x.id === uid)
+        return !!u && isVisibleTo(msg, u)
+      })
+    } else if (t.kind === 'anonymous') {
+      const anon = d.users.find(x => x.id === 'anonymous')
+      fires = !!anon && isVisibleTo(msg, anon)
     }
     if (!fires) continue
     n += 1
