@@ -1,0 +1,33 @@
+{
+  "suite": "web",
+  "status": "crashed",
+  "error": "TimeoutError: page.waitForSelector: Timeout 45000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[role=\"button\"][tabindex=\"0\"]') to be visible\u001b[22m\n",
+  "records": [
+    {
+      "route": "index",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "finalUrl": "http://localhost:3000/inbox",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T03-29-59Z\\shots\\index-1440x900.png"
+      ]
+    },
+    {
+      "route": "inbox",
+      "viewport": "1440x900",
+      "consoleErrors": [
+        "Hydration completed but contains mismatches.",
+        "WebSocket connection to 'ws://localhost:3000/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+        "WebSocket connection to 'ws://localhost:3000/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426"
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null
+    }
+  ]
+}

@@ -1,0 +1,186 @@
+{
+  "suite": "api",
+  "base": "http://127.0.0.1:65410",
+  "perf": false,
+  "brokenStub": null,
+  "total": 40,
+  "passed": 25,
+  "failed": 15,
+  "results": [
+    {
+      "name": "GET /healthz unauthenticated 200 + ok",
+      "status": "pass"
+    },
+    {
+      "name": "messages without token -> 401 AUTH_REQUIRED envelope",
+      "status": "pass"
+    },
+    {
+      "name": "messages with bad token -> 401 AUTH_INVALID envelope",
+      "status": "pass"
+    },
+    {
+      "name": "messages with expired token -> 401 AUTH_TOKEN_EXPIRED envelope",
+      "status": "pass"
+    },
+    {
+      "name": "user token can list messages",
+      "status": "fail",
+      "error": "ListResult violates shared contract: [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",0,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",1,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",2,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    },
+    {
+      "name": "admin token can list messages",
+      "status": "fail",
+      "error": "ListResult violates shared contract: [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",0,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",1,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",2,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    },
+    {
+      "name": "user token on admin route -> 403 FORBIDDEN envelope",
+      "status": "pass"
+    },
+    {
+      "name": "admin token on admin rules -> VisibilityRule[]",
+      "status": "pass"
+    },
+    {
+      "name": "login happy path -> SessionResponse",
+      "status": "pass"
+    },
+    {
+      "name": "login wrong password -> 401 AUTH_INVALID envelope",
+      "status": "pass"
+    },
+    {
+      "name": "login malformed body -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "GET /messages -> ListResult with fixtures",
+      "status": "fail",
+      "error": "ListResult violates shared contract: [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",0,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",1,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",2,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    },
+    {
+      "name": "list limit=5 respected + cursor paging works",
+      "status": "fail",
+      "error": "ListResult violates shared contract: [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",0,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",1,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",2,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    },
+    {
+      "name": "list bad limit -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "list filter from= narrows results",
+      "status": "fail",
+      "error": "ListResult violates shared contract: [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",0,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    },
+    {
+      "name": "GET /messages/:id -> MessageDetail contract",
+      "status": "fail",
+      "error": "Cannot read properties of undefined (reading 'items')"
+    },
+    {
+      "name": "GET unknown message id -> 404 NOT_FOUND envelope",
+      "status": "pass"
+    },
+    {
+      "name": "GET /messages/:id/raw returns MIME-ish source",
+      "status": "fail",
+      "error": "status 404"
+    },
+    {
+      "name": "attachment list + bytes download + unknown att 404",
+      "status": "fail",
+      "error": "Cannot read properties of undefined (reading 'items')"
+    },
+    {
+      "name": "unicode/RTL fixture subjects round-trip",
+      "status": "fail",
+      "error": "ListResult violates shared contract: [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",0,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",1,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",2,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    },
+    {
+      "name": "duplicate Message-ID pair stored separately",
+      "status": "fail",
+      "error": "ListResult violates shared contract: [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",0,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",1,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",2,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    },
+    {
+      "name": "threaded chain exposes In-Reply-To/References",
+      "status": "fail",
+      "error": "ListResult violates shared contract: [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",0,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",1,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"items\",2,\"receivedAt\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    },
+    {
+      "name": "PATCH state marks read + returns updated MessageDetail",
+      "status": "fail",
+      "error": "expected 2xx, got 404 ({\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"No such message: null\"}})"
+    },
+    {
+      "name": "PATCH state malformed body -> VALIDATION envelope",
+      "status": "fail",
+      "error": "expected HTTP 422, got 404"
+    },
+    {
+      "name": "DELETE soft-deletes for caller; GET then 404",
+      "status": "fail",
+      "error": "Cannot read properties of undefined (reading 'items')"
+    },
+    {
+      "name": "release requires admin; user token -> 403 envelope",
+      "status": "pass"
+    },
+    {
+      "name": "release admin replay ok; malformed mode -> VALIDATION",
+      "status": "fail",
+      "error": "release status 404"
+    },
+    {
+      "name": "GET /search?q= -> ListResult",
+      "status": "pass"
+    },
+    {
+      "name": "GET /search without q -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "GET /threads groups threaded messages",
+      "status": "pass"
+    },
+    {
+      "name": "GET /folders -> Folder[] with system folders",
+      "status": "pass"
+    },
+    {
+      "name": "POST /folders create -> Folder, appears in GET",
+      "status": "pass"
+    },
+    {
+      "name": "PATCH folder rename; DELETE -> 204; system delete -> CONFLICT",
+      "status": "pass"
+    },
+    {
+      "name": "POST /folders name too long -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "GET /filters -> MessageFilter[]",
+      "status": "pass"
+    },
+    {
+      "name": "POST /filters create + list + patch + delete",
+      "status": "pass"
+    },
+    {
+      "name": "POST /filters malformed (empty actions) -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "POST /filters/run -> {applied:number}",
+      "status": "pass"
+    },
+    {
+      "name": "admin rules CRUD round-trip",
+      "status": "pass"
+    },
+    {
+      "name": "POST rule with no targets -> VALIDATION envelope",
+      "status": "pass"
+    }
+  ]
+}

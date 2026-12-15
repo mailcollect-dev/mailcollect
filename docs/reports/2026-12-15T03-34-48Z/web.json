@@ -1,0 +1,132 @@
+{
+  "suite": "web",
+  "status": "crashed",
+  "error": "TimeoutError: page.waitForURL: Timeout 45000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation until \"load\"\n  navigated to \"http://localhost:3000/login\"\n  navigated to \"http://localhost:3000/login\"\n  navigated to \"http://localhost:3000/login\"\n============================================================",
+  "records": [
+    {
+      "route": "index",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [
+        "GET http://localhost:3000/__nuxt_dev__/error/events?path=%2Finbox&requestId=bf7ba691-404d-49b0-891a-55725a30fdc4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/components/nuxt-link.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@id/virtual:nuxt:%23build%2Flayouts.mjs — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/diagnostics/render.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/diagnostics/rendered-records.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/config.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/head.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/tailwindcss_colors.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/@iconify_vue.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/compat/vue-demi.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/state.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@id/virtual:nuxt:%23build%2Fcolor-mode-options.mjs — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/ofetch@1.5.1/node_modules/ofetch/dist/index.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/cookie-es@1.2.3/node_modules/cookie-es/dist/index.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/radix3@1.1.2/node_modules/radix3/dist/index.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/defu@6.1.7/node_modules/defu/dist/defu.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/destr@2.0.5/node_modules/destr/dist/index.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/uncrypto@0.1.3/node_modules/uncrypto/dist/crypto.web.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/iron-webcrypto@1.2.1/node_modules/iron-webcrypto/dist/index.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/node-mock-http@1.0.5/node_modules/node-mock-http/dist/index.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@vue+reactivity@3.5.47/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@unhead+vue@3.5.5_@oxc-proj_6635078eca895d0822857b42db397d3d/node_modules/@unhead/vue/dist/shared/vue.CRUyf2JW.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@unhead+vue@3.5.5_@oxc-proj_6635078eca895d0822857b42db397d3d/node_modules/@unhead/vue/dist/shared/vue.BT5UveGE.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@unhead+vue@3.5.5_@oxc-proj_6635078eca895d0822857b42db397d3d/node_modules/@unhead/vue/dist/utils.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@unhead+vue@3.5.5_@oxc-proj_6635078eca895d0822857b42db397d3d/node_modules/@unhead/vue/dist/shared/vue.CX3PyQUX.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/index.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@unhead+vue@3.5.5_@oxc-proj_6635078eca895d0822857b42db397d3d/node_modules/@unhead/vue/dist/shared/vue.Diatf9nQ.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/plugins.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/utils.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@unhead+vue@3.5.5_@oxc-proj_6635078eca895d0822857b42db397d3d/node_modules/@unhead/vue/dist/shared/vue.CZb6dPUe.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/scripts.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/app.vue?t=1797305603750 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/internal/prefetch.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/components/nuxt-error-page.vue — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/devalue@6.0.4/node_modules/devalue/src/index.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/server-prefetch.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/vue-router@5.7.1_@vue+compi_d0388661f218ab8ea1348b9a7e991ce7/node_modules/vue-router/dist/devtools-74d8a8cd.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/vue-router@5.7.1_@vue+compi_d0388661f218ab8ea1348b9a7e991ce7/node_modules/vue-router/dist/injectionSymbols-2bf5de2c.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/vue-router@5.7.1_@vue+compi_d0388661f218ab8ea1348b9a7e991ce7/node_modules/vue-router/dist/RouterLink-dc81c628.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/vue-router@5.7.1_@vue+compi_d0388661f218ab8ea1348b9a7e991ce7/node_modules/vue-router/dist/RouterView-454b8f9c.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/vue-router@5.7.1_@vue+compi_d0388661f218ab8ea1348b9a7e991ce7/node_modules/vue-router/dist/useApi-d90e6499.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/diagnostics/manifest.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@id/virtual:nuxt:%23build%2Froute-rules.mjs?t=1797305603750 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/pages/runtime/router.options.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/pages/runtime/validate.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/middleware/auth.global.ts — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/middleware/route-rules.js?t=1797305603750&v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/pages/login.vue?macro=true — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/pages/setup.vue?macro=true — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/head/runtime/client-head.js?v=b0f856d4 — net::ERR_ABORTED"
+      ],
+      "httpErrors": [],
+      "overflow": null,
+      "finalUrl": "http://localhost:3000/inbox",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T03-34-48Z\\shots\\index-1440x900.png"
+      ]
+    },
+    {
+      "route": "inbox",
+      "viewport": "1440x900",
+      "consoleErrors": [
+        "Hydration completed but contains mismatches.",
+        "WebSocket connection to 'ws://localhost:3000/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426"
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "messageRows": 47,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T03-34-48Z\\shots\\inbox-1440x900.png"
+      ]
+    },
+    {
+      "route": "message-detail-msg_055",
+      "viewport": "1440x900",
+      "consoleErrors": [
+        "Hydration completed but contains mismatches."
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T03-34-48Z\\shots\\message-detail-msg_055-1440x900--html.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T03-34-48Z\\shots\\message-detail-msg_055-1440x900--text.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T03-34-48Z\\shots\\message-detail-msg_055-1440x900--raw.png"
+      ],
+      "rawTabContainsMessageId": true
+    },
+    {
+      "route": "settings",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T03-34-48Z\\shots\\settings-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-users",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [
+        "GET http://localhost:3000/__nuxt_dev__/error/events?path=%2Flogin&requestId=49bb21ef-1a1e-45c4-9851-24a68c010ac0 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/dist-CCZ1IeEC.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@nuxt+ui@3.3.7_@babel+parse_490ae0fdc456c36fbd5162cffe7645db/node_modules/@nuxt/ui/dist/runtime/components/Toast.vue — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/server.mjs?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/announcer.js?v=b0f856d4 — net::ERR_ABORTED",
+        "GET http://localhost:3000/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/@vueuse_shared.js?v=b0f856d4 — net::ERR_ABORTED"
+      ],
+      "httpErrors": [],
+      "overflow": null
+    }
+  ]
+}

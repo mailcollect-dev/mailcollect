@@ -1,0 +1,27 @@
+{
+  "project": "mailcollect-harness",
+  "mode": "mock",
+  "startedAt": "2026-12-15T03:12:33.295Z",
+  "base": "http://127.0.0.1:53343",
+  "outDir": "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-15T03-12-29Z",
+  "suites": {
+    "api": {
+      "status": "pass",
+      "passed": 42,
+      "failed": 0,
+      "total": 42,
+      "artifact": "api.json"
+    },
+    "cli": {
+      "status": "placeholder",
+      "artifact": "cli.json"
+    },
+    "web": {
+      "status": "skipped",
+      "totalIssues": null,
+      "artifact": "web.json",
+      "shots": null
+    }
+  },
+  "overall": "pass"
+}
