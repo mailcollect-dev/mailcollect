@@ -13,6 +13,7 @@ import type { AppEnv } from './contracts.js'
 import { loadConfig, InProcessEventBus, DefaultRulesEngine } from './core/index.js'
 import { openStorage, type StorageHandles } from './storage/index.js'
 import { buildApp, WsHub, type ApiBundle, type Releaser } from './api/index.js'
+import { SmtpListener } from './smtp/index.js'
 
 export interface BackendBundle extends ApiBundle {
   storage: StorageHandles
@@ -21,7 +22,7 @@ export interface BackendBundle extends ApiBundle {
   shutdown(): Promise<void>
   /** Extras (SMTP listener, job workers) push close hooks here. */
   onShutdown: Array<() => Promise<void> | void>
-  listen(): Promise<{ host: string; port: number }>
+  listen(): Promise<{ host: string; port: number; smtpHost: string; smtpPort: number }>
 }
 
 export interface StartBackendOptions {
@@ -65,10 +66,14 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
     async listen() {
       const address = await bundle.app.listen({ host: httpHost, port: env.HTTP_PORT })
       logger.info({ address }, 'mailcollect HTTP/WS listening')
-      // SMTP listener (src/smtp) + job workers attach in the next wave:
-      //   const smtp = new SmtpListener({ env, storage, bus, logger })  // <- smtp wave
-      //   smtp.start(); onShutdown.push(() => smtp.stop())
-      return { host: httpHost, port: env.HTTP_PORT }
+      // SMTP listener (smtp wave): starts after HTTP and registers its close
+      // hook so SIGTERM drains HTTP -> SMTP -> bus -> storage (in-flight
+      // ingests land before storage closes).
+      const smtp = new SmtpListener({ env, storage, bus, logger })
+      onShutdown.push(() => smtp.stop())
+      const smtpAddress = await smtp.start()
+      logger.info(smtpAddress, 'mailcollect SMTP listening')
+      return { host: httpHost, port: env.HTTP_PORT, smtpHost: smtpAddress.host, smtpPort: smtpAddress.port }
     },
     async shutdown() {
       logger.info('shutdown: closing HTTP')

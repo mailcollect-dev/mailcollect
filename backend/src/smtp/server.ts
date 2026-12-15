@@ -1,0 +1,219 @@
+// SmtpListener — the SMTP capture server (smtp-server) wired to the storage
+// and bus seams. Protocol edge: nothing a client sends may crash the process.
+//
+// Limits enforced at SMTP level (PROJECT_NOTES: reject over-limit, not after
+// accept):
+//   - size: smtp-server's SIZE extension (552 at MAIL FROM when declared,
+//     552 after DATA when not declared; the connection stays alive)
+//   - maxRecipients: built-in (452 on the RCPT that crosses the limit)
+//
+// STARTTLS: opportunistic. Cert/key come from SMTP_TLS_CERT / SMTP_TLS_KEY
+// env vars read HERE, not via AppEnv: the AppEnv/contracts seam is frozen for
+// this wave (integrator-owned) and adding fields there is out of scope — this
+// is the documented fallback of the task brief.
+//
+// AUTH: SMTP_AUTH=true requires AUTH (PLAIN/LOGIN) against the users store
+// (argon2id hashes via @node-rs/argon2, same verifier as the login route).
+// allowInsecureAuth is left ON because the catcher's default bind is
+// 127.0.0.1 and dev mailers speak plain SMTP; team deployments are expected
+// to set SMTP_TLS_CERT/KEY so AUTH rides STARTTLS. StoredMessageMeta has no
+// ingestUserId (contract change request) — the authenticated user is logged
+// on the session, not persisted per message.
+import { readFileSync } from 'node:fs'
+import { SMTPServer, type SMTPServerAuthentication, type SMTPServerDataStream, type SMTPServerOptions, type SMTPServerSession } from 'smtp-server'
+import { verify as verifyArgon2 } from '@node-rs/argon2'
+import type { AppEnv, EventBus } from '../contracts.js'
+import type { StorageHandles } from '../storage/index.js'
+import { ingestMessage, type Envelope, type IngestLogger } from './ingest.js'
+
+export const DEFAULT_MAX_RECIPIENTS = 100
+
+export interface SmtpListenerOptions {
+  env: Pick<AppEnv, 'SMTP_HOST' | 'SMTP_PORT' | 'MAX_MESSAGE_SIZE' | 'SMTP_AUTH'>
+  storage: Pick<StorageHandles, 'messages' | 'users' | 'files'>
+  bus: EventBus
+  logger: IngestLogger
+  maxRecipients?: number
+  /** PEM file paths; default: process.env.SMTP_TLS_CERT / SMTP_TLS_KEY. */
+  tlsCertFile?: string
+  tlsKeyFile?: string
+}
+
+interface SmtpError extends Error {
+  responseCode?: number
+}
+
+function smtpError(code: number, message: string): SmtpError {
+  const err: SmtpError = new Error(message)
+  err.responseCode = code
+  return err
+}
+
+export class SmtpListener {
+  private readonly server: SMTPServer
+  private readonly opts: SmtpListenerOptions
+  private readonly inflight = new Set<Promise<unknown>>()
+  private started = false
+  private actualPort = 0
+
+  constructor(opts: SmtpListenerOptions) {
+    this.opts = opts
+    const { env } = opts
+
+    const certFile = opts.tlsCertFile ?? process.env.SMTP_TLS_CERT
+    const keyFile = opts.tlsKeyFile ?? process.env.SMTP_TLS_KEY
+    let tls: { cert: string; key: string } | null = null
+    if (certFile && keyFile) {
+      try {
+        tls = { cert: readFileSync(certFile, 'utf8'), key: readFileSync(keyFile, 'utf8') }
+      } catch (err) {
+        opts.logger.error({ err: String(err), certFile }, 'SMTP TLS cert/key unreadable, STARTTLS disabled')
+      }
+    }
+
+    // maxRecipients and rejectOversized are honored by smtp-server 3.21 at
+    // runtime but missing from @types/smtp-server's SMTPServerOptions —
+    // widened locally, no cast games. rejectOversized makes the server answer
+    // 552 after DATA whenever the transfer crossed `size`, whatever onData
+    // decided (we skip ingest in that case, see handleData).
+    type ServerOptions = SMTPServerOptions & { maxRecipients?: number; rejectOversized?: boolean }
+    const options: ServerOptions = {
+      size: env.MAX_MESSAGE_SIZE,
+      maxRecipients: opts.maxRecipients ?? DEFAULT_MAX_RECIPIENTS,
+      rejectOversized: true,
+      disableReverseLookup: true,
+      hideDSN: true,
+      closeTimeout: 2_000,
+      logger: false, // smtp-server's own logging is noisy; we log at the seams
+      onData: (stream, session, callback) => this.handleData(stream, session, callback),
+      ...(tls ? { cert: tls.cert, key: tls.key } : {}),
+    }
+
+    if (!env.SMTP_AUTH) {
+      options.disabledCommands = ['AUTH', ...(tls ? [] : ['STARTTLS'])]
+    } else {
+      // Custom AUTH against the users store; PLAIN + LOGIN only.
+      options.authMethods = ['PLAIN', 'LOGIN']
+      options.allowInsecureAuth = true
+      if (!tls) options.disabledCommands = ['STARTTLS']
+      options.onAuth = (auth, session, callback) => {
+        void this.handleAuth(auth, session, callback)
+      }
+    }
+
+    this.server = new SMTPServer(options)
+    // An unhandled 'error' event would take the process down; log and move on.
+    this.server.on('error', (err: SmtpError) => {
+      this.opts.logger.warn({ err: err?.message, code: err?.responseCode }, 'smtp server error (contained)')
+    })
+  }
+
+  /** Start listening; port 0 is honored and the real port is exposed. */
+  start(): Promise<{ host: string; port: number }> {
+    if (this.started) return Promise.resolve({ host: this.opts.env.SMTP_HOST, port: this.actualPort })
+    this.started = true
+    return new Promise((resolve, reject) => {
+      this.server.once('error', reject)
+      this.server.listen(this.opts.env.SMTP_PORT, this.opts.env.SMTP_HOST, () => {
+        const address = this.server.server.address()
+        this.actualPort = typeof address === 'object' && address ? address.port : this.opts.env.SMTP_PORT
+        resolve({ host: this.opts.env.SMTP_HOST, port: this.actualPort })
+      })
+    })
+  }
+
+  get port(): number {
+    return this.actualPort
+  }
+
+  /** Graceful close: stop accepting, let in-flight ingests land, then return. */
+  stop(): Promise<void> {
+    return new Promise((resolve) => {
+      this.server.close(() => {
+        void Promise.allSettled(Array.from(this.inflight)).then(() => resolve())
+      })
+    })
+  }
+
+  // ---------------- handlers ----------------
+
+  private async handleAuth(
+    auth: SMTPServerAuthentication,
+    session: SMTPServerSession,
+    callback: (err: Error | null | undefined, response?: { user?: unknown }) => void,
+  ): Promise<void> {
+    const username = (auth.username ?? '').trim()
+    const password = typeof auth.password === 'string' ? auth.password : ''
+    const fail = (): void => callback(smtpError(535, 'Error: authentication failed'))
+    if (!username || !password) return fail()
+    try {
+      const user = await this.opts.storage.users.getUserByEmail(username)
+      if (!user || !user.enabled) return fail()
+      const ok = await verifyArgon2(user.passwordHash, password).catch(() => false)
+      if (!ok) return fail()
+      this.opts.logger.info({ userId: user.id, id: session.id }, 'smtp auth ok')
+      // session.user rides into the session; see ingestUserId note up top.
+      callback(null, { user: { username, userId: user.id } })
+    } catch (err) {
+      this.opts.logger.error({ err: String(err) }, 'smtp auth handler failure')
+      callback(smtpError(451, 'Error: authentication temporarily unavailable'))
+    }
+  }
+
+  /** Buffer the DATA stream (bounded by MAX_MESSAGE_SIZE), then ingest. */
+  private handleData(
+    stream: SMTPServerDataStream,
+    session: SMTPServerSession,
+    callback: (err?: Error | null, message?: string | string[]) => void,
+  ): void {
+    const max = this.opts.env.MAX_MESSAGE_SIZE
+    const chunks: Buffer[] = []
+    let total = 0
+
+    stream.on('error', (err: Error) => {
+      this.opts.logger.warn({ err: err.message, id: session.id }, 'smtp DATA stream error')
+      callback(smtpError(451, 'Error: message transfer failed'))
+    })
+
+    stream.on('data', (chunk: Buffer) => {
+      // Once over the limit, stop buffering but keep draining — smtp-server
+      // replies 552 itself when the transaction ends oversized.
+      if (stream.sizeExceeded) return
+      total += chunk.length
+      if (total > max) {
+        stream.sizeExceeded = true
+        return
+      }
+      chunks.push(chunk)
+    })
+
+    stream.on('end', () => {
+      if (stream.sizeExceeded || total > max) {
+        this.opts.logger.info({ bytes: total, limit: max, id: session.id }, 'smtp rejected oversized message')
+        // No err: the built-in oversized branch answers 552 exactly once.
+        callback()
+        return
+      }
+      const envelope: Envelope = {
+        from: session.envelope.mailFrom ? String(session.envelope.mailFrom.address ?? '') : '',
+        rcptTo: session.envelope.rcptTo.map((r) => String(r.address ?? '')),
+      }
+      const raw = Buffer.concat(chunks)
+      const run = ingestMessage(
+        { files: this.opts.storage.files, messages: this.opts.storage.messages, bus: this.opts.bus, logger: this.opts.logger },
+        raw,
+        envelope,
+      ).then((meta) => {
+        const user = typeof session.user === 'object' && session.user ? String(session.user.userId ?? '') : ''
+        this.opts.logger.info({ id: meta.id, bytes: raw.length, user, id2: session.id }, 'smtp message ingested')
+        callback(null, `OK: message ${meta.id} accepted`)
+      }).catch((err: Error) => {
+        this.opts.logger.error({ err: err.message, id: session.id }, 'smtp ingest failed')
+        const isParse = /parse|invalid|unexpected/i.test(err.message)
+        callback(isParse ? smtpError(552, 'Error: message could not be parsed') : smtpError(451, 'Error: message could not be stored'))
+      })
+      this.inflight.add(run)
+      void run.finally(() => this.inflight.delete(run))
+    })
+  }
+}
