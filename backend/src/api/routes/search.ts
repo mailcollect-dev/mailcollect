@@ -46,6 +46,8 @@ export function registerSearchRoutes(app: FastifyInstance, ctx: ApiContext): voi
         folderIds: state?.folderIds ?? [],
       })
     }
-    return { items, total: items.length, q: q.q }
+    // ListResult contract: search pages carry an explicit nextCursor (single
+    // page here — the caller narrows via q/limit), never an absent field.
+    return { items, total: items.length, q: q.q, nextCursor: null }
   })
 }

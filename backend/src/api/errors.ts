@@ -50,6 +50,13 @@ export function setErrorHandlers(app: FastifyInstance, logger?: { error(obj: unk
     if (fe.statusCode === 429) {
       return reply.code(429).send(envelope('RATE_LIMITED', 'too many requests'))
     }
+    // Fastify content-type errors (malformed JSON body, unsupported media type…)
+    // carry a client-side 4xx status: surface them as VALIDATION envelopes
+    // instead of masking them as 500 INTERNAL.
+    const s = statusFromFastifyError(fe)
+    if (s >= 400 && s < 500 && s !== 404) {
+      return reply.code(s).send(envelope('VALIDATION', fe.message))
+    }
     logger?.error({ err: fe.message, type: fe.name }, 'unhandled request error')
     return reply.code(500).send(envelope('INTERNAL', 'internal server error'))
   })

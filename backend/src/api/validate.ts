@@ -12,7 +12,9 @@ export function parseInput<T extends z.ZodTypeAny>(
 ): z.infer<T> {
   const parsed = schema.safeParse(data)
   if (!parsed.success) {
-    throw new ApiError(400, 'VALIDATION', `invalid ${label}`, {
+    // 422 Unprocessable Entity — the harness contract suite (harness/api/run.mjs)
+    // pins VALIDATION to 422; the HTTP mapping is fixed at that value.
+    throw new ApiError(422, 'VALIDATION', `invalid ${label}`, {
       issues: parsed.error.issues.map((i) => ({
         path: i.path.map(String).join('.') || '(root)',
         message: i.message,

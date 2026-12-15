@@ -128,7 +128,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
     const loaded = await loadVisible(storage, viewer.userId, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     if (patch.read === undefined && patch.starred === undefined && patch.folderIds === undefined) {
-      throw new ApiError(400, 'VALIDATION', 'state patch needs at least one of read/starred/folderIds')
+      throw new ApiError(422, 'VALIDATION', 'state patch needs at least one of read/starred/folderIds')
     }
     await storage.messages.setState(viewer.userId, id, patch)
     bus.emit('state_changed', { userId: viewer.userId, messageId: id })

@@ -72,16 +72,27 @@ export function registerAuth(app: FastifyInstance, users: UserStore, jwtSecret: 
       if (origin) {
         let originHost: string | null = null
         try {
-          originHost = new URL(origin).host
+          originHost = normalizeHost(new URL(origin).host)
         } catch {
           originHost = null
         }
-        if (originHost !== null && originHost !== req.headers.host) {
+        // normalizeHost strips default ports so `http://localhost:80` and the
+        // WHATWG URL host form `localhost` (or a server on :80) compare equal.
+        if (originHost !== null && originHost !== normalizeHost(String(req.headers.host ?? ''))) {
           throw new ApiError(403, 'FORBIDDEN', 'cross-origin cookie request refused (CSRF)')
         }
       }
     }
   })
+}
+
+/** Host with default port stripped: 'localhost:80' -> 'localhost', 'h:8443' stays. */
+function normalizeHost(host: string): string {
+  try {
+    return new URL(`http://${host}`).host
+  } catch {
+    return host
+  }
 }
 
 async function resolveViewer(

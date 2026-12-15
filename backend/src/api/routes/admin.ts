@@ -314,7 +314,7 @@ function patchSummary(body: unknown): Record<string, unknown> {
 async function assertMembersExist(storage: ApiContext['storage'], memberIds: string[]): Promise<void> {
   for (const id of memberIds) {
     if (!(await storage.users.getUserById(id))) {
-      throw new ApiError(400, 'VALIDATION', `unknown member id: ${id}`)
+      throw new ApiError(422, 'VALIDATION', `unknown member id: ${id}`)
     }
   }
 }
@@ -327,12 +327,12 @@ async function assertTargetsExist(
   for (const target of targets) {
     if (target.kind === 'user' && target.userId) {
       if (!(await storage.users.getUserById(target.userId))) {
-        throw new ApiError(400, 'VALIDATION', `unknown target user: ${target.userId}`)
+        throw new ApiError(422, 'VALIDATION', `unknown target user: ${target.userId}`)
       }
     }
     if (target.kind === 'group' && target.groupId) {
       if (!groups.some((g) => g.id === target.groupId)) {
-        throw new ApiError(400, 'VALIDATION', `unknown target group: ${target.groupId}`)
+        throw new ApiError(422, 'VALIDATION', `unknown target group: ${target.groupId}`)
       }
     }
   }
