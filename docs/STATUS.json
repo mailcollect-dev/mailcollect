@@ -1,16 +1,20 @@
 {
   "project": "mailcollect",
-  "phase": "wave-1-scaffold",
-  "updatedAt": "2026-12-14T00:00:00Z",
-  "environment": { "node": "v26.7.0", "pnpm": "12.29.0", "docker": "29.9.1", "sqliteDriver": "TBD-prebuild-check" },
+  "phase": "wave-2-integration",
+  "updatedAt": "2026-12-15T11:05:00Z",
+  "environment": { "node": "v26.7.0", "pnpm": "12.29.0", "docker": "29.9.1", "sqliteDriver": "node:sqlite (built-in, WAL+busy_timeout at open)" },
   "modules": [
-    { "id": "shared-core", "path": "shared + backend/src/core+contracts", "score": null, "round": 0, "openIssues": [] },
-    { "id": "storage", "path": "backend/src/storage", "score": null, "round": 0, "openIssues": [] },
-    { "id": "api", "path": "backend/src/api + src/index.ts", "score": null, "round": 0, "openIssues": [] },
-    { "id": "smtp-jobs", "path": "backend/src/smtp+jobs+realtime", "score": null, "round": 0, "openIssues": [] },
-    { "id": "cli", "path": "cli", "score": null, "round": 0, "openIssues": [] },
-    { "id": "web", "path": "app", "score": null, "round": 0, "openIssues": [] },
-    { "id": "harness", "path": "harness", "score": null, "round": 0, "openIssues": [] }
+    { "id": "shared-core", "path": "shared + backend/src/core+contracts", "score": null, "round": 1, "openIssues": [], "state": "green: 128 core+config tests; DB_URL default fixed at integrate" },
+    { "id": "storage", "path": "backend/src/storage", "score": null, "round": 1, "openIssues": ["PG suite needs MC_TEST_PG_URL in CI"], "state": "green: 25/25 sqlite; dual-dialect migrations+bootstrap; sqliteFilePath fixed at integrate" },
+    { "id": "api", "path": "backend/src/api + src/index.ts", "score": null, "round": 1, "openIssues": ["critic pass pending (wave 3)"], "state": "green: 68 integration tests + live harness 43/43 (p95 6ms @10k); conformance fixes committed" },
+    { "id": "smtp-jobs", "path": "backend/src/smtp (jobs/realtime pending)", "score": null, "round": 1, "openIssues": ["jobs (retention/webhook retry) NOT built", "StoredMessageMeta lacks ingestUserId + separate date (noted)"], "state": "green: 9/9 raw-socket tests + live e2e (SMTP in -> REST/search/raw/attachment out)" },
+    { "id": "cli", "path": "cli", "score": null, "round": 0, "openIssues": ["placeholder only — wave 3 build (commander, messages/search/wait, --json, exit codes)"], "state": "scaffold" },
+    { "id": "web", "path": "app", "score": 5.5, "round": 3, "openIssues": ["fix-round-3 in progress: hydration, unresolved components, critic minors, mock->real route alignment, Playwright zero-error gate"], "state": "fix-round-3 running; Tailwind entry + ws + error envelope + refresh/tokens committed" },
+    { "id": "harness", "path": "harness", "score": null, "round": 1, "openIssues": ["web runner trips on mock hydration until fix-round-3 lands"], "state": "green: fixtures + api(mock+live) + cli scaffold; run-all --out fixed" }
   ],
-  "reports": []
+  "reports": [
+    "docs/reports/critic-app/ (web critic 5.5/10 FAIL, screenshots, contract logs)",
+    "docs/reports/live-wave2/REPORT.md (API live proof: 43/43, p95 6ms, mock regression green)",
+    "docs/reports/2026-12-15T08-29-03Z/ (harness mock-mode run green)"
+  ]
 }

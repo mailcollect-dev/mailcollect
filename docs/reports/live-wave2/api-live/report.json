@@ -1,0 +1,27 @@
+{
+  "project": "mailcollect-harness",
+  "mode": "live",
+  "note": "harness/api against the REAL backend (buildApp + openStorage, fixture-seeded, real mc_ tokens); cli/web out of scope for this live proof",
+  "startedAt": "2026-12-15T10:16:53.272Z",
+  "base": "http://127.0.0.1:127.0.0.1:59125",
+  "outDir": "docs/reports/live-wave2/api-live",
+  "suites": {
+    "api": {
+      "status": "pass",
+      "passed": 43,
+      "failed": 0,
+      "total": 43,
+      "perf": true,
+      "artifact": "api.json"
+    },
+    "cli": {
+      "status": "skipped",
+      "note": "cli suite is not part of this api-wave live proof"
+    },
+    "web": {
+      "status": "skipped",
+      "note": "web suite needs the Nuxt app; not part of this wave"
+    }
+  },
+  "overall": "pass"
+}

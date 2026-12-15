@@ -1,0 +1,38 @@
+{
+  "suite": "cli",
+  "status": "placeholder",
+  "base": "http://127.0.0.1:51564",
+  "cli": "C:\\Users\\mauro\\projects\\mailcollect\\cli\\src\\main.ts",
+  "results": [
+    {
+      "name": "--help exits 0 with usage text",
+      "status": "skip",
+      "note": "CLI not built yet — scaffold placeholder output; checks activate in wave 2"
+    },
+    {
+      "name": "--version exits 0 with a version string",
+      "status": "skip",
+      "note": "CLI not built yet — scaffold placeholder output; checks activate in wave 2"
+    },
+    {
+      "name": "messages --json parses against ListResult",
+      "status": "skip",
+      "note": "CLI not built yet — scaffold placeholder output; checks activate in wave 2"
+    },
+    {
+      "name": "unknown flag exits 2 (usage error)",
+      "status": "skip",
+      "note": "CLI not built yet — scaffold placeholder output; checks activate in wave 2"
+    },
+    {
+      "name": "wait --timeout 1 with no match exits 3 (timeout)",
+      "status": "skip",
+      "note": "CLI not built yet — scaffold placeholder output; checks activate in wave 2"
+    },
+    {
+      "name": "read <id> --json parses against MessageDetail",
+      "status": "skip",
+      "note": "CLI not built yet — scaffold placeholder output; checks activate in wave 2"
+    }
+  ]
+}

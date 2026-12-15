@@ -1,0 +1,27 @@
+{
+  "project": "mailcollect-harness",
+  "mode": "mock",
+  "startedAt": "2026-12-15T10:15:45.508Z",
+  "base": "http://127.0.0.1:51558",
+  "outDir": "docs/reports/live-wave2/mock-regression",
+  "suites": {
+    "api": {
+      "status": "pass",
+      "passed": 43,
+      "failed": 0,
+      "total": 43,
+      "artifact": "api.json"
+    },
+    "cli": {
+      "status": "placeholder",
+      "artifact": "cli.json"
+    },
+    "web": {
+      "status": "skipped",
+      "totalIssues": null,
+      "artifact": "web.json",
+      "shots": null
+    }
+  },
+  "overall": "pass"
+}
