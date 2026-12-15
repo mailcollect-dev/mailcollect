@@ -37,7 +37,11 @@ if ((MODE === 'live' || MODE === 'web') && !BASE) {
 }
 
 const TS = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + 'Z'
-const OUT = arg('out', path.join(ROOT, 'docs', 'reports', TS))
+// resolve --out against the CALLER's cwd (pnpm runs package scripts from the
+// package dir); children are spawned with cwd=ROOT, so a raw relative --out
+// would otherwise write artifacts outside the repo while readSuite() looks for
+// them under the caller's cwd. Always hand children an absolute path.
+const OUT = path.resolve(process.cwd(), arg('out', path.join(ROOT, 'docs', 'reports', TS)))
 mkdirSync(OUT, { recursive: true })
 
 function runNode(args, opts = {}) {

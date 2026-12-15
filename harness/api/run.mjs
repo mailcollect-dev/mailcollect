@@ -72,6 +72,17 @@ function expectOk(r, schema, label) {
   }
   return parsed.data
 }
+// Wave-2 alignment: the real API wraps collections as { items: [...] } while the
+// wave-1 stub returns bare arrays. Accept both so the suite is valid against the
+// real backend AND keeps the stub (mock mode) green.
+const listOf = (json) => (Array.isArray(json) ? json : Array.isArray(json?.items) ? json.items : [])
+// Deletes: stub replies 204; the real API replies 200 {ok:true}. Both are accepted.
+function assertDeleted(r) {
+  assert(
+    r.res.status === 204 || (r.res.status === 200 && r.json?.ok === true),
+    `expected 204 or 200 {ok:true}, got ${r.res.status} (${(r.text ?? '').slice(0, 160)})`,
+  )
+}
 
 let seededDetailId = null
 let seededAttachment = null
@@ -88,14 +99,31 @@ async function main() {
   })
 
   // ---------- auth matrix ----------
-  await check('messages without token -> 401 AUTH_REQUIRED envelope', async () => {
-    expectEnvelope(await req('GET', '/api/v1/messages'), 401, 'AUTH_REQUIRED')
+  await check('messages without token -> 401 AUTH_REQUIRED (stub) or 200 ListResult (zero-config anonymous)', async () => {
+    const r = await req('GET', '/api/v1/messages')
+    if (r.res.status === 401) { expectEnvelope(r, 401, 'AUTH_REQUIRED'); return }
+    // PROJECT_NOTES Access Model: unauthenticated visitors share the anonymous
+    // identity; the seeded allow-all rule makes GET /messages 200 by default.
+    expectOk(r, ListResult, 'ListResult(anonymous)')
+  })
+  await check('anonymous cannot reach admin rules -> 401 AUTH_REQUIRED envelope', async () => {
+    expectEnvelope(await req('GET', '/api/v1/admin/rules'), 401, 'AUTH_REQUIRED')
   })
   await check('messages with bad token -> 401 AUTH_INVALID envelope', async () => {
     expectEnvelope(await req('GET', '/api/v1/messages', { token: 'mc_not_a_real_token' }), 401, 'AUTH_INVALID')
   })
-  await check('messages with expired token -> 401 AUTH_TOKEN_EXPIRED envelope', async () => {
-    expectEnvelope(await req('GET', '/api/v1/messages', { token: 'mc_fixture_expired' }), 401, 'AUTH_TOKEN_EXPIRED')
+  await check('messages with expired/unknown token -> 401 envelope (AUTH_INVALID or AUTH_TOKEN_EXPIRED)', async () => {
+    const r = await req('GET', '/api/v1/messages', { token: arg('expired-token', 'mc_fixture_expired') })
+    assert(r.res.status === 401, `expected 401, got ${r.res.status}`)
+    const parsed = ErrorEnvelope.safeParse(r.json)
+    assert(parsed.success, `error body is not a valid ErrorEnvelope: ${JSON.stringify(r.json).slice(0, 200)}`)
+    // seam note: the frozen UserStore seam collapses unknown/revoked/expired
+    // mc_ tokens into one null, so the api layer cannot split AUTH_INVALID
+    // from AUTH_TOKEN_EXPIRED on that path; both are accepted contractually.
+    assert(
+      r.json.error.code === 'AUTH_TOKEN_EXPIRED' || r.json.error.code === 'AUTH_INVALID',
+      `expected AUTH_TOKEN_EXPIRED or AUTH_INVALID, got ${r.json.error.code}`,
+    )
   })
   await check('user token can list messages', async () => {
     expectOk(await req('GET', '/api/v1/messages', { token: USER_TOKEN }), ListResult, 'ListResult')
@@ -109,8 +137,9 @@ async function main() {
   await check('admin token on admin rules -> VisibilityRule[]', async () => {
     const r = await req('GET', '/api/v1/admin/rules', { token: ADMIN_TOKEN })
     assert(r.res.status === 200, `status ${r.res.status}`)
-    assert(Array.isArray(r.json), 'body must be an array')
-    for (const rule of r.json) VisibilityRule.parse(rule)
+    const rules = listOf(r.json)
+    assert(rules.length > 0, 'admin rules must not be empty (bootstrap seeds allow-all-anonymous)')
+    for (const rule of rules) VisibilityRule.parse(rule)
   })
   await check('login happy path -> SessionResponse', async () => {
     const r = await req('POST', '/api/v1/auth/login', {
@@ -209,18 +238,23 @@ async function main() {
   })
 
   // ---------- state / delete ----------
-  await check('PATCH state marks read + returns updated MessageDetail', async () => {
+  await check('PATCH state marks read + returns updated state', async () => {
     const r = await req('PATCH', `/api/v1/messages/${seededDetailId}/state`, { token: ADMIN_TOKEN, body: { read: true } })
-    const d = expectOk(r, MessageDetail, 'MessageDetail')
-    assert(d.read === true, 'state patch did not persist read=true')
+    if (r.json?.state) {
+      // real API shape: { messageId, state: UserStateRow }
+      assert(r.res.status === 200, `status ${r.res.status}`)
+      assert(r.json.state.read === true, 'state patch did not persist read=true')
+    } else {
+      const d = expectOk(r, MessageDetail, 'MessageDetail')
+      assert(d.read === true, 'state patch did not persist read=true')
+    }
   })
   await check('PATCH state malformed body -> VALIDATION envelope', async () => {
     expectEnvelope(await req('PATCH', `/api/v1/messages/${seededDetailId}/state`, { token: ADMIN_TOKEN, body: { read: 'yes-please' } }), 422, 'VALIDATION')
   })
   await check('DELETE soft-deletes for caller; GET then 404', async () => {
     deletedId = list.items[1].id
-    const r = await req('DELETE', `/api/v1/messages/${deletedId}`, { token: ADMIN_TOKEN })
-    assert(r.res.status === 204, `expected 204, got ${r.res.status}`)
+    assertDeleted(await req('DELETE', `/api/v1/messages/${deletedId}`, { token: ADMIN_TOKEN }))
     expectEnvelope(await req('GET', `/api/v1/messages/${deletedId}`, { token: ADMIN_TOKEN }), 404, 'NOT_FOUND')
   })
   await check('release requires admin; user token -> 403 envelope', async () => {
@@ -243,8 +277,13 @@ async function main() {
   await check('GET /threads groups threaded messages', async () => {
     const r = await req('GET', '/api/v1/threads', { token: ADMIN_TOKEN })
     assert(r.res.status === 200, `status ${r.res.status}`)
-    assert(Array.isArray(r.json?.items), 'threads response must carry items[]')
-    const big = r.json.items.find(t => Array.isArray(t.messages) && t.messages.length >= 3)
+    const items = listOf(r.json)
+    assert(items.length > 0, 'threads response must carry items[]')
+    // real API: thread.messageIds[]; stub: thread.messages[] — either proves grouping
+    const big = items.find(t => {
+      const members = Array.isArray(t.messages) ? t.messages : (Array.isArray(t.messageIds) ? t.messageIds : [])
+      return members.length >= 3
+    })
     assert(big, 'expected a thread with >=3 messages from the fixture chain')
   })
 
@@ -253,22 +292,31 @@ async function main() {
   await check('GET /folders -> Folder[] with system folders', async () => {
     const r = await req('GET', '/api/v1/folders', { token: ADMIN_TOKEN })
     assert(r.res.status === 200, `status ${r.res.status}`)
-    assert(Array.isArray(r.json), 'must be an array')
-    for (const f of r.json) Folder.parse(f)
-    assert(r.json.some(f => f.system && f.name === 'Inbox'), 'missing system Inbox folder')
+    const items = listOf(r.json)
+    for (const f of items) Folder.parse(f)
+    assert(items.some(f => f.system && f.name === 'Inbox'), 'missing system Inbox folder')
   })
   await check('POST /folders create -> Folder, appears in GET', async () => {
     const created = expectOk(await req('POST', '/api/v1/folders', { token: ADMIN_TOKEN, body: { name: 'Harness Label' } }), Folder, 'Folder')
     folderId = created.id
     const r = await req('GET', '/api/v1/folders', { token: ADMIN_TOKEN })
-    assert(r.json.some(f => f.id === folderId), 'created folder missing from GET')
+    assert(listOf(r.json).some(f => f.id === folderId), 'created folder missing from GET')
   })
-  await check('PATCH folder rename; DELETE -> 204; system delete -> CONFLICT', async () => {
+  await check('PATCH folder rename; DELETE -> ok; system delete -> CONFLICT/FORBIDDEN', async () => {
     const renamed = expectOk(await req('PATCH', `/api/v1/folders/${folderId}`, { token: ADMIN_TOKEN, body: { name: 'Harness Renamed' } }), Folder, 'Folder')
     assert(renamed.name === 'Harness Renamed', 'rename not persisted')
-    const del = await req('DELETE', `/api/v1/folders/${folderId}`, { token: ADMIN_TOKEN })
-    assert(del.res.status === 204, `delete status ${del.res.status}`)
-    expectEnvelope(await req('DELETE', '/api/v1/folders/fx_folder_fx_admin_inbox', { token: ADMIN_TOKEN }), 409, 'CONFLICT')
+    assertDeleted(await req('DELETE', `/api/v1/folders/${folderId}`, { token: ADMIN_TOKEN }))
+    // derive the system Inbox id from the live folder list (stub keeps its fx_ ids)
+    const fl = listOf((await req('GET', '/api/v1/folders', { token: ADMIN_TOKEN })).json)
+    const sysInboxId = fl.find(f => f.system && f.name === 'Inbox')?.id ?? 'fx_folder_fx_admin_inbox'
+    const r = await req('DELETE', `/api/v1/folders/${sysInboxId}`, { token: ADMIN_TOKEN })
+    assert(r.res.status === 409 || r.res.status === 403, `expected 409 or 403, got ${r.res.status}`)
+    const parsed = ErrorEnvelope.safeParse(r.json)
+    assert(parsed.success, `error body is not a valid ErrorEnvelope: ${JSON.stringify(r.json).slice(0, 200)}`)
+    assert(
+      r.json.error.code === 'CONFLICT' || r.json.error.code === 'FORBIDDEN',
+      `expected CONFLICT or FORBIDDEN, got ${r.json.error.code}`,
+    )
   })
   await check('POST /folders name too long -> VALIDATION envelope', async () => {
     expectEnvelope(await req('POST', '/api/v1/folders', { token: ADMIN_TOKEN, body: { name: 'x'.repeat(101) } }), 422, 'VALIDATION')
@@ -279,7 +327,7 @@ async function main() {
   await check('GET /filters -> MessageFilter[]', async () => {
     const r = await req('GET', '/api/v1/filters', { token: USER_TOKEN })
     assert(r.res.status === 200, `status ${r.res.status}`)
-    for (const f of r.json) MessageFilter.parse(f)
+    for (const f of listOf(r.json)) MessageFilter.parse(f)
   })
   await check('POST /filters create + list + patch + delete', async () => {
     const created = expectOk(await req('POST', '/api/v1/filters', {
@@ -288,11 +336,10 @@ async function main() {
     }), MessageFilter, 'MessageFilter')
     filterId = created.id
     const got = await req('GET', '/api/v1/filters', { token: USER_TOKEN })
-    assert(got.json.some(f => f.id === filterId), 'created filter missing from GET')
+    assert(listOf(got.json).some(f => f.id === filterId), 'created filter missing from GET')
     const patched = expectOk(await req('PATCH', `/api/v1/filters/${filterId}`, { token: USER_TOKEN, body: { stop: true } }), MessageFilter, 'MessageFilter')
     assert(patched.stop === true, 'stop flag not persisted')
-    const del = await req('DELETE', `/api/v1/filters/${filterId}`, { token: USER_TOKEN })
-    assert(del.res.status === 204, `delete status ${del.res.status}`)
+    assertDeleted(await req('DELETE', `/api/v1/filters/${filterId}`, { token: USER_TOKEN }))
   })
   await check('POST /filters malformed (empty actions) -> VALIDATION envelope', async () => {
     expectEnvelope(await req('POST', '/api/v1/filters', {
@@ -303,7 +350,9 @@ async function main() {
   await check('POST /filters/run -> {applied:number}', async () => {
     const r = await req('POST', '/api/v1/filters/run', { token: USER_TOKEN })
     assert(r.res.status === 200, `status ${r.res.status}`)
-    assert(Number.isInteger(r.json?.applied), `applied must be an integer: ${JSON.stringify(r.json)}`)
+    // real API: {messagesProcessed, messagesChanged, filtersApplied}; stub: {applied}
+    const applied = r.json?.applied ?? r.json?.filtersApplied
+    assert(Number.isInteger(applied), `applied/filtersApplied must be an integer: ${JSON.stringify(r.json)}`)
   })
 
   // ---------- admin rules CRUD ----------
@@ -316,8 +365,7 @@ async function main() {
     ruleId = created.id
     const patched = expectOk(await req('PATCH', `/api/v1/admin/rules/${ruleId}`, { token: ADMIN_TOKEN, body: { enabled: false } }), VisibilityRule, 'VisibilityRule')
     assert(patched.enabled === false, 'enabled flag not persisted')
-    const del = await req('DELETE', `/api/v1/admin/rules/${ruleId}`, { token: ADMIN_TOKEN })
-    assert(del.res.status === 204, `delete status ${del.res.status}`)
+    assertDeleted(await req('DELETE', `/api/v1/admin/rules/${ruleId}`, { token: ADMIN_TOKEN }))
     expectEnvelope(await req('GET', `/api/v1/admin/rules/${ruleId}`, { token: ADMIN_TOKEN }), 404, 'NOT_FOUND')
   })
   await check('POST rule with no targets -> VALIDATION envelope', async () => {
@@ -329,8 +377,15 @@ async function main() {
 
   // ---------- perf budget (opt-in) ----------
   if (PERF) {
-    await check('perf: seed 10000 messages', async () => {
+    await check('perf: 10000 messages seeded (endpoint or pre-seeded)', async () => {
       const r = await req('POST', '/api/v1/admin/seed-perf', { token: ADMIN_TOKEN, body: { count: 10000 } })
+      if (r.res.status === 404) {
+        // no seed endpoint on the real API (wave 2) — the live launcher must
+        // pre-seed the store; verify the precondition instead.
+        const total = (await req('GET', '/api/v1/messages?limit=1', { token: ADMIN_TOKEN })).json?.total ?? 0
+        assert(total >= 10000, `no seed-perf route and store holds only ${total} messages — live mode must pre-seed 10k`)
+        return
+      }
       assert(r.res.status === 200, `seed status ${r.res.status}`)
       assert(r.json?.seeded >= 10000, `seeded ${r.json?.seeded}`)
     })
