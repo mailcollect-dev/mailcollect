@@ -7,9 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "test": "vitest run"
   },
   "dependencies": {
     "@mailcollect/shared": "workspace:*",
@@ -32,7 +30,6 @@
     "@types/pg": "^8.15.0",
     "@types/smtp-server": "^3.5.10",
     "@types/mailparser": "^3.4.6",
-    "drizzle-kit": "^0.31.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0",
     "tsx": "^4.20.0"
