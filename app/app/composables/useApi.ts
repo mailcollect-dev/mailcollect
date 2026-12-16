@@ -22,7 +22,16 @@ export interface ApiInit {
 export async function apiFetch<T>(url: string, init: ApiInit = {}): Promise<T> {
   // During SSR use the request-scoped fetcher so the incoming cookie is forwarded
   // to the internal /api/v1 handler; on the client this is plain $fetch.
-  const fetcher: typeof $fetch = import.meta.server ? useRequestFetch() : $fetch
+  // Guard: a navigation aborted mid-SSR can resume an awaited continuation after
+  // the Nuxt context is already closed — useRequestFetch() then throws
+  // [NUXT_E1001] and the (already-discarded) result spams the server log.
+  // Fall back to plain $fetch; its failure surfaces as a normal ApiError.
+  let fetcher: typeof $fetch
+  if (import.meta.server) {
+    try { fetcher = useRequestFetch() } catch { fetcher = $fetch as typeof $fetch }
+  } else {
+    fetcher = $fetch
+  }
   try {
     return await fetcher<T>(url, {
       method: init.method ?? 'GET',
