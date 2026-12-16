@@ -14,6 +14,7 @@ import { loadConfig, InProcessEventBus, DefaultRulesEngine } from './core/index.
 import { openStorage, type StorageHandles } from './storage/index.js'
 import { buildApp, WsHub, type ApiBundle, type Releaser } from './api/index.js'
 import { SmtpListener } from './smtp/index.js'
+import { Pop3Listener, readPop3Settings } from './pop3/index.js'
 import {
   RetentionWorker,
   WebhookDeliveryWorker,
@@ -96,6 +97,30 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
     async listen() {
       const address = await bundle.app.listen({ host: httpHost, port: env.HTTP_PORT })
       logger.info({ address }, 'mailcollect HTTP/WS listening')
+      // POP3 listener (pop3 wave, additive): per-user read-only mailbox pull.
+      // Its config comes from process.env here (POP3_PORT default 1100,
+      // 0 disables; POP3_HOST/POP3_TIMEOUT_MIN/POP3_MAX_CONNECTIONS) because
+      // the AppEnv seam is frozen — same fallback the SMTP wave used for
+      // SMTP_TLS_*. The close hook is pushed here, after the jobs hooks and
+      // before SMTP's, so shutdown drains SMTP first, then POP3, then jobs
+      // (onShutdown runs in reverse push order).
+      const pop3Settings = readPop3Settings(process.env)
+      if (pop3Settings) {
+        const pop3 = new Pop3Listener({ ...pop3Settings, storage, logger })
+        onShutdown.push(() => pop3.stop())
+        try {
+          const pop3Address = await pop3.start()
+          logger.info(pop3Address, 'mailcollect POP3 listening')
+        } catch (err) {
+          // A fixed default port (1100) can legitimately be taken (second
+          // instance, system service). POP3 is a read-only sidecar: log loudly
+          // and keep the catcher up instead of killing the whole boot.
+          logger.error({ err: String(err), host: pop3Settings.host, port: pop3Settings.port },
+            'POP3 listener failed to start (continuing without POP3; set POP3_PORT to a free port or 0 to disable)')
+        }
+      } else {
+        logger.info('POP3 listener disabled (POP3_PORT=0)')
+      }
       // SMTP listener (smtp wave): starts after HTTP and registers its close
       // hook so SIGTERM drains HTTP -> SMTP -> bus -> storage (in-flight
       // ingests land before storage closes).
