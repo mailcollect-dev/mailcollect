@@ -1,0 +1,46 @@
+{
+  "flow": "flow-T",
+  "steps": [
+    {
+      "name": "[desktop] login + open settings tokens section",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "[desktop] create token -> plaintext shown once + warning + copy",
+      "ok": true,
+      "note": "plaintext len=25, copied ok"
+    },
+    {
+      "name": "[desktop] reload -> list masks, plaintext gone",
+      "ok": true,
+      "note": "masked list row: critic3-d mc_zv1fmPDZ… created 2026-12-16 no expiry"
+    },
+    {
+      "name": "[desktop] revoke removes token + toast (list-scoped + API check)",
+      "ok": true,
+      "note": "revoked: row gone from list, gone from API list"
+    },
+    {
+      "name": "[mobile] login + open settings tokens section",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "[mobile] create token -> plaintext shown once + warning + copy",
+      "ok": true,
+      "note": "plaintext len=25, copied ok"
+    },
+    {
+      "name": "[mobile] reload -> list masks, plaintext gone",
+      "ok": true,
+      "note": "masked list row: critic3-m mc_1z2XmRiM… no expiry"
+    },
+    {
+      "name": "[mobile] revoke removes token + toast (list-scoped + API check)",
+      "ok": true,
+      "note": "revoked: row gone from list, gone from API list"
+    }
+  ],
+  "events": []
+}

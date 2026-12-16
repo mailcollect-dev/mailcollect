@@ -1,0 +1,16 @@
+{
+  "flow": "flow-G",
+  "steps": [
+    {
+      "name": "[d] groups page icon renders, no icon warnings",
+      "ok": true,
+      "note": "{\"cls\":\"iconify i-lucide:user-round-plus shrink-0 size-5\",\"mask\":\"url(\\\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000\",\"w\":20}"
+    },
+    {
+      "name": "[m] groups page icon renders, no icon warnings",
+      "ok": true,
+      "note": "{\"cls\":\"iconify i-lucide:user-round-plus shrink-0 size-5\",\"mask\":\"url(\\\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000\",\"w\":20}"
+    }
+  ],
+  "events": []
+}

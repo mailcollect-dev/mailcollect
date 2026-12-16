@@ -1,0 +1,16 @@
+{
+  "flow": "flow-P",
+  "steps": [
+    {
+      "name": "dark pref persists across reload + new session",
+      "ok": true,
+      "note": "dark persisted (reload + new tab)"
+    },
+    {
+      "name": "no hydration warnings during SSR->CSR on /inbox and message page",
+      "ok": true,
+      "note": "0 hydration warnings on msg_015"
+    }
+  ],
+  "events": []
+}

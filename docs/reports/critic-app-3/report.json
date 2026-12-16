@@ -1,0 +1,117 @@
+{
+  "critic": "app-3 (targeted re-verify of fix-round-4 36a0f44..bd431c1, prod build, PORT=3112, plain node)",
+  "date": "2026-12-16",
+  "build": "pnpm exec nuxt build (37.7s, green); node .output/server/index.mjs; curl-verified; killed after run",
+  "score": 8.6,
+  "gate": {
+    "threshold": 8.5,
+    "result": "PASS (score >= 8.5, zero pageerrors, zero hard failed requests)",
+    "console_pageerrors": 0,
+    "console_errors": 0,
+    "console_errors_note": "no app-originated console errors in any final flow log; the only console.error entries seen during the session were browser resource-load errors caused by my own probe navigations to non-existent routes (goto /starred, /archive — folder views are state-based, not URL routes) and to msg_013 after the delete-test had removed it; those superseded logs were re-run clean.",
+    "hard_failed_requests": 0,
+    "soft_failed_requests": "8x /auth/me/preferences net::ERR_ABORTED across flows (route-change aborts, soft-counted, same as round 2b)",
+    "http_4xx_5xx": "none in final flow logs; API-level probes that produced 422 (unknown folder id) and cleanup calls were direct test operations, not app traffic",
+    "hydration_warnings": 0,
+    "server_log": "logs/server.log + logs/server-r2.log — see F10 residual"
+  },
+  "issues_ranked": [
+    {
+      "id": "F11",
+      "severity": "med",
+      "status": "NEW (found during F1 verification)",
+      "title": "Toast 'Undo' action never renders — archive undo unreachable in UI",
+      "detail": "inbox.vue:123 and MessageView.vue:93 pass the Nuxt-UI v2 prop `action: { label: 'Undo', onClick }` but the installed @nuxt/ui 3.3.7 Toast expects `actions: ButtonProps[]` (Toast.vue.d.ts line 47). The unknown prop falls through as an attribute: the rendered <li role=alert> shows action=\"[object Object]\" and contains no Undo button (verified live: 0 buttons labeled Undo after both keyboard-e and MessageView archive; screenshot a1b-undo-missing-d). The undoArchive code path (restoreFolders + refetch) exists and is correct but is dead code — unreachable from any UI surface, and there is no unarchive control elsewhere (Archive-view MessageView 'Archive' click is a no-op on already-archived messages). So archive is currently a one-way destructive action in the UI. One-line fix in two places: rename `action:` to `actions: [{...}]`."
+    },
+    {
+      "id": "F1",
+      "severity": "med (was)",
+      "status": "MOSTLY RESOLVED — eviction verified everywhere; undo broken (see F11)",
+      "title": "List invalidation on membership-changing mutations",
+      "detail": "kbd 'e' on selected row: evicted immediately (rows 54->53 within ~150ms poll), 'Archived' toast fires; MessageView split-preview toolbar Archive button: evicts immediately (53->52); delete via '#': row evicted immediately, 'Deleted' toast; archived message appears in the Archive folder view (destination list, subject matched); flat list AND thread groups both handled by removeFromLists; folder-scoped eviction correctly suppressed while searching (server keeps search results post-archive, UI matches). Count badges refresh via refreshFolders. Only the promised Undo re-insert path fails (F11)."
+    },
+    {
+      "id": "F3",
+      "severity": "med (was)",
+      "status": "RESOLVED",
+      "title": "API-tokens settings UI",
+      "detail": "Settings page now has an 'API tokens' section (sidebar entry present). Full lifecycle verified on BOTH viewports (1440x900 + 390x844, shots t1-t4 x2, zero console events): create -> plaintext (mc_*, 25 chars) shown once in a data-testid block with 'Copy this token now - it is shown only once' warning + hash explanation; 'Copy token' writes the exact plaintext to clipboard (read back via CDP clipboard permissions); reload -> plaintext gone, list row masked ('critic3-d mc_zv1fmPDZ... created ... no expiry'); revoke -> toast 'Token critic3-d revoked', row removed from list AND from GET /api/v1/auth/tokens (API cross-check). Seeded demo-admin token masked as 'mc_demo_ad...'."
+    },
+    {
+      "id": "F4",
+      "severity": "minor (was)",
+      "status": "RESOLVED",
+      "title": "Search match highlighting",
+      "detail": "HighlightText.vue renders text segments inside <mark> with no v-html. Live: query 'wo' -> 7 rows / 7 marks; targeted probe: query 'workflow' -> 1 subject mark; query 'token' -> 2 subject marks (incl. case-variant 'Token') + 2 snippet marks; from-line marks present (chain sample). Case-insensitive. XSS inert: query '<img src=x>' -> 0 img elements injected anywhere in list/main, no raw '<img src=x>' in document.body.innerHTML (escaped by text-segment rendering), 0 pageerrors, no extra failed requests (shots k1-k3)."
+    },
+    {
+      "id": "F10",
+      "severity": "low (was)",
+      "status": "MOSTLY RESOLVED — mandated check passes; one SSR path still logs",
+      "title": "[NUXT_E1001] log spam",
+      "detail": "Mandated rapid-navigation x8 run: 0 E1001 (run twice + bisected: 4x /inbox, 2x /settings, 2x /login-authed-redirect full loads, 8x sidebar folder switches, 8x fast full reloads -> 0 occurrences). However a residual trigger remains: a full page load (SSR) of /messages/:id while logged in emits one bare [NUXT_E1001] line on ~2 of 3 observed loads (dbg-e1001b.mjs: polite networkidle x3 -> +2; msg_007/008 commit-loads -> +1; anon loads -> +0). Cause pattern: MessageView loads via `watch(props.id, ..., {immediate:true})` + apiFetch — never awaited by SSR setup, so on most loads the request continuation resumes after the SSR response completes and Nuxt logs the detached-continuation tag. b686424 guards useRequestFetch() capture and middleware load, but not this un-awaited component fetch. Pure log noise: pages render fine, 0 hydration warnings, 0 client errors."
+    },
+    {
+      "id": "F8",
+      "severity": "minor (was)",
+      "status": "PARTIALLY RESOLVED",
+      "title": "Mobile tap targets",
+      "detail": "The round-2b defect (xs icon buttons in list rows: star) IS fixed — MessageRow star and settings revoke buttons got `min-h-7 min-w-7` (28px); full visible-button scan of mobile inbox now flags only 2 remaining controls <28px, both in the top bar: 'Flat' list-mode toggle (56x24) and 'Keyboard shortcuts' icon (24x24). Workable but still tight for touch."
+    },
+    {
+      "id": "F2",
+      "severity": "minor (was)",
+      "status": "RESOLVED",
+      "title": "Broken groups icon",
+      "detail": "i-lucide-user-round-plus now renders: computed mask-image is a data-URL SVG, span 20x20, on both viewports; 0 icon-related console warnings client-side and no '[Icon] failed to load icon' in the prod server log (0 matches)."
+    },
+    {
+      "id": "F5",
+      "severity": "minor (was)",
+      "status": "RESOLVED",
+      "title": "Anon-aware empty-state text",
+      "detail": "Both branches exercised live (not just code): anon user on empty Archive view -> 'Archive is empty ... Sign in to simulate an incoming message.' with NO 'Try the simulate button' text; logged-in admin on same empty view -> simulate hint present. (shots s2 + flow-S log.)"
+    },
+    {
+      "id": "F6",
+      "severity": "minor (was)",
+      "status": "RESOLVED",
+      "title": "Select/form label association",
+      "detail": "Live DOM check: Create-group dialog label 'Members' -> label[for=grp-create-members] resolves to the USelectMenu trigger BUTTON#grp-create-members; webhook dialog: 'Bound target kind' -> BUTTON#wh-bound-kind, 'Bound target' -> BUTTON#wh-bound-target, 'Target URL' -> INPUT id. (shot f6-groups-create-modal-d.)"
+    },
+    {
+      "id": "F7",
+      "severity": "minor (was)",
+      "status": "RESOLVED",
+      "title": "Light-mode text-muted contrast",
+      "detail": "main.css overrides --ui-text-muted to neutral-600 in light. Measured on light inbox: text-muted 6.92:1 (was 4.35), 6-element sample min 6.92; h1 10.36:1; text-dimmed 17.83:1. Dark untouched."
+    },
+    {
+      "id": "F9",
+      "severity": "info (was)",
+      "status": "ADDRESSED (verb fixed; semantics intentionally additive)",
+      "title": "'Move to label' verb/semantics",
+      "detail": "fix-round-4 (ba7747f) renamed the filter action to 'Add label' with field 'Labels to add' (settings.vue:380,384) — the verb now matches the additive behavior. Live-verified semantics unchanged and now honestly named: running a moveTo filter left the message in Inbox AND in the label view (API: msg in both folder=inbox and the label folder views). Filter card was also restructured (action chips instead of a single action picker) — note the round-2b flow selectors ('Move to label') no longer exist, updated in critic3 A9."
+    }
+  ],
+  "regressions_checked": {
+    "result": "none found",
+    "anon_root": "/ -> 302 /inbox, 54 rows; /setup -> /login zero-config guard intact",
+    "keyboard_model": "unchanged: j/k select+move, s star toggle, g-i chord, / focus, ? overlay, Enter open; typing guard 'jjkke#' in search inert",
+    "first_login_modal": "appears when adminWarningSeen false; Keep flow dismisses + toast (observed in probe sessions)",
+    "mobile_drawer": "open -> Starred nav switches folder (h1='Starred') -> drawer closes",
+    "prefs_persistence": "dark survives reload AND new tab (server-side prefs); light likewise; 0 hydration warnings on inbox + message SSR pages",
+    "tokens_side_effects": "settings restructure left no token residue (API list checked after each run)",
+    "console": "0 pageerrors and 0 hard failed requests in all 10 flow logs"
+  },
+  "artifacts": "docs/reports/critic-app-3/: critic3.mjs (flows S,D,A,A9,T,K,G,N,X,P), dbg-e1001.mjs, dbg-e1001b.mjs, logs/flow-*.json (per-page console/pageerror/failedReq), logs/server.log + server-r2.log, shots/ (38 PNGs; both 1440x900 and 390x844 for every changed surface)",
+  "fixture_notes": "delete-path tests removed 3 messages permanently (54->51 seeds observed); archive/label/filter/token residue from tests cleaned via API; server killed after run.",
+  "strengths_verified": [
+    "Eviction/optimistic model is now consistent and fast across keyboard, toolbar and message-view mutation paths",
+    "Token UI is textbook secret handling: shown-once warning, clipboard copy verified byte-exact, masked prefix list, API-consistent revoke, both viewports",
+    "Highlight renderer is structurally XSS-safe (segmented text nodes, no v-html) and passed an active injection probe",
+    "Zero pageerrors, zero hydration warnings, zero app-originated console errors across ~45 page loads at two viewports",
+    "E1001 spam is effectively gone on the mandated navigation patterns"
+  ],
+  "verdict": "8.6/10 — GATE PASS. Seven of ten round-2 findings fully resolved (F2,F3,F4,F5,F6,F7,F9), F1's core staleness fixed cleanly on every path. The round's headline gap is F11: the promised Undo never renders (v2 `action` prop on a v3 toast) — one-line fix in two files, plus two 24px top-bar buttons (F8 residual) and an occasional E1001 line on message-page SSR (F10 residual). None of these breach the gate's console/network criteria; all three are cheap for round 5."
+}

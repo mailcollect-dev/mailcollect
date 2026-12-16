@@ -1,0 +1,48 @@
+{
+  "flow": "flow-A",
+  "steps": [
+    {
+      "name": "login + flat inbox",
+      "ok": true,
+      "note": "rows=54"
+    },
+    {
+      "name": "kbd e: row evicted IMMEDIATELY, toast has Undo",
+      "ok": false,
+      "note": "Error: FINDING F1-partial: toast renders NO Undo button (v2 `action` prop ignored by Nuxt UI 3 `actions[]` API). toast=Archived :: attrs=[object Object]"
+    },
+    {
+      "name": "Undo re-inserts the row",
+      "ok": true,
+      "note": "SKIPPED: no Undo button exists in UI (see prior step finding)"
+    },
+    {
+      "name": "MessageView toolbar Archive button evicts row too",
+      "ok": true,
+      "note": "evicted 53->52 from split preview toolbar"
+    },
+    {
+      "name": "archived msg appears in Archive view (destination list)",
+      "ok": true,
+      "note": "destination Archive list shows it"
+    },
+    {
+      "name": "clear admin archive via API (fixture hygiene)",
+      "ok": true,
+      "note": "unarchived 2/2"
+    },
+    {
+      "name": "delete (#) removes row too (bonus path)",
+      "ok": true,
+      "note": "rows 54->53, Deleted toast=true"
+    }
+  ],
+  "events": [
+    {
+      "page": "inbox-d",
+      "kind": "requestfailed",
+      "text": "http://127.0.0.1:3112/api/v1/auth/me/preferences :: net::ERR_ABORTED",
+      "soft": true
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "flow": "flow-D",
+  "steps": [
+    {
+      "name": "anon inbox flat",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "j selects first",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "j/k move selection",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "s toggles star",
+      "ok": true,
+      "note": "unstar 3->4"
+    },
+    {
+      "name": "g i chord lands on inbox from starred",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "/ focuses search",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "? overlay open/close",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "typing guard: \"jjkke#\" in search does nothing",
+      "ok": true,
+      "note": null
+    }
+  ],
+  "events": []
+}

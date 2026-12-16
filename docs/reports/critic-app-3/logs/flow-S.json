@@ -1,0 +1,31 @@
+{
+  "flow": "flow-S",
+  "steps": [
+    {
+      "name": "anon root -> inbox, rows>0",
+      "ok": true,
+      "note": "rows=54"
+    },
+    {
+      "name": "anon empty-state text (archive view) is anon-conditional",
+      "ok": true,
+      "note": "Sign in"
+    },
+    {
+      "name": "anon /setup -> redirected (zero-config guard intact)",
+      "ok": true,
+      "note": "http://127.0.0.1:3112/login"
+    },
+    {
+      "name": "logged-in empty-state keeps simulate hint",
+      "ok": true,
+      "note": "logged-in archive empty -> simulate hint present"
+    },
+    {
+      "name": "mobile anon inbox + drawer nav",
+      "ok": true,
+      "note": "drawer nav ok -> h1=Starred"
+    }
+  ],
+  "events": []
+}

@@ -1,0 +1,21 @@
+{
+  "flow": "flow-N",
+  "steps": [
+    {
+      "name": "login",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "rapid navigation x8 (client-side route churn, real routes)",
+      "ok": true,
+      "note": "done"
+    },
+    {
+      "name": "rapid SPA folder switches x8 (middleware-heavy, sidebar buttons)",
+      "ok": true,
+      "note": "done, pageerrors=0"
+    }
+  ],
+  "eventCount": 0
+}

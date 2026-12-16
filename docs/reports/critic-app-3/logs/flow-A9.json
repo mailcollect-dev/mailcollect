@@ -1,0 +1,18 @@
+{
+  "flow": "flow-A9",
+  "steps": [
+    {
+      "name": "create label Critic3 Box + filter moveTo, run, observe inbox membership",
+      "ok": true,
+      "note": "move is now exclusive: inbox=0 labelView=0"
+    }
+  ],
+  "events": [
+    {
+      "page": "filters-d",
+      "kind": "requestfailed",
+      "text": "http://127.0.0.1:3112/api/v1/auth/me/preferences :: net::ERR_ABORTED",
+      "soft": true
+    }
+  ]
+}

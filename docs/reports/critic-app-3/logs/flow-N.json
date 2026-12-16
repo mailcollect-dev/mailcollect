@@ -1,0 +1,28 @@
+{
+  "flow": "flow-N",
+  "steps": [
+    {
+      "name": "login",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "rapid navigation x8 (client-side route churn, real routes)",
+      "ok": true,
+      "note": "done"
+    },
+    {
+      "name": "rapid SPA folder switches x8 (middleware-heavy, sidebar buttons)",
+      "ok": true,
+      "note": "done, pageerrors=0"
+    }
+  ],
+  "events": [
+    {
+      "page": "rapid-0",
+      "kind": "requestfailed",
+      "text": "http://127.0.0.1:3112/api/v1/auth/me/preferences :: net::ERR_ABORTED",
+      "soft": true
+    }
+  ]
+}

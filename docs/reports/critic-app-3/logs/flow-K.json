@@ -1,0 +1,33 @@
+{
+  "flow": "flow-K",
+  "steps": [
+    {
+      "name": "login",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "search \"wo\": marks in subject/snippet/from",
+      "ok": true,
+      "note": "rows=7 marks=7; sample={\"text\":\"Wo\",\"chain\":\"text-sm truncate text-muted<min-w-0 flex-1<group w-full text-left px-3 py<overflow-y-auto<flex flex-col h-full\"}"
+    },
+    {
+      "name": "XSS: search \"<img src=x>\" renders inert",
+      "ok": true,
+      "note": "inert; pageerrors=0"
+    },
+    {
+      "name": "clear search restores list",
+      "ok": true,
+      "note": "rows=53"
+    }
+  ],
+  "events": [
+    {
+      "page": "search-d",
+      "kind": "requestfailed",
+      "text": "http://127.0.0.1:3112/api/v1/auth/me/preferences :: net::ERR_ABORTED",
+      "soft": true
+    }
+  ]
+}

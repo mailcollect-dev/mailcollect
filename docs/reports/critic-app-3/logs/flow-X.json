@@ -1,0 +1,28 @@
+{
+  "flow": "flow-X",
+  "steps": [
+    {
+      "name": "login, set Light, verify persisted",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "text-muted contrast light >= 4.5 on inbox + settings",
+      "ok": true,
+      "note": "{\"named\":[{\"sel\":\"h1\",\"ratio\":10.36},{\"sel\":\"[class*=\\\"text-muted\\\"]\",\"ratio\":6.92},{\"sel\":\"[class*=\\\"text-dimmed\\\"]\",\"ratio\":17.83}],\"sampleMin\":6.92}"
+    },
+    {
+      "name": "mobile tap targets: all visible buttons >= 28px",
+      "ok": false,
+      "note": "Error: tap targets <28px: [{\"t\":\"Flat\",\"w\":56,\"h\":24},{\"t\":\"Keyboard shortcuts\",\"w\":24,\"h\":24}]"
+    }
+  ],
+  "events": [
+    {
+      "page": "settings-x",
+      "kind": "requestfailed",
+      "text": "http://127.0.0.1:3112/api/v1/auth/me/preferences :: net::ERR_ABORTED",
+      "soft": true
+    }
+  ]
+}
