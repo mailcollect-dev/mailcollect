@@ -5,6 +5,10 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   compatibilityDate: '2026-12-14',
   nitro: {
+    // server/error.ts is NOT auto-picked in Nuxt 4.7 prod builds; without this
+    // the prod wire format falls back to h3 debug serialization instead of the
+    // shared top-level ErrorEnvelope (ARCHITECTURE §3).
+    errorHandler: './server/error.ts',
     // Nuxt 4.7 leaves this off by default; without it the dev server never
     // routes HTTP `upgrade` events to crossws and /api/v1/ws answers 426.
     experimental: { websocket: true },

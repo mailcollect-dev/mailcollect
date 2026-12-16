@@ -27,7 +27,7 @@ export default defineNitroErrorHandler((error: EnvelopeError, event) => {
   const fallback = STATUS_TO_CODE[error?.statusCode ?? 500] ?? 'INTERNAL'
   const code = knownCodes.includes(fromHandler?.code ?? '') ? fromHandler!.code! : fallback
   const statusCode = ERROR_HTTP_STATUS[code] ?? 500
-  const message = fromHandler?.message ?? (error?.statusCode && error.statusCode < 500 ? error.message : 'Internal server error') || code
+  const message = (fromHandler?.message ?? ((error?.statusCode && error.statusCode < 500) ? error.message : 'Internal server error')) || code
   setResponseStatus(event, statusCode, code)
   setHeader(event, 'content-type', 'application/json')
   setHeader(event, 'cache-control', 'no-cache')
