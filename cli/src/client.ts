@@ -120,6 +120,16 @@ export class Client {
     }
   }
 
+  async patchJson(path: string, body: unknown): Promise<unknown> {
+    const res = await this.send('PATCH', path, { body })
+    if (res.status === 204) return undefined
+    try {
+      return await res.json()
+    } catch {
+      throw new CliError(EXIT.API, `Server returned non-JSON for PATCH ${path}`)
+    }
+  }
+
   async deleteVoid(path: string): Promise<void> {
     await this.send('DELETE', path, {})
   }

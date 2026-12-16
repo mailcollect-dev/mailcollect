@@ -1,6 +1,7 @@
 // Command registrations. Every command resolves the global connection options
 // (--base-url/--url/--token + MAILCOLLECT_* env), supports --json where it
 // makes sense and maps failures onto the exit-code contract via CliError.
+import { writeFileSync } from 'node:fs'
 import type { Command } from 'commander'
 import { Folder, ListQuery, ListResult, MessageDetail, z } from '@mailcollect/shared'
 import { Client, normalizeBaseUrl, type Query } from './client.js'
@@ -9,7 +10,15 @@ import {
   emitJson, folderLine, printDetail, printRecord, printSummaries, status, summaryLine,
 } from './output.js'
 
-type Opts = Record<string, string | boolean | undefined>
+// Boolean flags are declared as named keys, so opts['quiet'] & friends type
+// as `boolean | undefined` instead of the index-signature union.
+type Opts = {
+  json?: boolean
+  quiet?: boolean
+  unread?: boolean
+  debug?: boolean
+  [key: string]: string | boolean | number | undefined
+}
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
@@ -199,10 +208,7 @@ export function registerFolders(program: Command): void {
     .action(async (idOrName: string, _opts: Opts, cmd: Command) => {
       const opts = cmd.opts() as Opts
       const client = clientFor(cmd)
-      const folders = await client.get('/folders', z.array(Folder))
-      const needle = idOrName.toLowerCase()
-      const folder = folders.find(f => f.id === idOrName || f.name.toLowerCase() === needle)
-      if (!folder) throw new ApiError('NOT_FOUND', `No folder matching '${idOrName}'`, 404)
+      const folder = await resolveFolder(client, idOrName)
       await client.deleteVoid(`/folders/${encodeURIComponent(folder.id)}`)
       if (opts['json']) emitJson({ deleted: folder.id, name: folder.name })
       else status(opts['quiet'], `deleted folder ${folder.id} (${folder.name})`)
@@ -212,6 +218,15 @@ export function registerFolders(program: Command): void {
 async function firstMatch(client: Client, query: Query) {
   const page = await client.get('/messages', ListResult, { ...query, limit: 1 })
   return page.items[0]
+}
+
+/** Folder lookup by id or case-insensitive name (shared by move / folder delete). */
+async function resolveFolder(client: Client, idOrName: string): Promise<Folder> {
+  const folders = await client.get('/folders', z.array(Folder))
+  const needle = idOrName.toLowerCase()
+  const folder = folders.find(f => f.id === idOrName || f.name.toLowerCase() === needle)
+  if (!folder) throw new ApiError('NOT_FOUND', `No folder matching '${idOrName}'`, 404)
+  return folder
 }
 
 export function registerWait(program: Command): void {
@@ -256,8 +271,105 @@ export function registerWait(program: Command): void {
         process.exitCode = EXIT.WAIT_TIMEOUT
         return
       }
-      if (opts['json']) emitJson(hit)
-      else process.stdout.write(summaryLine(hit) + '\n')
+      if (opts['json']) {
+        emitJson(hit)
+      } else {
+        // Notes: wait "exits with the message content on stdout" — human mode
+        // prints the full message, not just the summary line.
+        const detail = await client.get(`/messages/${encodeURIComponent(hit.id)}`, MessageDetail)
+        printDetail(detail)
+      }
+    })
+}
+
+/**
+ * §3 commands: top-level `delete`, `move <id> <folder>`, `export <id> -o file`,
+ * `watch` (continuous stream of new messages).
+ */
+export function registerMessageActions(program: Command): void {
+  program
+    .command('delete <id>')
+    .description('soft-delete a message for this user (alias of `messages delete`)')
+    .option('--json', 'machine-readable JSON')
+    .option('-q, --quiet', 'suppress confirmation')
+    .action(async (id: string, _opts: Opts, cmd: Command) => deleteMessage(id, cmd.opts() as Opts, cmd))
+
+  program
+    .command('move <id> <folder>')
+    .description('add a message to a folder (folder by name or id; labels are additive)')
+    .option('--json', 'machine-readable JSON (updated MessageDetail)')
+    .option('-q, --quiet', 'suppress confirmation')
+    .action(async (id: string, folderName: string, _opts: Opts, cmd: Command) => {
+      const opts = cmd.opts() as Opts
+      const client = clientFor(cmd)
+      const folder = await resolveFolder(client, folderName)
+      const detail = await client.get(`/messages/${encodeURIComponent(id)}`, MessageDetail)
+      let updated = detail
+      if (!detail.folderIds.includes(folder.id)) {
+        const patched = await client.patchJson(
+          `/messages/${encodeURIComponent(id)}/state`,
+          { folderIds: [...detail.folderIds, folder.id] },
+        )
+        updated = Client.parseWith(MessageDetail, patched, `PATCH /messages/${id}/state`)
+      }
+      if (opts['json']) emitJson(updated)
+      else status(opts['quiet'], `moved ${id} to ${folder.name}`)
+    })
+
+  program
+    .command('export <id>')
+    .description('write the raw MIME source of a message (stdout when -o is omitted)')
+    .option('-o, --output <file>', 'write to this .eml file instead of stdout')
+    .option('-q, --quiet', 'suppress status lines')
+    .action(async (id: string, _opts: Opts, cmd: Command) => {
+      const opts = cmd.opts() as Opts
+      const client = clientFor(cmd)
+      const bytes = await client.getBytes(`/messages/${encodeURIComponent(id)}/raw`)
+      const out = opts['output']
+      if (typeof out === 'string' && out !== '') {
+        writeFileSync(out, bytes)
+        status(opts['quiet'], `wrote ${bytes.length} bytes to ${out}`)
+      } else {
+        process.stdout.write(bytes)
+      }
+    })
+
+  const watch = program
+    .command('watch')
+    .description('stream NEW matching messages to stdout as they arrive (Ctrl-C to stop)')
+  withFilterOptions(watch)
+  watch
+    .option('--interval <ms>', 'poll interval in milliseconds', '500')
+    .option('--json', 'machine-readable JSON (one MessageSummary per line)')
+    .option('-q, --quiet', 'suppress status lines')
+    .action(async (_opts: Opts, cmd: Command) => {
+      const opts = cmd.opts() as Opts
+      const client = clientFor(cmd)
+      const intervalMs = numOpt(opts, 'interval', 500, v => v >= 100)
+      const query = listQuery(opts)
+      const seen = new Set<string>()
+      let stopping = false
+      const stop = () => { stopping = true }
+      process.on('SIGINT', stop)
+      process.on('SIGBREAK', stop)
+      status(opts['quiet'], 'watch: streaming new messages (Ctrl-C to stop)')
+      let primed = false
+      while (!stopping) {
+        const page = await client.get('/messages', ListResult, { ...query, limit: 200 })
+        // The backlog is the baseline: only ids first seen after priming stream out.
+        const fresh = primed ? page.items.filter(s => !seen.has(s.id)).reverse() : []
+        for (const s of page.items) seen.add(s.id)
+        for (const s of fresh) {
+          if (opts['json']) emitJson(s)
+          else process.stdout.write(summaryLine(s) + '\n')
+        }
+        primed = true
+        const until = Date.now() + intervalMs
+        while (!stopping && Date.now() < until) {
+          await sleep(Math.min(100, Math.max(1, until - Date.now())))
+        }
+      }
+      process.exit(EXIT.SIGINT)
     })
 }
 
