@@ -1,0 +1,157 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Single source of truth for the disposable PG suite (ARCHITECTURE §5:
+  # every migration + query runs on SQLite AND PostgreSQL from day one).
+  MC_TEST_PG_URL: "postgres://mailcollect:***@127.0.0.1:5432/mailcollect_test"
+
+jobs:
+  # =========================================================================
+  # job 1 — workspace typecheck + ALL tests (SQLite suites always; the PG
+  # suite self-skips with a warning unless MC_TEST_PG_URL is set, so the
+  # service container below is not optional decoration).
+  # =========================================================================
+  test:
+    name: typecheck + tests (SQLite & PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: mailcollect
+          POSTGRES_PASSWORD: "***"
+          POSTGRES_DB: mailcollect_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mailcollect -d mailcollect_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm/action-setup BEFORE setup-node so the npm cache can key on pnpm.
+      # Explicit version: root package.json has no `packageManager` field
+      # (pinned here to the version that produced pnpm-lock.yaml v9.0).
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      # Runs backend (sqlite+pg vitest suites), cli, app (vitest) and harness
+      # (run-all --mode mock; the Playwright web suite stays opt-in live-only).
+      - run: pnpm -r test
+
+  # =========================================================================
+  # job 2 — the shippable artifact: image builds, boots on a named volume,
+  # /healthz goes green, and one real SMTP message ingests end-to-end.
+  # =========================================================================
+  docker:
+    name: docker build + smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose file
+        run: docker compose -f docker-compose.yml config -q
+
+      - name: Build image
+        run: docker build -t mailcollect:ci .
+
+      - name: Run container (named volume, same contract as the quickstart)
+        run: |
+          docker volume create mc-smoke-data
+          docker run -d --name mc-smoke \
+            -v mc-smoke-data:/data \
+            -p 18080:8080 -p 11025:1025 \
+            mailcollect:ci
+
+      - name: Wait for /healthz green
+        run: |
+          ok=""
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz; then ok=1; echo; break; fi
+            sleep 2
+          done
+          if [ -z "$ok" ]; then docker logs mc-smoke; exit 1; fi
+
+      - name: SMTP smoke — ingest via :11025, assert visible via anonymous API
+        # Fresh zero-config instance: the bootstrap seeds allow-all ->
+        # anonymous, so GET /api/v1/messages (no auth) must show the mail
+        # sent to the SMTP listener moments earlier.
+        run: |
+          node --input-type=module <<'NODE'
+          import net from 'node:net'
+          const subject = 'ci-smoke-' + Date.now()
+          const steps = [
+            'EHLO ci-runner.local',
+            'MAIL FROM:<ci-smoke@mailcollect.dev>',
+            'RCPT TO:<caught@mailcollect.dev>',
+            'DATA',
+            'From: CI Smoke <ci-smoke@mailcollect.dev>\r\n' +
+            'To: caught@mailcollect.dev\r\n' +
+            `Subject: ${subject}\r\n\r\n` +
+            'hello from the docker smoke test\r\n.',
+            'QUIT',
+          ]
+          await new Promise((resolve, reject) => {
+            const s = net.connect({ host: '127.0.0.1', port: 11025, timeout: 15000 })
+            let buf = ''
+            let i = -1
+            s.on('data', (d) => {
+              buf += d.toString()
+              const lines = buf.split('\r\n')
+              buf = lines.pop() ?? ''
+              for (const line of lines) {
+                if (!line) continue
+                console.log('< ' + line)
+                if (/^\d{3}-/.test(line)) continue // multiline reply, wait for final "NNN " line
+                if (/^[45]/.test(line)) { s.destroy(); reject(new Error('SMTP server replied: ' + line)); return }
+                const next = steps[++i]
+                if (next === undefined) { s.end(); resolve(); return }
+                s.write(next + '\r\n')
+              }
+            })
+            s.on('close', resolve)
+            s.on('error', reject)
+          })
+          let found = false
+          for (let attempt = 0; attempt < 15 && !found; attempt++) {
+            const res = await fetch('http://127.0.0.1:18080/api/v1/messages')
+            if (res.ok) {
+              const body = await res.json()
+              found = JSON.stringify(body).includes(subject)
+            }
+            if (!found) await new Promise((r) => setTimeout(r, 1000))
+          }
+          if (!found) { console.error('smoke message not visible via API'); process.exit(1) }
+          console.log('SMTP smoke OK: "' + subject + '" ingested and visible via /api/v1/messages')
+          NODE
+
+      - name: Container logs (always, for post-mortem)
+        if: always()
+        run: docker logs mc-smoke || true
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f mc-smoke || true
+          docker volume rm mc-smoke-data || true
