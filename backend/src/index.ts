@@ -14,6 +14,13 @@ import { loadConfig, InProcessEventBus, DefaultRulesEngine } from './core/index.
 import { openStorage, type StorageHandles } from './storage/index.js'
 import { buildApp, WsHub, type ApiBundle, type Releaser } from './api/index.js'
 import { SmtpListener } from './smtp/index.js'
+import {
+  RetentionWorker,
+  WebhookDeliveryWorker,
+  SmtpRelayReleaser,
+  parseForwardRelay,
+  type RelayAddress,
+} from './jobs/index.js'
 
 export interface BackendBundle extends ApiBundle {
   storage: StorageHandles
@@ -53,10 +60,33 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
   const rules = new DefaultRulesEngine({ logger: { warn: (obj, msg) => logger.warn(obj, msg ?? 'rules') } })
   const hub = new WsHub()
 
-  const bundle = await buildApp({ env, storage, bus, rules, hub, releaser: options.releaser, logger })
+  // jobs wave: the release relay targets the instance's own SMTP listener;
+  // the port resolves lazily because listen() may bind port 0.
+  const smtpTarget: RelayAddress = { host: env.SMTP_HOST, port: env.SMTP_PORT }
+  const releaser: Releaser =
+    options.releaser ??
+    new SmtpRelayReleaser({
+      files: storage.files,
+      local: () => smtpTarget,
+      forwardRelay: parseForwardRelay(process.env.MC_FORWARD_RELAY),
+      logger,
+    })
+
+  const bundle = await buildApp({ env, storage, bus, rules, hub, releaser, logger })
 
   const onShutdown: Array<() => Promise<void> | void> = []
   const httpHost = process.env.HTTP_HOST ?? '127.0.0.1'
+
+  // Job workers start right after storage is open (jobs never block ingest; a
+  // crashing worker is contained by the bus / its own try-catch). Their hooks
+  // are pushed before the SMTP hook, so shutdown drains SMTP first (in-flight
+  // ingests land + emit), then the workers drain, then storage closes.
+  const retention = new RetentionWorker({ storage, logger })
+  const webhookDeliveries = new WebhookDeliveryWorker({ storage, bus, rules, logger })
+  retention.start()
+  webhookDeliveries.start()
+  onShutdown.push(() => retention.stop())
+  onShutdown.push(() => webhookDeliveries.stop())
 
   return {
     ...bundle,
@@ -72,6 +102,10 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
       const smtp = new SmtpListener({ env, storage, bus, logger })
       onShutdown.push(() => smtp.stop())
       const smtpAddress = await smtp.start()
+      // Replay re-enters through the listener that just bound (real port of
+      // a port-0 bind rides into the releaser's lazy target).
+      smtpTarget.host = smtpAddress.host
+      smtpTarget.port = smtpAddress.port
       logger.info(smtpAddress, 'mailcollect SMTP listening')
       return { host: httpHost, port: env.HTTP_PORT, smtpHost: smtpAddress.host, smtpPort: smtpAddress.port }
     },
