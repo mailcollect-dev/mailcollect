@@ -7,6 +7,7 @@ import type { MessageTab } from '#shared/types'
 import { formatFullDate, formatSize, displayName } from '#shared/utils/format'
 
 const msgs = useMessages()
+const { refresh: refreshFolders } = useFolders()
 const { prefs, setTab } = usePrefs()
 const toast = useToast()
 
@@ -81,12 +82,35 @@ async function toggleStar() {
 
 async function doArchive() {
   if (!detail.value) return
+  const id = detail.value.id
   try {
-    await msgs.archive(detail.value.id)
-    toast.add({ title: 'Archived', color: 'success' })
+    const prev = await msgs.archive(id)
+    if (prev !== null) {
+      toast.add({
+        title: 'Archived',
+        color: 'success',
+        timeout: 8000,
+        action: {
+          label: 'Undo',
+          color: 'neutral',
+          variant: 'soft',
+          onClick: () => void undoArchive(id, prev),
+        },
+      })
+    }
     emit('archived')
   } catch (e) {
     toast.add({ title: 'Archive failed', description: errMessage(e), color: 'error' })
+  }
+}
+
+async function undoArchive(id: string, prevFolderIds: string[]) {
+  try {
+    await msgs.restoreFolders(id, prevFolderIds)
+    await refreshFolders()
+    toast.add({ title: 'Restored to Inbox', color: 'info' })
+  } catch (e) {
+    toast.add({ title: 'Undo failed', description: errMessage(e), color: 'error' })
   }
 }
 

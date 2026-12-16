@@ -81,10 +81,19 @@ async function runShortcut(action: string) {
     case 'next': if (ids.length) await select(ids[Math.min(idx + 1, ids.length - 1)]); break
     case 'prev': if (ids.length) await select(ids[Math.max(idx - 1, 0)]); break
     case 'open': if (selectedId.value) await navigateTo(`/messages/${selectedId.value}`); break
-    case 'archive': await act(() => msgs.archive(selectedId.value!), 'Archived')
+    case 'archive': {
+      if (!selectedId.value) { toast.add({ title: 'Select a message first', color: 'info' }); break }
+      const id = selectedId.value
+      try {
+        const prev = await msgs.archive(id)
+        if (prev !== null) archivedToast(id, prev)
+      } catch (e) {
+        toast.add({ title: 'Action failed', description: (e as Error).message, color: 'error' })
+      }
       if (selectedId.value) await select(ids[idx + 1] ?? ids[idx - 1] ?? null)
       void refreshFolders()
       break
+    }
     case 'unread': await act(() => msgs.setRead(selectedId.value!, false), 'Marked unread'); break
     case 'star': await act(() => msgs.toggleStar(selectedId.value!), null); break
     case 'delete': await act(() => msgs.remove(selectedId.value!), 'Deleted')
@@ -101,6 +110,27 @@ async function runShortcut(action: string) {
       document.querySelector<HTMLInputElement>('input[aria-label="Search mail"]')?.focus()
       break
     case 'help': shortcutsOpen.value = !shortcutsOpen.value; break
+  }
+}
+
+// Archived toast carries Undo: restore the previous folder set and refetch
+// the current view so the row reappears immediately.
+function archivedToast(id: string, prevFolderIds: string[]) {
+  toast.add({
+    title: 'Archived',
+    color: 'success',
+    timeout: 8000,
+    action: { label: 'Undo', color: 'neutral', variant: 'soft', onClick: () => void undoArchive(id, prevFolderIds) },
+  })
+}
+
+async function undoArchive(id: string, prevFolderIds: string[]) {
+  try {
+    await msgs.restoreFolders(id, prevFolderIds)
+    await refreshFolders()
+    toast.add({ title: 'Restored to Inbox', color: 'info' })
+  } catch (e) {
+    toast.add({ title: 'Undo failed', description: (e as Error).message, color: 'error' })
   }
 }
 

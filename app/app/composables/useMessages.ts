@@ -97,11 +97,46 @@ export function useMessages() {
     await patchState(id, { read }, m => ({ ...m, read }))
   }
 
-  async function archive(id: string) {
+  /** remove a message from the flat list + thread groups (membership change) */
+  function removeFromLists(id: string) {
+    if (!allItems().some(m => m.id === id)) return
+    items.value = items.value.filter(m => m.id !== id)
+    threads.value = threads.value
+      .map(t => ({ ...t, messages: t.messages.filter(m => m.id !== id) }))
+      .filter(t => t.messages.length > 0)
+    total.value = Math.max(0, total.value - 1)
+  }
+
+  /**
+   * Archive = add the Archive system folder; the server drops the message from
+   * folder-scoped Inbox views, so the row must leave the current list too
+   * (otherwise it sits there with an 'Archive' badge until reload).
+   * Returns the previous folderIds for undo, or null when the archive is a no-op.
+   */
+  async function archive(id: string): Promise<string[] | null> {
     const cur = findItem(id)
-    if (!cur || !archiveId.value || cur.folderIds.includes(archiveId.value)) return
-    const next = [...cur.folderIds, archiveId.value]
-    await patchState(id, { folderIds: next }, m => ({ ...m, folderIds: next }))
+    if (!cur || !archiveId.value || cur.folderIds.includes(archiveId.value)) return null
+    const prev = [...cur.folderIds]
+    const next = [...prev, archiveId.value]
+    mutate(id, m => ({ ...m, folderIds: next }))
+    // the Inbox folder view excludes archived server-side, so the row must go;
+    // a search in the inbox view is not folder-scoped (server would still show
+    // it after reload), and label/starred views keep the message — no eviction.
+    if (!q.value && folder.value === 'inbox') removeFromLists(id)
+    try {
+      await apiFetch<MessageSummary>(`/api/v1/messages/${id}/state`, { method: 'PATCH', body: { folderIds: next } })
+    } catch (e) {
+      mutate(id, m => ({ ...m, folderIds: prev }))
+      await load().catch(() => {})
+      throw new Error(errMessage(e))
+    }
+    return prev
+  }
+
+  /** undo for archive/folder-set mutations: restore, then refetch the view */
+  async function restoreFolders(id: string, folderIds: string[]) {
+    await apiFetch<MessageSummary>(`/api/v1/messages/${id}/state`, { method: 'PATCH', body: { folderIds } })
+    await load()
   }
 
   async function remove(id: string) {
@@ -130,6 +165,6 @@ export function useMessages() {
   return {
     folder, q, items, threads, loading, error, total, newCount, threading,
     load, findItem, orderedIds, onIngested,
-    localUpdate, toggleStar, setRead, archive, remove,
+    localUpdate, toggleStar, setRead, archive, restoreFolders, remove,
   }
 }
