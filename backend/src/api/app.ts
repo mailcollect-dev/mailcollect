@@ -86,8 +86,27 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
     ...(logger
       ? { loggerInstance: logger }
       : { logger: env.NODE_ENV === 'test' ? false : { level: process.env.LOG_LEVEL ?? 'info' } }),
-    disableRequestLogging: env.NODE_ENV === 'test',
+    // Default request logging prints the raw URL — WS/browser auth puts a JWT
+    // in ?access_token= which would land verbatim in logs (critic M2). We log
+    // ourselves with the token scrubbed.
+    disableRequestLogging: true,
     trustProxy: false,
+  })
+
+  const scrubUrl = (url: string): string => url.replace(/([?&])access_token=[^&]*/gi, '$1access_token=***')
+  app.addHook('onRequest', (req, _reply, done) => {
+    app.log.info(
+      { req: { method: req.method, url: scrubUrl(req.url), id: req.id, remoteAddress: req.ip } },
+      'incoming request',
+    )
+    done()
+  })
+  app.addHook('onResponse', (req, reply, done) => {
+    app.log.info(
+      { req: { id: req.id }, res: { statusCode: reply.statusCode }, responseTime: reply.elapsedTime },
+      'request completed',
+    )
+    done()
   })
 
   setErrorHandlers(app, logger ?? { error: () => undefined })
@@ -102,16 +121,15 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
   })
 
   await app.register(cors, { origin: true, credentials: true })
+  // NB: no errorResponseBuilder — @fastify/rate-limit v11 THROWS the builder's
+  // return value verbatim (bare object, no statusCode/name), which would fall
+  // through setErrorHandler as 500 INTERNAL. The plugin's native error carries
+  // statusCode 429 + retry-after header; errors.ts maps it to the RATE_LIMITED
+  // envelope (verified against a live limiter — docs/reports/critic-backend H1).
   await app.register(rateLimit, {
     global: true,
     max: 500,
     timeWindow: '1 minute',
-    errorResponseBuilder: (_req, context) => ({
-      error: {
-        code: 'RATE_LIMITED',
-        message: `too many requests (limit ${String(context.max)}, retry in ${String(Math.ceil(context.ttl / 1000))}s)`,
-      },
-    }),
   })
   await app.register(websocket)
   registerAuth(app, storage.users, env.JWT_SECRET)

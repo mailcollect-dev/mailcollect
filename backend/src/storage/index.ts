@@ -138,6 +138,6 @@ export { ANONYMOUS_USER_ID, ANONYMOUS_EMAIL, SYSTEM_FOLDERS, SEED_ALLOW_ALL_RULE
 export { upsertSearchRow } from './search.provider.js'
 export { conditionGroupSql, conditionSql } from './conditions.js'
 export { resolveVisibility, visibilityPredicate, targetsIdentity } from './visibility.js'
-export { encodeCursor, decodeCursor, newMessageId } from './message.store.js'
+export { encodeCursor, decodeCursor, isValidCursor, newMessageId } from './message.store.js'
 export { hashPassword, verifyPassword } from './user.store.js'
 export { newId, nowIso } from './ids.js'

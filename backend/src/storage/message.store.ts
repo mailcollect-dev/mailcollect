@@ -480,6 +480,14 @@ export function decodeCursor(cursor: string | undefined): number {
   return Number.isInteger(n) && n >= 0 ? n : 0
 }
 
+/** Strict form of decodeCursor: the API edge rejects bogus cursors instead of
+ *  silently restarting at page 1 (critic-backend M3). Storage stays lenient. */
+export function isValidCursor(cursor: string): boolean {
+  const raw = Buffer.from(cursor, 'base64url').toString('utf8')
+  const n = Number(raw)
+  return raw !== '' && Number.isInteger(n) && n >= 0
+}
+
 export function newMessageId(): string {
   return newId('msg')
 }

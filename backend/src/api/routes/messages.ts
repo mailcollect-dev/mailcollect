@@ -12,6 +12,7 @@ import {
   z,
 } from '@mailcollect/shared'
 import type { StoredMessageMeta, UserStateRow } from '../../contracts.js'
+import { isValidCursor } from '../../storage/index.js'
 import type { ParsedMessage } from '../../storage/message.store.js'
 import type { ApiContext } from '../context.js'
 import { ApiError } from '../errors.js'
@@ -33,6 +34,9 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
       }),
       'list query',
     )
+    if (q.cursor !== undefined && !isValidCursor(q.cursor)) {
+      throw new ApiError(400, 'VALIDATION', 'invalid cursor')
+    }
     return storage.messages.list(viewerOf(req).userId, q)
   })
 
@@ -181,6 +185,9 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
       }),
       'threads query',
     )
+    if (q.cursor !== undefined && !isValidCursor(q.cursor)) {
+      throw new ApiError(400, 'VALIDATION', 'invalid cursor')
+    }
     const viewer = viewerOf(req)
     // One page of recent visible messages; the frontend owns the toggle.
     const page = await storage.messages.list(viewer.userId, { ...q, limit: Math.min(200, q.limit) })
