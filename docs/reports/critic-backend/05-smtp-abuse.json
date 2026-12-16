@@ -1,0 +1,95 @@
+{
+  "ts": "2026-12-16T01:32:37.096Z",
+  "checks": {
+    "rfc2047_subject": {
+      "pass": false,
+      "smtp": 250
+    },
+    "8bit_mime": {
+      "pass": true,
+      "smtp": 250,
+      "total": 1
+    },
+    "generated_message_id": {
+      "pass": true,
+      "smtp": 250,
+      "messageId": "<gen_mxpgh735000250ad335@mailcollect.generated>"
+    },
+    "duplicate_message_id_2rows": {
+      "pass": true,
+      "smtps": [
+        250,
+        250
+      ],
+      "total": 2
+    },
+    "oversize_declared_552": {
+      "pass": true,
+      "mailCode": 552,
+      "mailText": "552 Error: message exceeds fixed maximum message size 131072"
+    },
+    "oversize_undeclared_552": {
+      "pass": true,
+      "final": "552 Error: message exceeds fixed maximum message size 131072",
+      "finalCode": 552
+    },
+    "oversize_nothing_stored": {
+      "pass": true,
+      "total": 0
+    },
+    "max_recipients_452": {
+      "pass": true,
+      "rcptCount": 101,
+      "first452Index": 100
+    },
+    "broken_mime_contained": {
+      "pass": true,
+      "brokenOk": 5,
+      "alive": 200,
+      "followup": 250
+    },
+    "traversal_attachment_safe": {
+      "pass": true,
+      "smtp": 250,
+      "storedFilename": "../../../../evil.txt",
+      "downloadStatus": 200,
+      "contentDisposition": "attachment; filename=\"../../../../evil.txt\"",
+      "outsideEvilFiles": 0,
+      "attPathsClean": true,
+      "allInsideDataDir": true
+    }
+  },
+  "brokenResults": {
+    "unclosed_multipart": {
+      "finalCode": 250,
+      "resp": "250 OK: message msg_mxpgh85f0002847236b accepted"
+    },
+    "bad_charset_header": {
+      "finalCode": 250,
+      "resp": "250 OK: message msg_mxpgh8bk0002a347418 accepted"
+    },
+    "truncated_multipart": {
+      "finalCode": 250,
+      "resp": "250 OK: message msg_mxpgh8hp0002b9b8009 accepted"
+    },
+    "weird_base64": {
+      "finalCode": 250,
+      "resp": "250 OK: message msg_mxpgh8nu0002d98922f accepted"
+    },
+    "many_headers": {
+      "finalCode": 250,
+      "resp": "250 OK: message msg_mxpgh8ud0002e2a3812 accepted"
+    }
+  },
+  "summary": {
+    "total": 10,
+    "failed": 1,
+    "failedNames": [
+      "rfc2047_subject"
+    ]
+  },
+  "followup_rfc2047_retest": {
+    "note": "original FAIL was a critic fixture bug (hand-written base64 decoded to invalid UTF-8 -> mailparser U+FFFD, which is correct behavior). Re-sent with correct base64 for U+00DC U+006E...+U+1F50D: SMTP 250 and stored subject equals decoded string codepoint-for-codepoint. FTS prefix semantics (whole-word prefix AND) confirmed via search-text.ts.",
+    "verdict": "rfc2047_subject = PASS"
+  }
+}

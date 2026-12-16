@@ -1,0 +1,97 @@
+{
+  "ts": "2026-12-16T03:07:31.090Z",
+  "commit": "c5a3c37",
+  "checks": {
+    "H1_429_envelope": {
+      "pass": true,
+      "n401": 20,
+      "n429": 10,
+      "first429": {
+        "i": 20,
+        "envelope": true,
+        "code": "RATE_LIMITED",
+        "retryAfter": "60",
+        "body": "{\"error\":{\"code\":\"RATE_LIMITED\",\"message\":\"too many requests\"}}"
+      }
+    },
+    "H1_retry_after_header": {
+      "pass": true,
+      "retryAfter": "60"
+    },
+    "H1_scope_intact": {
+      "pass": true,
+      "msg": 200,
+      "healthz": 200
+    },
+    "H1_retry_after_sane": {
+      "pass": true,
+      "value": 60
+    },
+    "M2_query_auth_still_works": {
+      "pass": true,
+      "status": 200
+    },
+    "M2_no_jwt_in_logs": {
+      "pass": true,
+      "jwtHits": 0,
+      "scrubMarkerSeen": true,
+      "wsHello": "hello"
+    },
+    "M3_messages_bogus_cursor": {
+      "pass": true,
+      "status": 400,
+      "code": "VALIDATION"
+    },
+    "M3_threads_bogus_cursor": {
+      "pass": true,
+      "status": 400,
+      "code": "VALIDATION"
+    },
+    "M3_issued_cursor_ok": {
+      "pass": true,
+      "status": 200,
+      "overlap": false
+    }
+  },
+  "emptyCursorBehavior": {
+    "status": 400,
+    "code": "VALIDATION"
+  },
+  "codeSequence": [
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    429,
+    429,
+    429,
+    429,
+    429,
+    429,
+    429,
+    429,
+    429,
+    429
+  ],
+  "summary": {
+    "total": 9,
+    "failed": 0,
+    "failedNames": []
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "ts": "2026-12-16T01:32:59.159Z",
+  "codes": {
+    "accepted": 50,
+    "other": []
+  },
+  "listTotal": 50,
+  "distinctIds": 50,
+  "healthAfter": 200,
+  "pass": true
+}

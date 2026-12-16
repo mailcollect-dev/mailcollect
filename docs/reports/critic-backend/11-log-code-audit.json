@@ -1,0 +1,40 @@
+{
+  "ts": "2026-12-16T00:00:00Z",
+  "log_secret_audit": {
+    "mc_api_token_values_in_server_log": false,
+    "webhook_secret_in_server_log": false,
+    "admin_password_in_server_log": false,
+    "jwt_access_token_in_server_log": true,
+    "jwt_leak_mechanism": "Fastify request logging prints full req.url; the WS/browser flow accepts ?access_token=<JWT> so the short-TTL (10m) JWT lands verbatim in pino info logs (6 occurrences observed)",
+    "password_regex_log_hits_explained": "single hit is the critic's own SQLi probe URL containing 'passwordHash', not a secret",
+    "uncaught_exceptions": 0,
+    "unhandled_rejections": 0,
+    "fatal_level60_lines": 0,
+    "level50_lines": 24,
+    "level50_explained": "all are 'unhandled request error' entries emitted by the rate-limit -> 500 bug (thrown object carries no err/type fields; see 10-ratelimit.json)"
+  },
+  "sql_injection_surface": {
+    "raw_sql_uses": [
+      "message.store.ts:307 sql.raw('') - static",
+      "search.provider.ts:96 sql.raw('\"message_search\".\"search_tsv\"') - static",
+      "sql-dialect.ts identifier quoting only (bare/excl/intLit); intLit guards numbers; quotedName doubles double-quotes"
+    ],
+    "user_values": "all reach drizzle sql`` template values (parameterized); migration execScript only ever runs checked-in .sql files",
+    "live_probes": "folder/subject/from/query injection strings returned normal VALIDATION/200-empty, DB totals unchanged after probe, healthz ok"
+  },
+  "fault_isolation_spot_reads": {
+    "eventbus": "sync throws caught, async rejections caught + tracked; handler snapshot during dispatch; flush() drains",
+    "ws_hub": "every send guarded, dead sockets dropped, close/error unregistered (ws_connections gauge returned to 0 after terminate())",
+    "smtp_listener": "server 'error' event handled (would otherwise crash process); DATA stream error -> 451; ingest failure -> 451/552, inflight set drained on stop",
+    "webhook_worker": "per-delivery chain .catch'd, delivery-row write failure contained, stop() aborts backoff sleeps",
+    "retention": "tick errors logged; per-id hard-delete failures logged and continue",
+    "jobs_never_block_ingest": "webhook/retention subscribe via bus; verified ingest healthy while webhook receiver refused (ECONNREFUSED rows recorded, SMTP still 250)"
+  },
+  "floating_promises_review": "bus.emit fire-and-forget is caught by bus; smtp handleData run tracked in inflight set; release route awaits releaser; no unawaited request-path promises found in api/smtp/jobs",
+  "nuances_not_failing": {
+    "bogus_cursor": "GET /messages?cursor=bogus!! -> 200 first page (silently ignored; could VALIDATION instead)",
+    "text_plain_body": "Fastify v5 parses text/plain to string -> zod VALIDATION 422 strict envelope (not 415); acceptable",
+    "broken_mime_all_250": "mailparser lenient; all 5 malformed messages accepted as 250 with degraded content; no crash, no error-level logs required by contract",
+    "group_rename": "PATCH /admin/groups/:id rename returns 501/INTERNAL by design decision (documented in code comment)"
+  }
+}

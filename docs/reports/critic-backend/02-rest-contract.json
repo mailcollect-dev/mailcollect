@@ -1,0 +1,149 @@
+{
+  "ts": "2026-12-16T03:06:34.396Z",
+  "checks": {
+    "healthz": {
+      "pass": true,
+      "body": "{\"ok\":true,\"checks\":{\"db\":\"ok\"}}"
+    },
+    "healthz_prefixed": {
+      "pass": true,
+      "body": "{\"ok\":true,\"checks\":{\"db\":\"ok\"}}"
+    },
+    "metrics_prometheus": {
+      "pass": true,
+      "sample": [
+        "# HELP mailcollect_messages_received_total Messages accepted by the SMTP ingestion pipeline",
+        "# TYPE mailcollect_messages_received_total counter",
+        "mailcollect_messages_received_total 0",
+        "# HELP mailcollect_release_attempts_total Message release attempts (forward/replay)",
+        "# TYPE mailcollect_release_attempts_total counter",
+        "# HELP mailcollect_ws_connections Live WebSocket connections",
+        "# TYPE mailcollect_ws_connections gauge",
+        "mailcollect_ws_connections 0"
+      ]
+    },
+    "login_admin": {
+      "pass": true,
+      "user": {
+        "id": "usr_mxpjqdna000042827ff",
+        "email": "critic@mc.test",
+        "name": "Administrator",
+        "role": "admin"
+      }
+    },
+    "api_token_create": {
+      "pass": true,
+      "prefix": "mc_V6ibHfHi"
+    },
+    "bearer_dual_auth": {
+      "pass": true,
+      "mc": 200,
+      "jwt": 200
+    },
+    "bearer_mc_invalid": {
+      "pass": true,
+      "status": 401,
+      "code": "AUTH_INVALID",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"AUTH_INVALID\",\"message\":\"unknown, revoked or expired API token\"}}"
+    },
+    "malformed_json_body": {
+      "pass": true,
+      "status": 400,
+      "code": "VALIDATION",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"VALIDATION\",\"message\":\"Body is not valid JSON but content-type is set to 'application/json'\"}}"
+    },
+    "malformed_json_state": {
+      "pass": true,
+      "status": 400,
+      "code": "VALIDATION",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"VALIDATION\",\"message\":\"Body is not valid JSON but content-type is set to 'application/json'\"}}"
+    },
+    "wrong_content_type": {
+      "pass": false,
+      "status": 422,
+      "code": "VALIDATION",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"VALIDATION\",\"message\":\"invalid login request\",\"details\":{\"issues\":[{\"path\":\"(root)\",\"message\":\"Invalid input: expected object, received string\"}]}}}"
+    },
+    "schema_invalid_422": {
+      "pass": true,
+      "status": 422,
+      "code": "VALIDATION"
+    },
+    "unknown_route_api": {
+      "pass": true,
+      "status": 404,
+      "code": "NOT_FOUND",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no route: GET /api/v1/definitely-not-a-route\"}}"
+    },
+    "unknown_route_root": {
+      "pass": true,
+      "status": 404,
+      "code": "NOT_FOUND",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no route: GET /definitely-not-a-route\"}}"
+    },
+    "unknown_msg_delete": {
+      "pass": true,
+      "status": 404,
+      "code": "NOT_FOUND",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no visible message: nope-nope\"}}"
+    },
+    "oversized_body_413": {
+      "pass": true,
+      "status": 413,
+      "code": "VALIDATION",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"VALIDATION\",\"message\":\"Request body is too large\"}}"
+    },
+    "sqli_params": {
+      "pass": true,
+      "status": 200,
+      "items": 0,
+      "totalBefore": 0,
+      "totalAfter": 0
+    },
+    "unicode_search": {
+      "pass": true,
+      "status": 422,
+      "code": "VALIDATION"
+    },
+    "very_long_subject_list": {
+      "pass": true,
+      "status": 200,
+      "items": 0
+    },
+    "anon_me": {
+      "pass": true,
+      "body": {
+        "id": "anonymous",
+        "role": "user"
+      }
+    },
+    "admin_requires_auth": {
+      "pass": true,
+      "status": 401,
+      "code": "AUTH_REQUIRED",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"AUTH_REQUIRED\",\"message\":\"authentication required\"}}"
+    }
+  },
+  "session": {
+    "adminId": "usr_mxpjqdna000042827ff",
+    "hasAt": true,
+    "hasRt": true,
+    "mcTokenPrefix": "mc_V6ibHfHi"
+  },
+  "summary": {
+    "total": 20,
+    "failed": 1,
+    "failedNames": [
+      "wrong_content_type"
+    ]
+  }
+}

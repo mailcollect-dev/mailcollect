@@ -1,0 +1,117 @@
+{
+  "ts": "2026-12-16T01:33:01.187Z",
+  "checks": {
+    "refresh_rotates": {
+      "pass": true,
+      "status": 200
+    },
+    "old_refresh_revoked": {
+      "pass": true,
+      "status": 401,
+      "code": "AUTH_TOKEN_EXPIRED",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"AUTH_TOKEN_EXPIRED\",\"message\":\"refresh session revoked, expired or unknown\"}}"
+    },
+    "new_refresh_works": {
+      "pass": true,
+      "status": 200
+    },
+    "second_rotation_revokes": {
+      "pass": true,
+      "status": 401,
+      "code": "AUTH_TOKEN_EXPIRED",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"AUTH_TOKEN_EXPIRED\",\"message\":\"refresh session revoked, expired or unknown\"}}"
+    },
+    "logout_revokes_chain": {
+      "pass": true,
+      "status": 401,
+      "code": "AUTH_TOKEN_EXPIRED",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"AUTH_TOKEN_EXPIRED\",\"message\":\"refresh session revoked, expired or unknown\"}}"
+    },
+    "token_revoke": {
+      "pass": true,
+      "before": 200,
+      "after": 401
+    },
+    "anon_sees_all_seed_on": {
+      "pass": true,
+      "total": 123
+    },
+    "anon_rule_disabled": {
+      "pass": true,
+      "patchStatus": 200,
+      "totalAfter": 0
+    },
+    "hidden_message_404_not_403": {
+      "pass": true,
+      "rawStatus": 404,
+      "detailStatus": 404
+    },
+    "anon_rule_reenabled": {
+      "pass": true,
+      "total": 123
+    },
+    "system_folder_delete_refused": {
+      "pass": true,
+      "status": 403,
+      "code": "FORBIDDEN",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"FORBIDDEN\",\"message\":\"system folders cannot be deleted\"}}",
+      "systemFolders": [
+        "Archive",
+        "Inbox",
+        "Starred"
+      ]
+    },
+    "system_folder_rename_refused": {
+      "pass": true,
+      "status": 403,
+      "code": "FORBIDDEN",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"FORBIDDEN\",\"message\":\"system folders cannot be renamed\"}}"
+    },
+    "custom_folder_crud": {
+      "pass": true,
+      "created": 201,
+      "deleted": 200
+    },
+    "audit_actors": {
+      "pass": true,
+      "total": 6,
+      "login": 2,
+      "settings": 2,
+      "actorsOk": true,
+      "sample": [
+        {
+          "action": "settings.update",
+          "actor": "usr_mxpgdkkb00004e33d48",
+          "target": "settings"
+        },
+        {
+          "action": "settings.update",
+          "actor": "usr_mxpgdkkb00004e33d48",
+          "target": "settings"
+        },
+        {
+          "action": "auth.login",
+          "actor": "usr_mxpgdkkb00004e33d48",
+          "target": "user"
+        }
+      ]
+    },
+    "audit_admin_only": {
+      "pass": true,
+      "status": 401,
+      "code": "AUTH_REQUIRED",
+      "envelopeStrict": true,
+      "body": "{\"error\":{\"code\":\"AUTH_REQUIRED\",\"message\":\"authentication required\"}}"
+    }
+  },
+  "summary": {
+    "total": 15,
+    "failed": 0,
+    "failedNames": []
+  }
+}

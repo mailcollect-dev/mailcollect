@@ -1,0 +1,86 @@
+{
+  "ts": "2026-12-16T01:40:58.868Z",
+  "checks": {
+    "retention_maxcount20": {
+      "pass": true,
+      "totalBefore": 124,
+      "totalAfter": 20,
+      "oldestPageGone": true,
+      "patchStatus": 200
+    },
+    "retention_files_removed": {
+      "pass": true,
+      "filesBefore": 124,
+      "filesAfter": 20
+    },
+    "webhook_created": {
+      "pass": true,
+      "status": 201,
+      "leak": false
+    },
+    "webhook_delivery_hmac": {
+      "pass": true,
+      "hits": 1,
+      "latencyMs": 261,
+      "sigOk": true,
+      "payloadHasEvent": true,
+      "payloadHasId": true,
+      "deliveryRow": {
+        "status": "ok",
+        "code": 200,
+        "attempt": 1
+      }
+    },
+    "webhook_retry_rows": {
+      "pass": true,
+      "rows": [
+        {
+          "attempt": 3,
+          "error": "connect ECONNREFUSED 127.0.0.1:1"
+        },
+        {
+          "attempt": 2,
+          "error": "connect ECONNREFUSED 127.0.0.1:1"
+        },
+        {
+          "attempt": 1,
+          "error": "connect ECONNREFUSED 127.0.0.1:1"
+        }
+      ]
+    },
+    "release_replay_new_row": {
+      "pass": true,
+      "status": 200,
+      "before": 1,
+      "afterDistinct": 2,
+      "audit": [
+        {
+          "actor": "usr_mxpgdkkb00004e33d48",
+          "target": "msg_mxpgs20g0004c1c8e3b"
+        }
+      ]
+    },
+    "release_forward_503_without_relay": {
+      "pass": true,
+      "status": 503,
+      "code": "UPSTREAM_UNAVAILABLE",
+      "envelopeStrict": true
+    },
+    "release_failure_audited": {
+      "pass": true,
+      "sample": {
+        "action": "message.release.forward",
+        "detail": {
+          "failed": true,
+          "error": "forward relay is not configured: set MC_FORWARD_RELAY=host:port to enable forwarding"
+        }
+      }
+    }
+  },
+  "releaseMetricSample": [],
+  "summary": {
+    "total": 8,
+    "failed": 0,
+    "failedNames": []
+  }
+}

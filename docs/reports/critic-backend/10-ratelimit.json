@@ -1,0 +1,58 @@
+{
+  "ts": "2026-12-16T01:48:10.521Z",
+  "checks": {
+    "login_hammer_429": {
+      "pass": false,
+      "codes429": 0,
+      "codes401": 20
+    },
+    "ratelimit_envelope": {
+      "pass": false
+    },
+    "rate_limit_scoped": {
+      "pass": true,
+      "msg": 200,
+      "healthz": 200
+    }
+  },
+  "codeSequence": [
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    401,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500,
+    500
+  ],
+  "summary": {
+    "total": 3,
+    "failed": 2,
+    "failedNames": [
+      "login_hammer_429",
+      "ratelimit_envelope"
+    ]
+  }
+}

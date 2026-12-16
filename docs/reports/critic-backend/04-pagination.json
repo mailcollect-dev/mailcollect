@@ -1,0 +1,13 @@
+{
+  "ts": "2026-12-16T03:06:48.817Z",
+  "pages": 9,
+  "collected": 60,
+  "distinct": 60,
+  "total": 60,
+  "orderViolations": 0,
+  "badCursor": {
+    "status": 400,
+    "code": "VALIDATION"
+  },
+  "pass": true
+}

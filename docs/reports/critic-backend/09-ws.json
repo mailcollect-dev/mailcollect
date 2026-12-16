@@ -1,0 +1,61 @@
+{
+  "ts": "2026-12-16T03:10:22.125Z",
+  "checks": {
+    "ws_hello_all_three": {
+      "pass": true,
+      "anon": "hello",
+      "bearer": "hello",
+      "query": "hello"
+    },
+    "ws_invalid_token_rejected": {
+      "pass": true,
+      "detail": 401
+    },
+    "ws_push_all_clients": {
+      "pass": true,
+      "anon": true,
+      "bearer": true,
+      "query": true
+    },
+    "ws_push_contract_shape": {
+      "pass": true,
+      "keys": [
+        "id",
+        "receivedAt",
+        "from",
+        "to",
+        "subject",
+        "snippet",
+        "hasAttachments",
+        "size",
+        "read",
+        "starred",
+        "folderIds"
+      ]
+    },
+    "ws_visibility_filtered": {
+      "pass": true,
+      "anonGotHidden": false,
+      "bearerGotHidden": true,
+      "ruleChanged": true
+    },
+    "ws_state_changed_targeted": {
+      "pass": true,
+      "bearerState": true,
+      "anonState": false
+    },
+    "ws_abrupt_disconnect_clean": {
+      "pass": true,
+      "survivorGotPush": true,
+      "health": 200,
+      "wsGaugeSample": [
+        "mailcollect_ws_connections 1"
+      ]
+    }
+  },
+  "summary": {
+    "total": 7,
+    "failed": 0,
+    "failedNames": []
+  }
+}
