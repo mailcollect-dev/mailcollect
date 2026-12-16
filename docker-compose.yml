@@ -1,0 +1,89 @@
+# MailCollect — Docker Compose for team/production deployments
+# (PROJECT_NOTES: Deployment Model).
+#
+#   docker compose up            -> core only (single backend container)
+#   docker compose --profile analysis up
+#                                -> + rspamd (spam scoring) + chromium renderer
+#                                   (screenshots) — FUTURE sidecar integrations,
+#                                   profile-gated so the default story stays
+#                                   the lean single container. Features that
+#                                   need a sidecar degrade when it's absent
+#                                   (ARCHITECTURE §6).
+#
+# The named volume mc-data holds the SQLite DB + message/attachment store.
+# Recreating without it loses all captured mail — this is THE backup unit.
+#
+# Single-process constraint is a product boundary (in-process pub/sub):
+# one mailcollect replica, ever. Do not scale this service.
+
+name: mailcollect
+
+services:
+  mailcollect:
+    build: .
+    image: mailcollect:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"   # HTTP API + WebSocket
+      # Deviation note: the task brief suggested "1025:25"; the container
+      # listens on SMTP_PORT=1025 (nothing on 25), so the honest mapping is
+      # 1025:1025. Change the LEFT side if the host port 25 is needed:
+      # "25:1025".
+      - "1025:1025"   # SMTP ingestion (STARTTLS on the same port)
+    environment:
+      DATA_DIR: /data
+      # --- team/production hardening (uncomment) ---------------------------
+      # Production fail-fast: backend refuses to boot with NODE_ENV=production
+      # and no JWT_SECRET (min 16 chars). The image keeps development mode so
+      # plain `docker run` stays zero-config.
+      # NODE_ENV: production
+      # JWT_SECRET: change-me-at-least-16-chars
+      # SMTP_AUTH: "true"            # never run open SMTP on 0.0.0.0:1025
+      # First-admin seed (PROJECT_NOTES: bootstrap method 1 — safe to leave
+      # in this file; ignored once any admin exists):
+      # ADMIN_EMAIL: admin@example.com
+      # ADMIN_PASSWORD: change-me-too
+      # --- SMTP STARTTLS (same-port opportunistic TLS; SMTP_TLS_* are PEM
+      #     file paths read by backend/src/smtp/server.ts) ------------------
+      # SMTP_TLS_CERT: /etc/mailcollect/tls/fullchain.pem
+      # SMTP_TLS_KEY: /etc/mailcollect/tls/privkey.pem
+    volumes:
+      - mc-data:/data
+      # Cert mount for the SMTP_TLS_* envs above (and the future web-UI TLS
+      # pair). Generate locally or bind Let's Encrypt material:
+      # - ./certs:/etc/mailcollect/tls:ro
+
+  # =========================================================================
+  # profile: analysis — placeholder sidecars for Mailpit-parity analysis
+  # (PROJECT_NOTES: Spam scoring / Screenshots). The backend-side wiring
+  # lands in a later wave; these services are here so the compose topology
+  # and network contracts are pinned NOW. Reachable from mailcollect at
+  # http://rspamd:11332 and http://chromium-renderer:9222 (compose network).
+  # =========================================================================
+
+  rspamd:
+    profiles: ["analysis"]
+    image: rspamd/rspamd:latest   # placeholder — pin a digest when wired up
+    restart: unless-stopped
+    # Rspamd worker/prod HTTP API used by the check endpoint:
+    expose:
+      - "11332"
+    # No ports: published — the scorer is reachable only on the compose
+    # network, never from the host.
+
+  chromium-renderer:
+    profiles: ["analysis"]
+    image: chromedp/headless-shell:latest   # placeholder — pin when wired up
+    restart: unless-stopped
+    # CDP endpoint the renderer job will drive for message screenshots:
+    command:
+      - --remote-debugging-address=0.0.0.0
+      - --remote-debugging-port=9222
+      - --disable-gpu
+      - --no-sandbox
+    expose:
+      - "9222"
+    shm_size: 1gb   # Chromium crashes on the default 64 MiB /dev/shm
+
+volumes:
+  mc-data:
