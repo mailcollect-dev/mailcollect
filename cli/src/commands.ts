@@ -3,8 +3,8 @@
 // makes sense and maps failures onto the exit-code contract via CliError.
 import { writeFileSync } from 'node:fs'
 import type { Command } from 'commander'
-import { Folder, ListQuery, ListResult, MessageDetail, z } from '@mailcollect/shared'
-import { Client, normalizeBaseUrl, type Query } from './client.js'
+import { ListQuery, ListResult, MessageDetail } from '@mailcollect/shared'
+import { Client, FolderItem, normalizeBaseUrl, type Query } from './client.js'
 import { ApiError, CliError, EXIT } from './exit.js'
 import {
   emitJson, folderLine, printDetail, printRecord, printSummaries, status, summaryLine,
@@ -45,6 +45,21 @@ function numOpt(opts: Opts, name: string, dflt: number, ok: (v: number) => boole
   return v
 }
 
+// ListQuery.query caps at 300 chars (shared contract). Validate string caps
+// client-side exactly like numOpt so oversized args are a usage error (exit 2)
+// instead of a raw ZodError dump at exit 5. Values only the SERVER rejects
+// (e.g. `search <term>`) keep the ApiError passthrough (exit 1 + envelope code).
+const MAX_QUERY_CHARS = 300
+
+function strOpt(opts: Opts, name: string, maxChars: number): string | undefined {
+  const raw = opts[name]
+  if (raw === undefined) return undefined
+  if (String(raw).length > maxChars) {
+    throw new CliError(EXIT.USAGE, `--${name} expects at most ${maxChars} characters, got ${String(raw).length}`)
+  }
+  return String(raw)
+}
+
 /** Shared filter flags for messages/wait (notes: wait accepts the same filters). */
 function withFilterOptions(cmd: Command): Command {
   return cmd
@@ -58,12 +73,25 @@ function withFilterOptions(cmd: Command): Command {
 
 function listQuery(opts: Opts): Query {
   return {
-    query: opts['q'],
+    query: strOpt(opts, 'q', MAX_QUERY_CHARS),
     folder: opts['folder'],
     read: opts['unread'] ? 'unread' : undefined,
     from: opts['from'],
     to: opts['to'],
     subject: opts['subject'],
+  }
+}
+
+/** Client-side ListQuery gate: a violated shared cap is usage (exit 2),
+ * never a raw ZodError leaking to the unexpected-error funnel (exit 5). */
+function parseListQuery(query: Query): void {
+  const parsed = ListQuery.safeParse(Object.fromEntries(
+    Object.entries(query).filter(([, v]) => v !== undefined && v !== ''),
+  ))
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    const where = issue && issue.path.length ? issue.path.join('.') : 'filter'
+    throw new CliError(EXIT.USAGE, `Invalid list filter (${where}): ${issue?.message ?? 'failed shared ListQuery validation'}`)
   }
 }
 
@@ -74,9 +102,7 @@ async function listMessages(opts: Opts, cmd: Command): Promise<void> {
   query.limit = limit
   if (opts['cursor'] !== undefined) query.cursor = opts['cursor']
   // ListQuery keeps the shared query contract honest client-side too.
-  ListQuery.parse(Object.fromEntries(
-    Object.entries(query).filter(([, v]) => v !== undefined && v !== ''),
-  ))
+  parseListQuery(query)
   const result = await client.get('/messages', ListResult, query)
   if (opts['json']) emitJson(result)
   else printSummaries(result.items, result.total, opts['quiet'])
@@ -112,7 +138,7 @@ export function registerMessages(program: Command): void {
     .option('--cursor <cursor>', 'pagination cursor from a previous page')
     .option('--json', 'machine-readable JSON (ListResult)')
     .option('-q, --quiet', 'suppress status lines')
-    .action(async (_opts: Opts, cmd: Command) => listMessages(cmd.opts(), cmd))
+    .action(async (_opts: Opts, cmd: Command) => listMessages(cmd.optsWithGlobals(), cmd))
 
   const listSub = messages
     .command('list')
@@ -123,13 +149,13 @@ export function registerMessages(program: Command): void {
     .option('--cursor <cursor>', 'pagination cursor')
     .option('--json', 'machine-readable JSON (ListResult)')
     .option('-q, --quiet', 'suppress status lines')
-    .action(async (_opts: Opts, cmd: Command) => listMessages(cmd.opts(), cmd))
+    .action(async (_opts: Opts, cmd: Command) => listMessages(cmd.optsWithGlobals(), cmd))
 
   messages
     .command('get <id>')
     .description('print one message (alias: `read <id>`)')
     .option('--json', 'machine-readable JSON (MessageDetail)')
-    .action(async (id: string, _opts: Opts, cmd: Command) => getMessage(id, cmd.opts(), cmd))
+    .action(async (id: string, _opts: Opts, cmd: Command) => getMessage(id, cmd.optsWithGlobals(), cmd))
 
   messages
     .command('raw <id>')
@@ -141,13 +167,13 @@ export function registerMessages(program: Command): void {
     .description('soft-delete a message for this user')
     .option('--json', 'machine-readable JSON')
     .option('-q, --quiet', 'suppress confirmation')
-    .action(async (id: string, _opts: Opts, cmd: Command) => deleteMessage(id, cmd.opts(), cmd))
+    .action(async (id: string, _opts: Opts, cmd: Command) => deleteMessage(id, cmd.optsWithGlobals(), cmd))
 
   program
     .command('read <id>')
     .description('print one message (alias of `messages get`)')
     .option('--json', 'machine-readable JSON (MessageDetail)')
-    .action(async (id: string, _opts: Opts, cmd: Command) => getMessage(id, cmd.opts(), cmd))
+    .action(async (id: string, _opts: Opts, cmd: Command) => getMessage(id, cmd.optsWithGlobals(), cmd))
 }
 
 export function registerSearch(program: Command): void {
@@ -158,7 +184,7 @@ export function registerSearch(program: Command): void {
     .option('--json', 'machine-readable JSON (ListResult)')
     .option('-q, --quiet', 'suppress status lines')
     .action(async (query: string, _opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const limit = numOpt(opts, 'limit', 50, v => Number.isInteger(v) && v >= 1 && v <= 200)
       const result = await client.get('/search', ListResult, { q: query, limit })
@@ -169,7 +195,7 @@ export function registerSearch(program: Command): void {
 
 async function listFolders(opts: Opts, cmd: Command): Promise<void> {
   const client = clientFor(cmd)
-  const folders = await client.get('/folders', z.array(Folder))
+  const folders = await client.listFolders()
   if (opts['json']) emitJson(folders)
   else for (const f of folders) process.stdout.write(folderLine(f) + '\n')
 }
@@ -178,24 +204,24 @@ export function registerFolders(program: Command): void {
   const folders = program
     .command('folders')
     .description('list folders (default) — or create/delete one')
-    .option('--json', 'machine-readable JSON (Folder[])')
-    .action(async (_opts: Opts, cmd: Command) => listFolders(cmd.opts(), cmd))
+    .option('--json', 'machine-readable JSON (Folder[] with per-folder count)')
+    .action(async (_opts: Opts, cmd: Command) => listFolders(cmd.optsWithGlobals() as Opts, cmd))
 
   folders
     .command('list')
     .description('list folders (same as bare `folders`)')
-    .option('--json', 'machine-readable JSON (Folder[])')
-    .action(async (_opts: Opts, cmd: Command) => listFolders(cmd.opts(), cmd))
+    .option('--json', 'machine-readable JSON (Folder[] with per-folder count)')
+    .action(async (_opts: Opts, cmd: Command) => listFolders(cmd.optsWithGlobals() as Opts, cmd))
 
   folders
     .command('create <name>')
     .description('create a user folder')
     .option('--json', 'machine-readable JSON (Folder)')
     .action(async (name: string, _opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const created = await client.postJson('/folders', { name })
-      const folder = Client.parseWith(Folder, created, 'POST /folders')
+      const folder = Client.parseWith(FolderItem, created, 'POST /folders')
       if (opts['json']) emitJson(folder)
       else process.stdout.write(folderLine(folder) + '\n')
     })
@@ -206,7 +232,7 @@ export function registerFolders(program: Command): void {
     .option('--json', 'machine-readable JSON')
     .option('-q, --quiet', 'suppress confirmation')
     .action(async (idOrName: string, _opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const folder = await resolveFolder(client, idOrName)
       await client.deleteVoid(`/folders/${encodeURIComponent(folder.id)}`)
@@ -221,8 +247,8 @@ async function firstMatch(client: Client, query: Query) {
 }
 
 /** Folder lookup by id or case-insensitive name (shared by move / folder delete). */
-async function resolveFolder(client: Client, idOrName: string): Promise<Folder> {
-  const folders = await client.get('/folders', z.array(Folder))
+async function resolveFolder(client: Client, idOrName: string): Promise<FolderItem> {
+  const folders = await client.listFolders()
   const needle = idOrName.toLowerCase()
   const folder = folders.find(f => f.id === idOrName || f.name.toLowerCase() === needle)
   if (!folder) throw new ApiError('NOT_FOUND', `No folder matching '${idOrName}'`, 404)
@@ -240,7 +266,7 @@ export function registerWait(program: Command): void {
     .option('--json', 'machine-readable JSON (MessageSummary, or {"timedOut":true})')
     .option('-q, --quiet', 'suppress status lines')
     .action(async (_opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const timeoutSec = numOpt(opts, 'timeout', 30, v => v >= 0)
       const pollMs = numOpt(opts, 'poll', 500, v => v >= 50)
@@ -292,7 +318,7 @@ export function registerMessageActions(program: Command): void {
     .description('soft-delete a message for this user (alias of `messages delete`)')
     .option('--json', 'machine-readable JSON')
     .option('-q, --quiet', 'suppress confirmation')
-    .action(async (id: string, _opts: Opts, cmd: Command) => deleteMessage(id, cmd.opts() as Opts, cmd))
+    .action(async (id: string, _opts: Opts, cmd: Command) => deleteMessage(id, cmd.optsWithGlobals() as Opts, cmd))
 
   program
     .command('move <id> <folder>')
@@ -300,17 +326,21 @@ export function registerMessageActions(program: Command): void {
     .option('--json', 'machine-readable JSON (updated MessageDetail)')
     .option('-q, --quiet', 'suppress confirmation')
     .action(async (id: string, folderName: string, _opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const folder = await resolveFolder(client, folderName)
       const detail = await client.get(`/messages/${encodeURIComponent(id)}`, MessageDetail)
       let updated = detail
       if (!detail.folderIds.includes(folder.id)) {
-        const patched = await client.patchJson(
+        // The real backend answers PATCH /messages/:id/state with
+        // {messageId, state}, NOT a MessageDetail — never trust the PATCH
+        // body's shape; re-read the (contract-validated) detail so --json
+        // output is the updated MessageDetail on every server.
+        await client.patchJson(
           `/messages/${encodeURIComponent(id)}/state`,
           { folderIds: [...detail.folderIds, folder.id] },
         )
-        updated = Client.parseWith(MessageDetail, patched, `PATCH /messages/${id}/state`)
+        updated = await client.get(`/messages/${encodeURIComponent(id)}`, MessageDetail)
       }
       if (opts['json']) emitJson(updated)
       else status(opts['quiet'], `moved ${id} to ${folder.name}`)
@@ -322,7 +352,7 @@ export function registerMessageActions(program: Command): void {
     .option('-o, --output <file>', 'write to this .eml file instead of stdout')
     .option('-q, --quiet', 'suppress status lines')
     .action(async (id: string, _opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const bytes = await client.getBytes(`/messages/${encodeURIComponent(id)}/raw`)
       const out = opts['output']
@@ -343,7 +373,7 @@ export function registerMessageActions(program: Command): void {
     .option('--json', 'machine-readable JSON (one MessageSummary per line)')
     .option('-q, --quiet', 'suppress status lines')
     .action(async (_opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const intervalMs = numOpt(opts, 'interval', 500, v => v >= 100)
       const query = listQuery(opts)
@@ -380,7 +410,7 @@ export function registerAuth(program: Command): void {
     .description('show the identity behind the current token (GET /auth/me)')
     .option('--json', 'machine-readable JSON (server passthrough)')
     .action(async (_opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const me = await client.getRawJson('/auth/me')
       if (opts['json']) emitJson(me)
@@ -394,7 +424,7 @@ export function registerTokens(program: Command): void {
     .description('API token management (admin convenience passthrough)')
     .option('--json', 'machine-readable JSON (server passthrough)')
     .action(async (_opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const list = await client.getRawJson('/auth/tokens')
       if (opts['json']) emitJson(list)
@@ -406,7 +436,7 @@ export function registerTokens(program: Command): void {
     .description('list tokens (same as bare `tokens`)')
     .option('--json', 'machine-readable JSON')
     .action(async (_opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       const list = await client.getRawJson('/auth/tokens')
       if (opts['json']) emitJson(list)
@@ -420,7 +450,7 @@ export function registerTokens(program: Command): void {
     .option('--expires <isoDateTime>', 'expiry timestamp (omit for no expiry)')
     .option('--json', 'machine-readable JSON')
     .action(async (label: string | undefined, _opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const scopes = opts['scopes']
       if (scopes !== 'user' && scopes !== 'admin') {
         throw new CliError(EXIT.USAGE, `--scopes must be 'user' or 'admin', got '${String(scopes)}'`)
@@ -440,7 +470,7 @@ export function registerTokens(program: Command): void {
     .option('--json', 'machine-readable JSON')
     .option('-q, --quiet', 'suppress confirmation')
     .action(async (id: string, _opts: Opts, cmd: Command) => {
-      const opts = cmd.opts() as Opts
+      const opts = cmd.optsWithGlobals() as Opts
       const client = clientFor(cmd)
       await client.deleteVoid(`/auth/tokens/${encodeURIComponent(id)}`)
       if (opts['json']) emitJson({ deleted: id })

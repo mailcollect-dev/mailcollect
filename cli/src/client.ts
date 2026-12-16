@@ -1,10 +1,20 @@
 // Minimal REST client for the MailCollect API (/api/v1). Validates 2xx
 // responses with the zod contracts re-exported by @mailcollect/shared and
 // maps error envelopes + transport failures onto CliError exit codes.
-import { ErrorEnvelope, z } from '@mailcollect/shared'
+import { ErrorEnvelope, Folder, z } from '@mailcollect/shared'
 import { ApiError, CliError, EXIT, NetworkError } from './exit.js'
 
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000
+
+// GET /folders response shapes. The REAL backend wraps folders in a
+// {items:[Folder…]} envelope (backend/src/api/routes/folders.ts) and adds a
+// per-folder `count`. Fixture/legacy servers sometimes answer with a bare
+// array. The envelope is the contract; the bare array is a tolerant fallback,
+// anything else is still a contract violation (exit 1).
+export const FolderItem = Folder.extend({ count: z.number().int().nonnegative().optional() })
+export type FolderItem = z.infer<typeof FolderItem>
+const FolderListEnvelope = z.object({ items: z.array(FolderItem) })
+const FolderListBare = z.array(FolderItem)
 
 export type Query = Record<string, string | number | boolean | undefined | null>
 
@@ -132,6 +142,20 @@ export class Client {
 
   async deleteVoid(path: string): Promise<void> {
     await this.send('DELETE', path, {})
+  }
+
+  /**
+   * GET /folders → Folder[]. Accepts the real backend's {items:[Folder…]}
+   * envelope (preferred) and tolerates a legacy bare array; any other shape
+   * is a contract violation mapped onto exit 1.
+   */
+  async listFolders(): Promise<FolderItem[]> {
+    const body = await this.getRawJson('/folders')
+    const wrapped = FolderListEnvelope.safeParse(body)
+    if (wrapped.success) return wrapped.data.items
+    const bare = FolderListBare.safeParse(body)
+    if (bare.success) return bare.data
+    throw new CliError(EXIT.API, 'Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy bare array)')
   }
 
   /** Guard against a lying server: every 2xx body must match the shared contract. */
