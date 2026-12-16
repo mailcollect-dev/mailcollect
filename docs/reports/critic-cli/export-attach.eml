@@ -1,0 +1,28 @@
+From: seed@critic.test
+To: inbox@critic.test
+Subject: MCSEED-attach1 one-attachment
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============8055564657024770770=="
+
+--===============8055564657024770770==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+has one file
+
+--===============8055564657024770770==
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="payloadA.bin"
+MIME-Version: 1.0
+
+AAECYmluYXJ5LUEAAQJiaW5hcnktQQABAmJpbmFyeS1BAAECYmluYXJ5LUEAAQJiaW5hcnktQQAB
+AmJpbmFyeS1BAAECYmluYXJ5LUEAAQJiaW5hcnktQQABAmJpbmFyeS1BAAECYmluYXJ5LUEAAQJi
+aW5hcnktQQABAmJpbmFyeS1BAAECYmluYXJ5LUEAAQJiaW5hcnktQQABAmJpbmFyeS1BAAECYmlu
+YXJ5LUEAAQJiaW5hcnktQQABAmJpbmFyeS1BAAECYmluYXJ5LUEAAQJiaW5hcnktQQABAmJpbmFy
+eS1BAAECYmluYXJ5LUEAAQJiaW5hcnktQQABAmJpbmFyeS1BAAECYmluYXJ5LUEAAQJiaW5hcnkt
+QQABAmJpbmFyeS1BAAECYmluYXJ5LUEAAQJiaW5hcnktQQABAmJpbmFyeS1BAAECYmluYXJ5LUEA
+AQJiaW5hcnktQQABAmJpbmFyeS1BAAECYmluYXJ5LUEAAQJiaW5hcnktQQABAmJpbmFyeS1BAAEC
+YmluYXJ5LUEAAQJiaW5hcnktQQABAmJpbmFyeS1BAAECYmluYXJ5LUE=
+
+--===============8055564657024770770==--
