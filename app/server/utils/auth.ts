@@ -22,14 +22,11 @@ export function currentUser(event: H3Event): UserRecord {
   }
   const sessionId = getCookie(event, SESSION_COOKIE)
   if (sessionId) {
-    // Primary: live session map (revocable). Fallback: self-describing dev token
-    // `sess.<userId>.<rand>` so a hot-reloaded store (which drops the map) keeps
-    // valid cookies working — dev-mock-only convenience, the real backend uses JWTs.
-    let userId = d.sessions[sessionId]
-    if (!userId && !d.revoked.includes(sessionId)) {
-      const parsed = /^sess\.([^.]+)\./.exec(sessionId)
-      if (parsed?.[1]) userId = parsed[1]
-    }
+    // Strict: the live session map is the ONLY source of truth. A self-describing
+    // token fallback (sess.<userId>.*) would let ROTATED/LOGGED-OUT tokens
+    // authenticate forever — rotation/revocation must actually revoke
+    // (ARCHITECTURE §3: DB-backed revocable sessions). Stale cookie => anonymous.
+    const userId = d.sessions[sessionId]
     const user = userId ? d.users.find(u => u.id === userId) : undefined
     if (user && user.enabled) return user
     if (user && !user.enabled) fail('AUTH_REQUIRED', 'Account disabled')
