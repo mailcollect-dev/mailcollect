@@ -3,7 +3,7 @@ const props = defineProps<{ onNavigate?: () => void }>()
 
 const { folder, q } = useMessages()
 const { folders, counts, create, rename, remove, systemFolders, userFolders } = useFolders()
-const { isAdmin } = useSession()
+const { isAdmin, isAuthed } = useSession()
 const toast = useToast()
 
 function go(f: string) {
@@ -135,6 +135,13 @@ const viewLabel = computed(() => {
       <UButton icon="i-lucide-scroll-text" color="neutral" variant="ghost" size="sm" block justify label="Audit log" class="justify-start" @click="goAdmin('/admin/audit')" />
       <UButton icon="i-lucide-settings" color="neutral" variant="ghost" size="sm" block justify label="Instance settings" class="justify-start" @click="goAdmin('/admin/settings')" />
     </template>
+
+    <div class="text-xs font-semibold text-dimmed uppercase tracking-wider px-2 pt-4 pb-1">You</div>
+    <UButton
+      icon="i-lucide-user-cog" color="neutral" variant="ghost" size="sm" block justify
+      :label="isAuthed ? 'Settings (profile, filters, API tokens)' : 'Settings'"
+      class="justify-start" @click="goAdmin('/settings')"
+    />
 
     <div class="mt-3 pt-3 border-t border-default text-[11px] text-dimmed px-2">
       Viewing: <span class="font-medium text-muted">{{ viewLabel }}</span>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MessageFilter } from '@mailcollect/shared'
-import type { ThemePref } from '#shared/types'
+import type { ApiTokenInfo, ThemePref } from '#shared/types'
 import {
   buildConditionGroup, describeGroup, draftFromConditionGroup, emptyGroup,
   type DraftGroup,
@@ -116,7 +116,66 @@ async function runFilters() {
   }
 }
 
-onMounted(() => { void loadFilters() })
+onMounted(() => { void loadFilters(); void loadTokens() })
+
+// ---------- API tokens ----------
+// Personal access tokens (PROJECT_NOTES "API Tokens"): created via
+// POST /auth/tokens — the plaintext is returned exactly once, the list
+// endpoint only ever exposes the display prefix.
+const tokens = ref<ApiTokenInfo[]>([])
+const tokensLoading = ref(false)
+const tokensError = ref('')
+const tokForm = reactive({ label: '', expires: '' })
+const createdToken = ref<{ token: string; info: ApiTokenInfo } | null>(null)
+
+async function loadTokens() {
+  if (!user.value) return
+  tokensLoading.value = true
+  tokensError.value = ''
+  try {
+    tokens.value = await apiFetch<ApiTokenInfo[]>('/api/v1/auth/tokens')
+  } catch (e) {
+    tokensError.value = errMessage(e)
+  } finally {
+    tokensLoading.value = false
+  }
+}
+
+async function createToken() {
+  try {
+    const expiresAt = tokForm.expires ? new Date(`${tokForm.expires}T23:59:59`).toISOString() : null
+    const res = await apiFetch<{ token: string; info: ApiTokenInfo }>('/api/v1/auth/tokens', {
+      method: 'POST',
+      body: { label: tokForm.label.trim() || 'unnamed', ...(expiresAt ? { expiresAt } : {}) },
+    })
+    createdToken.value = res
+    Object.assign(tokForm, { label: '', expires: '' })
+    await loadTokens()
+  } catch (e) {
+    toast.add({ title: 'Token create failed', description: errMessage(e), color: 'error' })
+  }
+}
+
+async function revokeToken(t: ApiTokenInfo) {
+  try {
+    await apiFetch(`/api/v1/auth/tokens/${t.id}`, { method: 'DELETE' })
+    toast.add({ title: `Token “${t.label}” revoked`, color: 'success' })
+    if (createdToken.value?.info.id === t.id) createdToken.value = null
+    await loadTokens()
+  } catch (e) {
+    toast.add({ title: 'Revoke failed', description: errMessage(e), color: 'error' })
+  }
+}
+
+async function copyToken() {
+  if (!createdToken.value) return
+  try {
+    await navigator.clipboard.writeText(createdToken.value.token)
+    toast.add({ title: 'Token copied to clipboard', color: 'success' })
+  } catch {
+    toast.add({ title: 'Clipboard unavailable', color: 'error' })
+  }
+}
 
 const themes: Array<{ value: ThemePref; label: string }> = [
   { value: 'system', label: 'System' },
@@ -210,6 +269,70 @@ const themes: Array<{ value: ThemePref; label: string }> = [
       </UCard>
     </section>
 
+    <!-- API tokens -->
+    <section v-if="user">
+      <h2 class="text-sm font-semibold text-muted uppercase tracking-wide mb-3">API tokens</h2>
+      <p class="text-sm text-muted mb-3">
+        Personal access tokens for the REST API (<code class="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>).
+        Tokens carry your account's permissions and can be revoked at any time.
+      </p>
+      <UAlert
+        v-if="createdToken"
+        color="warning" variant="subtle" icon="i-lucide-key-round"
+        title="Copy this token now — it is shown only once"
+        description="MailCollect keeps only a hash; the plaintext cannot be retrieved later. Lost tokens must be recreated."
+        class="mb-3"
+      >
+        <template #actions>
+          <UButton size="xs" variant="outline" color="warning" icon="i-lucide-copy" label="Copy token" @click="copyToken" />
+        </template>
+      </UAlert>
+      <UCard>
+        <div
+          v-if="createdToken"
+          class="font-mono text-sm break-all rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 mb-3"
+          data-testid="token-plaintext"
+        >{{ createdToken.token }}</div>
+
+        <UAlert v-if="tokensError" color="error" variant="subtle" icon="i-lucide-triangle-alert" title="Could not load tokens" :description="tokensError" class="mb-3" />
+        <div v-if="tokensLoading" class="space-y-2 mb-3">
+          <USkeleton v-for="i in 2" :key="i" class="h-10 w-full rounded" />
+        </div>
+        <div v-else-if="!tokens.length" class="text-sm text-dimmed mb-3">No tokens yet.</div>
+        <div v-else class="divide-y divide-default mb-3">
+          <div v-for="t in tokens" :key="t.id" class="flex items-center gap-3 py-2">
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-medium truncate">{{ t.label }}</div>
+              <div class="text-xs text-dimmed font-mono">{{ t.prefix }}</div>
+            </div>
+            <span class="text-xs text-dimmed hidden sm:inline">created {{ t.createdAt.slice(0, 10) }}</span>
+            <UBadge size="sm" variant="subtle" :color="t.expiresAt ? 'neutral' : 'success'">
+              {{ t.expiresAt ? `expires ${t.expiresAt.slice(0, 10)}` : 'no expiry' }}
+            </UBadge>
+            <UButton
+              size="xs" variant="ghost" color="error" icon="i-lucide-trash-2"
+              class="min-h-7 min-w-7"
+              :aria-label="`Revoke token ${t.label}`"
+              @click="revokeToken(t)"
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-end gap-2">
+          <UFormField label="Label" class="grow sm:grow-0 sm:w-52">
+            <UInput v-model="tokForm.label" placeholder="e.g. ci-pipeline" data-testid="token-label" />
+          </UFormField>
+          <UFormField label="Expires (optional)">
+            <UInput v-model="tokForm.expires" type="date" data-testid="token-expires" />
+          </UFormField>
+          <UButton icon="i-lucide-plus" label="Create token" @click="createToken" />
+        </div>
+        <p class="text-xs text-dimmed mt-3">
+          The plaintext token is displayed exactly once at creation; the list only ever shows its prefix.
+        </p>
+      </UCard>
+    </section>
+
     <!-- filters -->
     <section>
       <div class="flex items-center justify-between mb-3">
@@ -230,7 +353,7 @@ const themes: Array<{ value: ThemePref; label: string }> = [
         icon="i-lucide-filter"
         color="neutral"
         title="No filters"
-        description="Filters run automatically on new visible messages: mark read, move to label, star, or delete."
+        description="Filters run automatically on new visible messages: mark read, add a label, star, or delete."
       />
 
       <div v-for="(d, i) in drafts" :key="d.id ?? `new-${i}`" class="mb-4">
@@ -254,20 +377,22 @@ const themes: Array<{ value: ThemePref; label: string }> = [
               size="xs"
               :variant="d.actionTypes.includes(a) ? 'solid' : 'outline'"
               :color="d.actionTypes.includes(a) ? 'primary' : 'neutral'"
-              :label="a === 'markRead' ? 'Mark read' : a === 'star' ? 'Star' : a === 'moveTo' ? 'Move to label' : 'Delete'"
+              :label="a === 'markRead' ? 'Mark read' : a === 'star' ? 'Star' : a === 'moveTo' ? 'Add label' : 'Delete'"
               @click="d.actionTypes = d.actionTypes.includes(a) ? d.actionTypes.filter(x => x !== a) : [...d.actionTypes, a]; d.dirty = true"
             />
           </div>
-          <USelectMenu
-            v-if="d.actionTypes.includes('moveTo')"
-            v-model="d.moveToFolderIds"
-            :items="folderItems"
-            value-key="value"
-            label-key="label"
-            multiple
-            placeholder="Choose labels…"
-            class="mt-2 w-full sm:w-72"
-          />
+          <UFormField v-if="d.actionTypes.includes('moveTo')" label="Labels to add">
+            <USelectMenu
+              v-model="d.moveToFolderIds"
+              id="filter-move-labels"
+              :items="folderItems"
+              value-key="value"
+              label-key="label"
+              multiple
+              placeholder="Choose labels…"
+              class="mt-1 w-full sm:w-72"
+            />
+          </UFormField>
 
           <div class="flex items-center justify-between mt-3">
             <div class="text-xs text-dimmed truncate max-w-[60%]">
