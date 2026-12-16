@@ -1,0 +1,106 @@
+{
+  "pass": 8,
+  "fail": 12,
+  "results": [
+    {
+      "name": "anon /messages zero-config",
+      "pass": true,
+      "detail": "status=200 items=50"
+    },
+    {
+      "name": "anon /auth/setup-status 200",
+      "pass": true,
+      "detail": "status=200 body={\"needsSetup\":false}"
+    },
+    {
+      "name": "login bad password -> 401 AUTH_INVALID envelope",
+      "pass": false,
+      "detail": "status=401 code=undefined"
+    },
+    {
+      "name": "login malformed body -> 4xx VALIDATION envelope",
+      "pass": false,
+      "detail": "status=422 code=undefined"
+    },
+    {
+      "name": "login admin -> 200 + session cookie",
+      "pass": true,
+      "detail": "status=200 cookie=mc_session=…"
+    },
+    {
+      "name": "/auth/me with cookie -> admin",
+      "pass": true,
+      "detail": "status=200 user=admin@mailcollect.dev"
+    },
+    {
+      "name": "refresh rotates; OLD cookie now rejected",
+      "pass": false,
+      "detail": "refresh=200 old=/me 200 new=/me 200"
+    },
+    {
+      "name": "anon /auth/me -> 401 envelope",
+      "pass": false,
+      "detail": "status=200 code=undefined"
+    },
+    {
+      "name": "anon /admin/users -> 401/403 envelope",
+      "pass": false,
+      "detail": "status=403 code=undefined"
+    },
+    {
+      "name": "admin /admin/users -> 200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "POST /auth/tokens -> token returned once",
+      "pass": true,
+      "detail": "status=200 id=tok_0003 prefix=mc_iL5BJxpd…"
+    },
+    {
+      "name": "GET /auth/tokens lists without plaintext",
+      "pass": false,
+      "detail": "status=200 found=true plaintextLeak=true"
+    },
+    {
+      "name": "DELETE /auth/tokens/{id} removes it",
+      "pass": true,
+      "detail": "delete=200 stillListed=false"
+    },
+    {
+      "name": "GET /messages/unknown -> 404 NOT_FOUND envelope",
+      "pass": false,
+      "detail": "status=404 code=undefined"
+    },
+    {
+      "name": "POST body garbage on authed route -> VALIDATION envelope",
+      "pass": false,
+      "detail": "status=422 code=undefined"
+    },
+    {
+      "name": "PATCH rule_seed_allow_all enabled=false -> anon /messages empties",
+      "pass": true,
+      "detail": "patch=200 anonWhileOff=200 itemsOff=0 errCode=- itemsAfterRestore=50"
+    },
+    {
+      "name": "DELETE Inbox (system) -> error envelope",
+      "pass": false,
+      "detail": "inbox=f_u_admin_inbox system=true delete=422 code=undefined"
+    },
+    {
+      "name": "POST /filters + /filters/run moves matching messages",
+      "pass": false,
+      "detail": "filter=422 undefined undefined applied=0 archive 2->2"
+    },
+    {
+      "name": "GET /search?q= matches body text",
+      "pass": false,
+      "detail": "no body word found; bodyText len=0"
+    },
+    {
+      "name": "POST /auth/logout kills session",
+      "pass": false,
+      "detail": "logout=200 me=200"
+    }
+  ]
+}

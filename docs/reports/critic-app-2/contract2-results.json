@@ -1,0 +1,81 @@
+{
+  "pass": 13,
+  "fail": 2,
+  "results": [
+    {
+      "name": "anon /messages zero-config",
+      "pass": true,
+      "detail": "status=200 items=50"
+    },
+    {
+      "name": "login admin -> cookie; /auth/me admin",
+      "pass": true,
+      "detail": "login=200 me=admin@mailcollect.dev/admin"
+    },
+    {
+      "name": "tokens: create once / list no plaintext / delete",
+      "pass": true,
+      "detail": "create=200 leaked=false deleted_gone=true"
+    },
+    {
+      "name": "refresh rotation: OLD cookie no longer admin",
+      "pass": true,
+      "detail": "old -> 200 user=err:undefined (admin=false); new=200"
+    },
+    {
+      "name": "GET /messages/unknown -> 404",
+      "pass": true,
+      "detail": "status=404 strictEnvelope=false wire={\n  \"error\": true,\n  \"url\": \"http://localhost:3107/api/v1/messages/msg_does_not_exist\",\n  \"statusCode\": 404,\n  \"statusMessage\": \"NOT_FOUND\",\n  \"message\": \"Messa"
+    },
+    {
+      "name": "login bad password -> 401 AUTH_INVALID (strict envelope?)",
+      "pass": true,
+      "detail": "status=401 strictEnvelope=false wire={\n  \"error\": true,\n  \"url\": \"http://localhost:3107/api/v1/auth/login\",\n  \"statusCode\": 401,\n  \"statusMessage\": \"AUTH_INVALID\",\n  \"message\": \"Invalid email or pa"
+    },
+    {
+      "name": "malformed body -> 422 VALIDATION (strict envelope?)",
+      "pass": true,
+      "detail": "status=422 strictEnvelope=false"
+    },
+    {
+      "name": "anon -> /admin/users -> 403 FORBIDDEN (strict envelope?)",
+      "pass": true,
+      "detail": "status=403 strictEnvelope=false"
+    },
+    {
+      "name": "ErrorEnvelope STRICT top-level (arch §3) — expected {error:{code,message}}",
+      "pass": false,
+      "detail": "NON-CONFORMANT wire: {\n  \"error\": true,\n  \"url\": \"http://localhost:3107/api/v1/messages/msg_does_not_exist\",\n  \"statusCode\": 404,\n  \"statusMessage\": \"NOT_FOUND\",\n  \"message\": \"Messa"
+    },
+    {
+      "name": "rule_seed_allow_all off -> anon empty; on -> restored",
+      "pass": true,
+      "detail": "off_items=0 restored_items=50"
+    },
+    {
+      "name": "DELETE system Inbox -> 4xx with code",
+      "pass": true,
+      "detail": "status=422 code=VALIDATION"
+    },
+    {
+      "name": "filters: create(moveTo) + run retroactive moves",
+      "pass": false,
+      "detail": "filter=200 applied=0 archiveCount 2->2"
+    },
+    {
+      "name": "/search q matches BODY-only word",
+      "pass": true,
+      "detail": "word=\"font-family\" msg=msg_013 hits=7 hitIncludesSource=true"
+    },
+    {
+      "name": "logout clears session (me -> anon/401)",
+      "pass": true,
+      "detail": "logout=200 me=200 user=undefined adminAfterLogout=false"
+    },
+    {
+      "name": "audit-log after admin actions",
+      "pass": true,
+      "detail": "status=200 entries=21 hasLogin=true"
+    }
+  ]
+}
