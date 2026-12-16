@@ -12,3 +12,9 @@
 @source "../../composables/**/*.ts";
 @source "../../middleware/**/*.ts";
 @source "../**/*.vue";
+
+/* F7 (a11y): text-muted (neutral-500 on white) sits at 4.35:1 — just under
+   WCAG AA 4.5 for body text. Nudge the light-mode semantic token one step
+   darker; dark mode (neutral-400 on neutral-900, 5.6:1) already passes and
+   stays untouched. */
+:root:not(.dark), .light { --ui-text-muted: var(--ui-color-neutral-600); }

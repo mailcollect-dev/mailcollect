@@ -211,10 +211,10 @@ async function doDelete() {
           <UFormField label="Target URL"><UInput v-model="cForm.url" placeholder="https://hooks.example.dev/ingest" class="w-full" /></UFormField>
           <UFormField label="HMAC secret (optional)"><UInput v-model="cForm.secret" type="password" class="w-full" /></UFormField>
           <UFormField label="Bound target kind">
-            <USelect v-model="cForm.boundKind" :items="kindItems" value-key="value" label-key="label" class="w-full" />
+            <USelect v-model="cForm.boundKind" id="wh-bound-kind" :items="kindItems" value-key="value" label-key="label" class="w-full" />
           </UFormField>
           <UFormField v-if="cForm.boundKind !== 'anonymous'" label="Bound target">
-            <USelectMenu v-model="cForm.boundId" :items="targetItems" value-key="value" label-key="label" placeholder="choose…" class="w-full" />
+            <USelectMenu v-model="cForm.boundId" id="wh-bound-target" :items="targetItems" value-key="value" label-key="label" placeholder="choose…" class="w-full" />
           </UFormField>
           <UFormField label="Max delivery attempts (1–20)">
             <UInput v-model.number="cForm.attempts" type="number" min="1" max="20" class="w-32" />

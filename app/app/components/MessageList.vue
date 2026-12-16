@@ -4,6 +4,7 @@ const emit = defineEmits<{ (e: 'select', id: string): void; (e: 'star', id: stri
 
 const { items, threads, loading, error, total, threading, load, folder, q } = useMessages()
 const { folders } = useFolders()
+const { user } = useSession()
 
 const folderNames = computed(() => {
   const map: Record<string, string> = {}
@@ -45,7 +46,7 @@ function toggle(id: string) {
       v-else-if="!items.length && !threads.length"
       color="neutral"
       :title="q ? 'No results' : folder === 'starred' ? 'Nothing starred' : folder === 'archive' ? 'Archive is empty' : 'Inbox zero'"
-      :description="q ? `Nothing matches “${q}”.` : 'Messages captured by MailCollect appear here. Try the simulate button in the top bar.'"
+      :description="q ? `Nothing matches “${q}”.` : user ? 'Messages captured by MailCollect appear here. Try the simulate button in the top bar.' : 'Messages captured by MailCollect appear here. Sign in to simulate an incoming message.'"
       icon="i-lucide-inbox"
       class="py-16"
     >

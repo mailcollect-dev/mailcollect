@@ -86,7 +86,7 @@ async function doDelete() {
   <div class="max-w-4xl mx-auto p-4 pb-16">
     <div class="flex items-center justify-between mb-4">
       <h1 class="text-xl font-semibold">Groups</h1>
-      <UButton icon="i-lucide-users-round-plus" label="Create group" @click="createOpen = true" />
+      <UButton icon="i-lucide-user-round-plus" label="Create group" @click="createOpen = true" />
     </div>
     <p class="text-sm text-muted mb-4">Groups are visibility-rule targets: one rule can address a whole team.</p>
 
@@ -114,7 +114,7 @@ async function doDelete() {
           <UAlert v-if="cError" color="error" variant="subtle" :title="cError" />
           <UFormField label="Name"><UInput v-model="cForm.name" class="w-full" /></UFormField>
           <UFormField label="Members">
-            <USelectMenu v-model="cForm.memberIds" :items="userItems" value-key="value" label-key="label" multiple placeholder="Select members…" class="w-full" />
+            <USelectMenu v-model="cForm.memberIds" id="grp-create-members" :items="userItems" value-key="value" label-key="label" multiple placeholder="Select members…" class="w-full" />
           </UFormField>
         </div>
       </template>
@@ -132,7 +132,7 @@ async function doDelete() {
           <UAlert v-if="eError" color="error" variant="subtle" :title="eError" />
           <UFormField label="Name"><UInput v-model="eForm.name" class="w-full" /></UFormField>
           <UFormField label="Members">
-            <USelectMenu v-model="eForm.memberIds" :items="userItems" value-key="value" label-key="label" multiple class="w-full" />
+            <USelectMenu v-model="eForm.memberIds" id="grp-edit-members" :items="userItems" value-key="value" label-key="label" multiple class="w-full" />
           </UFormField>
         </div>
       </template>
