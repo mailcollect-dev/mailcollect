@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ListResult, MessageDetail, MessageSummary, z } from '@mailcollect/shared'
+import { Folder, ListResult, MessageDetail, MessageSummary, z } from '@mailcollect/shared'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CLI_DIR = path.resolve(HERE, '..', '..') // cli/
@@ -167,5 +167,53 @@ describe('mailcollect CLI contract', () => {
     const r = await runCli(['read', 'does_not_exist', '--json'])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain('NOT_FOUND')
+  })
+
+  // ---- fix-round regressions (BUG-A / BUG-B) ----
+
+  it('messages list --json emits JSON on the SUBCOMMAND (commander shadowing)', async () => {
+    const r = await runCli(['messages', 'list', '--json'])
+    expect(r.code, `stderr: ${r.stderr}`).toBe(0)
+    const parsed = ListResult.safeParse(JSON.parse(r.stdout))
+    expect(parsed.success, JSON.stringify((parsed as { error?: { issues: unknown[] } }).error?.issues)).toBe(true)
+  })
+
+  it('messages list --limit 1 returns exactly one item (subcommand flag effective)', async () => {
+    const r = await runCli(['messages', 'list', '--json', '--limit', '1'])
+    expect(r.code, `stderr: ${r.stderr}`).toBe(0)
+    const page = ListResult.parse(JSON.parse(r.stdout))
+    expect(page.items).toHaveLength(1)
+  })
+
+  it('folders --json works against the legacy bare-array fixture server (tolerant parse)', async () => {
+    const r = await runCli(['folders', '--json'])
+    expect(r.code, `stderr: ${r.stderr}`).toBe(0)
+    const parsed = z.array(Folder).safeParse(JSON.parse(r.stdout))
+    expect(parsed.success, JSON.stringify((parsed as { error?: { issues: unknown[] } }).error?.issues)).toBe(true)
+    const folders = (parsed as { data: z.infer<typeof Folder>[] }).data
+    expect(folders.some(f => f.name === 'Inbox' && f.system)).toBe(true)
+    expect(folders.some(f => f.name === 'Finance' && !f.system)).toBe(true)
+  })
+
+  it('folders create/delete --json round-trips on the stub', async () => {
+    const created = await runCli(['folders', 'create', 'Cli Round Label', '--json'])
+    expect(created.code, `stderr: ${created.stderr}`).toBe(0)
+    const folder = Folder.parse(JSON.parse(created.stdout))
+    expect(folder.name).toBe('Cli Round Label')
+    const del = await runCli(['folders', 'delete', 'Cli Round Label', '--json'])
+    expect(del.code, `stderr: ${del.stderr}`).toBe(0)
+    expect(JSON.parse(del.stdout)).toMatchObject({ deleted: folder.id, name: 'Cli Round Label' })
+  })
+
+  it('move <id> <folder-name> --json lands in server state (folders wiring end-to-end)', async () => {
+    expect(listed?.items.length, 'messages check must run first').toBeTruthy()
+    const id = listed!.items[listed!.items.length - 1]!.id
+    const moved = await runCli(['move', id, 'Finance', '--json'])
+    expect(moved.code, `stderr: ${moved.stderr}`).toBe(0)
+    const detail = MessageDetail.parse(JSON.parse(moved.stdout))
+    expect(detail.folderIds).toContain('fx_folder_finance')
+    const again = await runCli(['messages', 'get', id, '--json'])
+    expect(again.code, `stderr: ${again.stderr}`).toBe(0)
+    expect(MessageDetail.parse(JSON.parse(again.stdout)).folderIds).toContain('fx_folder_finance')
   })
 })
