@@ -1,0 +1,26 @@
+import { createRequire } from 'module';
+const require = createRequire('C:/Users/mauro/projects/mailcollect/harness/package.json');
+const { chromium } = require('playwright');
+const BASE = 'http://127.0.0.1:3108';
+const b = await chromium.launch();
+const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
+c.setDefaultTimeout(15000);
+const p = await c.newPage();
+await p.goto(BASE + '/login', { waitUntil: 'networkidle' });
+await p.locator('button', { hasText: /^Admin$/ }).first().click();
+await p.locator('button', { hasText: /^Sign in$/ }).click();
+await p.waitForURL(/\/inbox/);
+const modal = p.locator('[role="alertdialog"]');
+if (await modal.isVisible().catch(() => false)) await modal.locator('button', { hasText: 'Keep' }).click();
+await p.goto(BASE + '/settings', { waitUntil: 'networkidle' });
+await p.waitForTimeout(700);
+await p.locator('button', { hasText: 'Add filter' }).click();
+await p.waitForTimeout(700);
+const card = p.locator('div.mb-4').last();
+console.log('cards:', await p.locator('div.mb-4').count());
+const info = await card.evaluate(el => {
+  const q = s => [...el.querySelectorAll(s)].map(x => ({ tag: x.tagName, slot: x.getAttribute('data-slot'), ph: x.getAttribute('placeholder'), name: x.getAttribute('aria-label'), text: (x.innerText || '').slice(0, 30) }));
+  return { buttons: q('button'), selects: q('[data-slot]'), inputs: q('input') };
+});
+console.log(JSON.stringify(info, null, 1).slice(0, 3000));
+await b.close();

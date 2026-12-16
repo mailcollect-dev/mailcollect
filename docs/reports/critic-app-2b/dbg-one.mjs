@@ -1,0 +1,17 @@
+import { createRequire } from 'module';
+const require = createRequire('C:/Users/mauro/projects/mailcollect/harness/package.json');
+const { chromium } = require('playwright');
+const BASE = 'http://127.0.0.1:3108';
+const path = process.argv[2];
+const b = await chromium.launch();
+const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const p = await c.newPage();
+await p.goto(BASE + '/login', { waitUntil: 'networkidle' });
+await p.locator('button', { hasText: /^Admin$/ }).first().click();
+await p.locator('button', { hasText: /^Sign in$/ }).click();
+await p.waitForURL(/\/inbox/);
+await p.waitForTimeout(2500);
+await p.goto(BASE + path, { waitUntil: 'networkidle' });
+await p.waitForTimeout(1200);
+console.log('done', path);
+await b.close();

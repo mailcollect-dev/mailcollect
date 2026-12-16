@@ -1,0 +1,33 @@
+{
+  "flow": "flow-G",
+  "steps": [
+    {
+      "name": "login admin + create label via sidebar",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "create filter via UI form (move-to label)",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "Run on existing applies filter",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "verify moved message has label",
+      "ok": true,
+      "note": "badge present on inbox row (label is additive; message stays in Inbox — \"Move to label\" names a labeling action)"
+    }
+  ],
+  "events": [
+    {
+      "page": "filters-d",
+      "kind": "requestfailed",
+      "text": "http://127.0.0.1:3108/api/v1/auth/me/preferences :: net::ERR_ABORTED",
+      "soft": true
+    }
+  ]
+}

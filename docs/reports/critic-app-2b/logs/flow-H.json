@@ -1,0 +1,42 @@
+{
+  "flow": "flow-H",
+  "steps": [
+    {
+      "name": "admin users: create user",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "rules list shows ALLOW/DENY badges",
+      "ok": true,
+      "note": "allow=6 deny=2"
+    },
+    {
+      "name": "webhooks: create with bound target",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "audit shows recent actions",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "admin groups page",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "admin mobile audit + users",
+      "ok": true,
+      "note": null
+    }
+  ],
+  "events": [
+    {
+      "page": "admin-groups-d",
+      "kind": "console.warning",
+      "text": "[Icon] failed to load icon `lucide:users-round-plus`"
+    }
+  ]
+}

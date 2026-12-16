@@ -1,0 +1,62 @@
+{
+  "critic": "app-2b (UI flows + visual + mobile, prod build, PORT=3108, plain node)",
+  "date": "2026-12-16",
+  "build": "pnpm exec nuxt build (37.7s, green); node .output/server/index.mjs; curl-verified",
+  "score": 8.2,
+  "gate": {
+    "threshold": 8.5,
+    "result": "FAIL (marginal)",
+    "console_pageerrors": 0,
+    "console_errors": 1,
+    "console_errors_note": "the single console.error is the browser's native 'Failed to load resource: 404' log emitted by the mandated negative probe (GET /api/v1/messages/msg_nonexistent). The app itself renders a graceful 'Message unavailable' alert; no app-originated console errors exist anywhere else.",
+    "hard_failed_requests": 0,
+    "soft_failed_requests": 3,
+    "soft_note": "2x _nuxt chunk preload net::ERR_ABORTED on route change, 1x /auth/me/preferences aborted on page unload - all ERR_ABORTED (soft-counted)",
+    "http_4xx_5xx": "only the intentional msg_nonexistent 404 probe"
+  },
+  "flows": {
+    "1_anon_root": "PASS - / 302->/inbox, no /setup bounce; 47 thread rows visible; /setup redirects to /login",
+    "2_login_and_modal": "PASS - Keep -> inbox+toast; fresh session modal -> Restrict -> anon inbox 47->0 rows -> flip back via Admin>Settings seeded switch (aria-checked false->true) -> anon 47 rows restored",
+    "3_message_view": "PASS - unread dot clears 19->18 on open (split preview ?m=); 'External images blocked' gate, zero remote img requests pre-consent (verified via route interception); 'Load images' fires exactly the stripe pixel; Text tab body ok; Raw MIME tab shows MIME-Version/Content-Type (885 chars)",
+    "4_keyboard": "PASS - j/k move+select via ?m= URL, s star toggle (3->4), e archive (toast; FINDING F1), / focuses search, ? overlay opens/closes, typing guard: 'jjkke' in search does nothing",
+    "5_search": "PASS - 'Workflow' -> 2 results all matching; FINDING F4: no <mark> highlight; empty state 'No results' + query echo",
+    "6_settings": "PASS theme dark->reload persists, light->reload persists (server-side prefs); FINDING F3: no API-token UI in settings (endpoints /me/tokens exist, zero UI surface)",
+    "7_filters": "PASS - label 'Ops Reports' via sidebar New-label modal; filter created via UI form (Subject contains Workflow -> Move to label); 'Run on existing' -> applied:2; badge 'Ops Reports' visible on inbox rows",
+    "8_admin": "PASS - users create (modal, toast, list refresh); rules ALLOW=6/DENY=2 badges; webhook create bound to rule_seed_allow_all via boundTarget UI, visible in list; audit page shows user.create/webhook.create; groups page renders (see F2 icon bug)",
+    "9_mobile_390": "PASS - inbox scroll, tap opens /messages/:id, drawer open/navigate Starred/close, admin users+audit+settings render, typing guard (no nav, no toasts, no star changes); FINDING F8: 2 buttons <28px"
+  },
+  "visual": {
+    "screenshots": "47 PNGs in shots/ (desktop 1440x900 + mobile 390x844, every page/state)",
+    "vision_constraint": "vision_analyze endpoint timed out on every attempt (8 tries incl. downscaled 18KB images); perceptual review substituted with deterministic DOM/pixel audits: full-page pixel histograms, contrast-normalized renders of list regions, computed-style contrast ratios via canvas oklch->rgb, geometry/truncation/icon-integrity scans across 10 routes. No human-eye glyph-level defects (e.g. kerning) could be assessed - noted as a residual risk.",
+    "layout": "0 horizontal overflow on all 10 routes at both viewports; thread rows uniform 41px height; sidebar 256px; timestamps right-aligned consistently; no truncated elements except logo span (font-metric artifact)",
+    "contrast_wcag": {
+      "light": {"h1": 10.4, "text-muted": 4.35, "text-dimmed": 17.8},
+      "dark": {"h1": 14.5, "text-muted": 5.6, "text-dimmed": 17.8},
+      "note": "text-muted 4.35:1 light is marginally under AA 4.5 for body text (F7)"
+    },
+    "states": "loading: aria-busy skeleton caught on throttled fetch; empty states context-aware ('Inbox zero'/'No results'/'Nothing starred'/'Archive is empty'); error state polished alert on unknown id",
+    "icons": "CSS-mask iconify rendering; 1 broken icon: lucide:users-round-plus -> invisible glyph (mask:none) + client console.warning + SSR '[Icon] failed to load icon' server log"
+  },
+  "issues_ranked": [
+    {"id": "F1", "severity": "med", "title": "Archived message stays in inbox list until manual reload", "detail": "After 'e' (or Archive button), toast 'Archived' fires but row count is unchanged (51->51); server excludes it from folder=inbox on next load, and read/star mutations ARE optimistically updated, so folder-change mutations are the inconsistent case. Row also silently gains an 'Archive' label badge while staying in Inbox."},
+    {"id": "F3", "severity": "med", "title": "No API-token UI", "detail": "PROJECT_NOTES 'API Tokens' and backend endpoints /api/v1/me/tokens (create/list/delete) exist, but the web app has zero token surface (settings page has no token section; body text match /token/i = 0 hits). Flow item 'tokens: create -> shown ONCE -> list masks' is untestable via UI."},
+    {"id": "F4", "severity": "minor", "title": "Search results not highlighted", "detail": "No <mark> or bolded match anywhere in results; only the header 'Search: \"...\"' echoes the query. Flow expectation 'result highlight' unmet."},
+    {"id": "F2", "severity": "minor", "title": "Broken icon on Admin > Groups", "detail": "icon 'lucide:users-round-plus' (Create group button) missing from bundled set: span renders mask:none (invisible glyph), client logs console.warning '[Icon] failed to load icon', prod server logs the same on SSR. Only broken icon across all routes."},
+    {"id": "F5", "severity": "minor", "title": "Misleading empty-state hint for anonymous users", "detail": "Empty inbox description says 'Try the simulate button in the top bar' but anon (user==null, 'Sign in' shown) has no simulate button (verified count=0). Especially confusing for the anon inbox after 'Restrict anonymous visibility'."},
+    {"id": "F6", "severity": "minor", "title": "SelectMenu triggers not label-associated", "detail": "USelectMenu triggers expose only aria-label 'Show popup'; the visible form label ('Bound target') is not connected (getByLabel cannot reach the control; users of AT and automation must target generic 'Show popup' buttons). Webhook form has two such triggers."},
+    {"id": "F7", "severity": "minor", "title": "text-muted contrast 4.35:1 in light mode", "detail": "Slightly below WCAG AA 4.5 for body text (dark mode passes at 5.6). Used for senders/snippets/secondary copy."},
+    {"id": "F8", "severity": "minor", "title": "2 tap targets <28px on mobile 390", "detail": "xs-size icon buttons in list rows fall under a 28px hit box (drawer/star); workable but tight for touch."},
+    {"id": "F9", "severity": "info", "title": "'Move to label' action is additive", "detail": "Filter action labeled 'Move to label' adds a label badge; message remains in Inbox. Naming implies removal; behavior is consistent with the label model but the verb misleads."},
+    {"id": "F10", "severity": "low", "title": "Sporadic [NUXT_E1001] in prod server logs", "detail": "Nitro SSR logs 'NUXT_E1001' (composable outside Nuxt context) once per long session under rapid scripted navigations (observed 3x across ~12 sessions; not reproducible deterministically). No browser console error, no pageerror, no 4xx/5xx, page still renders; likely an SSR load racing an aborted navigation (correlates with the 1 soft ERR_ABORTED on /auth/me/preferences). Log-noise level, worth grepping for before demos."}
+  ],
+  "strengths_verified": [
+    "Zero app-originated console errors, zero pageerrors, zero hard failed requests across ~40 page loads at two viewports",
+    "Remote-image consent gate is exemplary: no network request fires before consent (srcdoc rewrite + iframe CSP), consent button then loads exactly the tracked pixels; zero CSP console noise",
+    "Zero-config anon path, first-login warning lifecycle (Keep/Restrict/flip-back) fully coherent end-to-end",
+    "Keyboard model: chord support (g i), Esc handling, and typing guard all behave correctly at both viewports",
+    "Theme persistence is server-side (profile-scoped) and survives reload; skeletons, error and 4 context-aware empty states all present and styled",
+    "Admin CRUD (user, webhook w/ bound target, filter run, label create) works entirely through UI forms with toasts and list refreshes; ALLOW/DENY rule badges present",
+    "Mobile: drawer, full-page message flow, audit/users render; no horizontal overflow anywhere"
+  ],
+  "verdict": "8.2/10 - below the 8.5 gate. Core UI is polished, consistent and defect-clean at the console/network level; the gate misses are F1 (archive list staleness), F3 (missing token UI surface for a spec'd feature), F4 (no search highlight) plus the F2 broken icon. A quick round addressing F1-F4 would clear the gate comfortably."
+}

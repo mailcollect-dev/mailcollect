@@ -1,0 +1,85 @@
+{
+ "geo": {
+  "rowHeights": [
+   41,
+   41,
+   41,
+   41,
+   41,
+   41,
+   41,
+   41,
+   41,
+   41,
+   41,
+   41
+  ],
+  "starX": [],
+  "truncated": [
+   "SPAN MailCollect"
+  ],
+  "sidebarW": 256
+ },
+ "scan": [
+  {
+   "path": "/inbox",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 109
+  },
+  {
+   "path": "/login",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 1
+  },
+  {
+   "path": "/settings",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 14
+  },
+  {
+   "path": "/messages/msg_013",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 20
+  },
+  {
+   "path": "/admin/users",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 1
+  },
+  {
+   "path": "/admin/rules",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 1
+  },
+  {
+   "path": "/admin/webhooks",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 1
+  },
+  {
+   "path": "/admin/audit",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 1
+  },
+  {
+   "path": "/admin/groups",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 1
+  },
+  {
+   "path": "/admin/settings",
+   "overflow": 0,
+   "brokenIcons": 0,
+   "totalIcons": 1
+  }
+ ]
+}

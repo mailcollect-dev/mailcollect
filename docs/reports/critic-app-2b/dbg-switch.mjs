@@ -1,0 +1,40 @@
+import { createRequire } from 'module';
+const require = createRequire('C:/Users/mauro/projects/mailcollect/harness/package.json');
+const { chromium } = require('playwright');
+const BASE = 'http://127.0.0.1:3108';
+const b = await chromium.launch();
+const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
+c.setDefaultTimeout(15000);
+const p = await c.newPage();
+p.on('console', m => { if (m.type() === 'error') console.log('CONSOLE.ERR', m.text().slice(0, 200)); });
+p.on('response', r => { if (r.url().includes('/admin/settings')) console.log('NET', r.status(), r.url()); });
+await p.goto(BASE + '/login', { waitUntil: 'networkidle' });
+await p.locator('button', { hasText: /^Admin$/ }).first().click();
+await p.locator('button', { hasText: /^Sign in$/ }).click();
+await p.waitForURL(/\/inbox/);
+const modal = p.locator('[role="alertdialog"]');
+if (await modal.isVisible().catch(() => false)) await modal.locator('button', { hasText: 'Keep' }).click();
+await p.goto(BASE + '/admin/settings', { waitUntil: 'networkidle' });
+await p.waitForTimeout(800);
+const html = await p.evaluate(() => {
+  const els = [...document.querySelectorAll('button[role="switch"], button[aria-checked], [role="switch"]')];
+  return els.map(e => ({ tag: e.tagName, role: e.getAttribute('role'), checked: e.getAttribute('aria-checked'), cls: (e.className || '').slice(0, 60), text: (e.closest('div.flex')?.innerText || '').slice(0, 80) }));
+});
+console.log(JSON.stringify(html, null, 1));
+// try clicking the seeded one via visible text container
+const box = p.locator('div.space-y-4 > div.flex, div.flex.items-center').filter({ hasText: /Seeded/ }).last();
+console.log('box found:', await box.count());
+const sw = box.locator('button').last();
+console.log('sw attrs:', await sw.getAttribute('role'), await sw.getAttribute('aria-checked'));
+await sw.click();
+await p.waitForTimeout(1200);
+console.log('after click checked:', await sw.getAttribute('aria-checked'));
+const s = await c.request.get(BASE + '/api/v1/admin/settings');
+console.log('settings now:', JSON.stringify(await s.json()));
+// anon check
+const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const p2 = await c2.newPage();
+await p2.goto(BASE + '/inbox', { waitUntil: 'networkidle' });
+await p2.waitForTimeout(900);
+console.log('anon rows:', await p2.locator('section[aria-label="Message list"] [role="list"] > div').count());
+await b.close();

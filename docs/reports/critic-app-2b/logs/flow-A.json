@@ -1,0 +1,36 @@
+{
+  "flow": "flow-A",
+  "steps": [
+    {
+      "name": "anon root -> inbox, no /setup",
+      "ok": true,
+      "note": "rows=47 unread=0"
+    },
+    {
+      "name": "anon /setup -> redirected to /login (zero-config guard)",
+      "ok": true,
+      "note": "http://127.0.0.1:3108/login"
+    },
+    {
+      "name": "login page d",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "anon inbox m",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "login page m",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "mobile drawer open/close",
+      "ok": true,
+      "note": "closed"
+    }
+  ],
+  "events": []
+}

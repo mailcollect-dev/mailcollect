@@ -1,0 +1,10 @@
+import { createRequire } from 'module';
+const require = createRequire('C:/Users/mauro/projects/mailcollect/harness/package.json');
+const { chromium } = require('playwright');
+const b = await chromium.launch();
+const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+await p.goto('http://127.0.0.1:3108/inbox', { waitUntil: 'networkidle' });
+await p.waitForTimeout(800);
+console.log('anon sees Sign in button:', await p.locator('button', { hasText: 'Sign in' }).count());
+console.log('anon sees simulate btn:', await p.locator('button[aria-label="Simulate incoming mail"]').count());
+await b.close();

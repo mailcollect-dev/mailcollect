@@ -1,0 +1,21 @@
+{
+  "flow": "flow-E",
+  "steps": [
+    {
+      "name": "search query filters + terms visible",
+      "ok": true,
+      "note": "2 results; mark elements=0"
+    },
+    {
+      "name": "search highlight (<mark>) presence",
+      "ok": true,
+      "note": "FINDING: no visual highlight of matched terms"
+    },
+    {
+      "name": "empty search result state",
+      "ok": true,
+      "note": null
+    }
+  ],
+  "events": []
+}

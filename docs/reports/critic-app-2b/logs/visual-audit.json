@@ -1,0 +1,79 @@
+[
+ {
+  "label": "inbox-anon-d-light",
+  "overflowX": 0,
+  "smallText": 0,
+  "iconSpansMissingSvg": 109,
+  "emptySvgButtons": 0,
+  "hScroll": false,
+  "badgesPerRow": {
+   "rows": 48,
+   "rowsShowingInboxBadge": 0
+  },
+  "contrast": [
+   {
+    "sel": "h1",
+    "ratio": null
+   },
+   {
+    "sel": "[class*=text-muted]",
+    "ratio": null
+   },
+   {
+    "sel": "[class*=text-dimmed]",
+    "ratio": null
+   },
+   {
+    "sel": "[class*=text-primary]",
+    "ratio": null
+   }
+  ]
+ },
+ {
+  "label": "settings-admin-d-dark",
+  "overflowX": 0,
+  "smallText": 0,
+  "iconSpansMissingSvg": 17,
+  "emptySvgButtons": 0,
+  "hScroll": false,
+  "badgesPerRow": {
+   "rows": 0,
+   "rowsShowingInboxBadge": 0
+  },
+  "contrast": [
+   {
+    "sel": "h1",
+    "ratio": null
+   },
+   {
+    "sel": "[class*=text-muted]",
+    "ratio": null
+   },
+   {
+    "sel": "[class*=text-dimmed]",
+    "ratio": null
+   },
+   {
+    "sel": "[class*=text-primary]",
+    "ratio": null
+   }
+  ]
+ },
+ {
+  "label": "admin-groups",
+  "createGroupBtn": {
+   "text": "Create group",
+   "hasSvg": false
+  }
+ },
+ {
+  "label": "inbox-anon-m",
+  "overflowingEls": [],
+  "smallButtons": 2
+ },
+ {
+  "label": "message-m",
+  "iframeWidth": 358,
+  "overflowX": false
+ }
+]

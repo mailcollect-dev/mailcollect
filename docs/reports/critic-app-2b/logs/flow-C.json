@@ -1,0 +1,69 @@
+{
+  "flow": "flow-C",
+  "steps": [
+    {
+      "name": "admin login (no modal expected now)",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "pick a remote-image message, force it unread",
+      "ok": true,
+      "note": "msg_013"
+    },
+    {
+      "name": "unread badge clears on open + split preview",
+      "ok": true,
+      "note": "unread 19->18"
+    },
+    {
+      "name": "html tab: images gated before click",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "Load images click -> remote img requests fire",
+      "ok": true,
+      "note": "imgReqs=1"
+    },
+    {
+      "name": "text tab",
+      "ok": true,
+      "note": "A payment of $1,249.00 succeeded on account acct_1Qdev."
+    },
+    {
+      "name": "raw tab shows MIME",
+      "ok": true,
+      "note": "raw 885 chars"
+    },
+    {
+      "name": "unknown message id -> error state",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "loading skeleton on slow message fetch",
+      "ok": true,
+      "note": null
+    }
+  ],
+  "events": [
+    {
+      "page": "msg-404-d",
+      "kind": "http404",
+      "text": "http://127.0.0.1:3108/api/v1/messages/msg_nonexistent",
+      "soft": true
+    },
+    {
+      "page": "msg-404-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: the server responded with a status of 404 (NOT_FOUND)"
+    },
+    {
+      "page": "init",
+      "kind": "requestfailed",
+      "text": "http://127.0.0.1:3108/_nuxt/C_Ibaxzi.js :: net::ERR_ABORTED",
+      "soft": true
+    }
+  ]
+}

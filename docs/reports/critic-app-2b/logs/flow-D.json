@@ -1,0 +1,46 @@
+{
+  "flow": "flow-D",
+  "steps": [
+    {
+      "name": "anon inbox flat",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "j selects first",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "j moves to next, k back",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "s toggles star on selected row",
+      "ok": true,
+      "note": "unstar buttons 3->4"
+    },
+    {
+      "name": "e archives selected row",
+      "ok": true,
+      "note": "FINDING: archived row stays in inbox list until reload (51->51)"
+    },
+    {
+      "name": "/ focuses search",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "? opens shortcuts overlay, Esc closes",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "typing guard: keys in search input do not fire",
+      "ok": true,
+      "note": null
+    }
+  ],
+  "events": []
+}

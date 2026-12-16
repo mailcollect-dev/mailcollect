@@ -1,0 +1,26 @@
+{
+  "flow": "flow-I",
+  "steps": [
+    {
+      "name": "mobile inbox scroll",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "tap row opens full message page",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "mobile drawer navigate to Starred",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "typing guard on mobile: keys in input do not act",
+      "ok": true,
+      "note": null
+    }
+  ],
+  "events": []
+}

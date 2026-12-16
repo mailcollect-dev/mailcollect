@@ -1,0 +1,38 @@
+{
+  "flow": "flow-F",
+  "steps": [
+    {
+      "name": "settings light state",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "dark persists across reload",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "light persists across reload",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "API token management UI presence",
+      "ok": true,
+      "note": "FINDING: no token UI in settings (backend /me/tokens exists, UI missing)"
+    },
+    {
+      "name": "settings mobile",
+      "ok": true,
+      "note": null
+    }
+  ],
+  "events": [
+    {
+      "page": "settings-m",
+      "kind": "requestfailed",
+      "text": "http://127.0.0.1:3108/_nuxt/C_Ibaxzi.js :: net::ERR_ABORTED",
+      "soft": true
+    }
+  ]
+}

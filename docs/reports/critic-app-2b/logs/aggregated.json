@@ -1,0 +1,44 @@
+{
+ "events": [
+  {
+   "page": "msg-404-d",
+   "kind": "http404",
+   "text": "http://127.0.0.1:3108/api/v1/messages/msg_nonexistent",
+   "soft": true,
+   "flow": "flow-C"
+  },
+  {
+   "page": "msg-404-d",
+   "kind": "console.error",
+   "text": "Failed to load resource: the server responded with a status of 404 (NOT_FOUND)",
+   "flow": "flow-C"
+  },
+  {
+   "page": "init",
+   "kind": "requestfailed",
+   "text": "http://127.0.0.1:3108/_nuxt/C_Ibaxzi.js :: net::ERR_ABORTED",
+   "soft": true,
+   "flow": "flow-C"
+  },
+  {
+   "page": "settings-m",
+   "kind": "requestfailed",
+   "text": "http://127.0.0.1:3108/_nuxt/C_Ibaxzi.js :: net::ERR_ABORTED",
+   "soft": true,
+   "flow": "flow-F"
+  },
+  {
+   "page": "filters-d",
+   "kind": "requestfailed",
+   "text": "http://127.0.0.1:3108/api/v1/auth/me/preferences :: net::ERR_ABORTED",
+   "soft": true,
+   "flow": "flow-G"
+  },
+  {
+   "page": "admin-groups-d",
+   "kind": "console.warning",
+   "text": "[Icon] failed to load icon `lucide:users-round-plus`",
+   "flow": "flow-H"
+  }
+ ]
+}

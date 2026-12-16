@@ -1,0 +1,41 @@
+{
+  "flow": "flow-B",
+  "steps": [
+    {
+      "name": "admin login shows first-login modal",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "Keep -> lands inbox, toast",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "anon inbox BEFORE restrict has messages",
+      "ok": true,
+      "note": "rows=47"
+    },
+    {
+      "name": "reset adminWarningSeen pref so modal can be re-tested",
+      "ok": true,
+      "note": "ok"
+    },
+    {
+      "name": "new admin login -> modal again, click Restrict",
+      "ok": true,
+      "note": "true"
+    },
+    {
+      "name": "anon inbox empties after restrict",
+      "ok": true,
+      "note": null
+    },
+    {
+      "name": "flip back via Admin>Settings seeded toggle",
+      "ok": true,
+      "note": "switch false->true rows=47"
+    }
+  ],
+  "events": []
+}
