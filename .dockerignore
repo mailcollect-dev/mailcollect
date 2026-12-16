@@ -1,0 +1,21 @@
+# Keep the build context lean and Linux-clean: host (Windows) node_modules and
+# build outputs must never leak into a Linux image build.
+# app/ and harness/ source dirs STAY in the context (their package.json files
+# are lockfile importers pnpm needs) — they're tiny without node_modules/.nuxt.
+**/node_modules/
+**/dist/
+**/.nuxt/
+**/.output/
+**/.data/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+.git/
+.github/
+docs/
+*.log
+*.md
+.DS_Store
+Dockerfile
+docker-compose.yml
+.dockerignore
