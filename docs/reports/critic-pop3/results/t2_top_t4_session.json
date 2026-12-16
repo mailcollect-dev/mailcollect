@@ -1,0 +1,164 @@
+{
+  "checks": [
+    {
+      "name": "TOP 999999 -> +OK",
+      "pass": true,
+      "detail": "+OK"
+    },
+    {
+      "name": "TOP 999999 framed (terminator present)",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "name": "TOP999999 body == RETR body (both stuffed)",
+      "pass": true,
+      "detail": {
+        "topLen": 356,
+        "retrLen": 356
+      }
+    },
+    {
+      "name": "TOP 0 -> +OK headers only",
+      "pass": true,
+      "detail": "+OK"
+    },
+    {
+      "name": "TOP 0 body = headers + single blank line last",
+      "pass": true,
+      "detail": {
+        "lines": 5
+      }
+    },
+    {
+      "name": "TOP stuffs lone-dot line -> ..",
+      "pass": true,
+      "detail": {
+        "tail": [
+          "first",
+          "..",
+          "...",
+          "....",
+          "..tail-dot.",
+          "mid .. double"
+        ]
+      }
+    },
+    {
+      "name": "TOP stuffs .tail-dot. -> ..tail-dot.",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "name": "TOP framing survives (NOOP after)",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "name": "TOP negative n -> -ERR",
+      "pass": true,
+      "detail": "-ERR syntax error: TOP <msg> <lines>\r\n"
+    },
+    {
+      "name": "TOP missing n -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "TOP 0-args -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "TOP syntax letters -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "TOP unknown msg -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UIDL single unknown -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "LIST single unknown -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "DELE unknown -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "DELE sess1 -> +OK",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "DELE twice same -> -ERR (deviation: RFC tolerates +OK; benign)",
+      "pass": true,
+      "detail": "-ERR message 5 already deleted\r\n"
+    },
+    {
+      "name": "RETR deleted-in-session -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "LIST excludes deleted",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "name": "STAT reflects deletion",
+      "pass": true,
+      "detail": "+OK 9 1509\r\n"
+    },
+    {
+      "name": "RSET restores all",
+      "pass": true,
+      "detail": "+OK maildrop has 10 messages (1634 octets)\r\n"
+    },
+    {
+      "name": "RETR works after RSET",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "STAT in AUTH -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "RETR in AUTH -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "QUIT in AUTH -> +OK + close",
+      "pass": true,
+      "detail": "+OK mailcollect POP3 server signing off\r\n"
+    },
+    {
+      "name": "pipelined burst ordered + framed + closed",
+      "pass": true,
+      "detail": {
+        "head": "+OK user name accepted\r\n+OK maildrop has 10 messages (1634 octets)\r\n+OK 10 1634\r",
+        "statusLines": 7,
+        "hasQuit": true
+      }
+    },
+    {
+      "name": "garbage verbs -> -ERR x2 + NOOP +OK + QUIT framed",
+      "pass": true,
+      "detail": {
+        "s": "-ERR unknown command 'FOO'\r\n-ERR unknown command 'BAR'\r\n+OK\r\n+OK mailcollect POP3 server signing off\r\n"
+      }
+    }
+  ]
+}

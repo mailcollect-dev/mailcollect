@@ -1,0 +1,415 @@
+{
+  "checks": [
+    {
+      "name": "UIDL count == LIST count",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-ONLY]",
+      "pass": true,
+      "detail": {
+        "pop3": 128,
+        "rest": 128
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-TOP-big]",
+      "pass": true,
+      "detail": {
+        "pop3": 356,
+        "rest": 356
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-SESS-4]",
+      "pass": true,
+      "detail": {
+        "pop3": 126,
+        "rest": 126
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-SESS-3]",
+      "pass": true,
+      "detail": {
+        "pop3": 127,
+        "rest": 127
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-SESS-2]",
+      "pass": true,
+      "detail": {
+        "pop3": 125,
+        "rest": 125
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-SESS-1]",
+      "pass": true,
+      "detail": {
+        "pop3": 125,
+        "rest": 125
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-T5 nofinalNL]",
+      "pass": true,
+      "detail": {
+        "pop3": 48,
+        "rest": 48
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-T4 bareLF]",
+      "pass": true,
+      "detail": {
+        "pop3": 39,
+        "rest": 39
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-T3 binary]",
+      "pass": true,
+      "detail": {
+        "pop3": 394,
+        "rest": 394
+      }
+    },
+    {
+      "name": "LIST size matches REST size [FORALICE-T1 dotstorm]",
+      "pass": true,
+      "detail": {
+        "pop3": 166,
+        "rest": 166
+      }
+    },
+    {
+      "name": "RETR +OK for FORALICE-ONLY",
+      "pass": true,
+      "detail": "+OK 128 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-ONLY]",
+      "pass": true,
+      "detail": {
+        "rawLen": 128,
+        "restLen": 128
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-ONLY]",
+      "pass": true,
+      "detail": {
+        "unLen": 128,
+        "restLen": 128
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-ONLY]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-TOP-big",
+      "pass": true,
+      "detail": "+OK 356 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-TOP-big]",
+      "pass": true,
+      "detail": {
+        "rawLen": 356,
+        "restLen": 356
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-TOP-big]",
+      "pass": true,
+      "detail": {
+        "unLen": 356,
+        "restLen": 356
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-TOP-big]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-SESS-4",
+      "pass": true,
+      "detail": "+OK 126 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-SESS-4]",
+      "pass": true,
+      "detail": {
+        "rawLen": 126,
+        "restLen": 126
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-SESS-4]",
+      "pass": true,
+      "detail": {
+        "unLen": 126,
+        "restLen": 126
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-SESS-4]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-SESS-3",
+      "pass": true,
+      "detail": "+OK 127 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-SESS-3]",
+      "pass": true,
+      "detail": {
+        "rawLen": 127,
+        "restLen": 127
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-SESS-3]",
+      "pass": true,
+      "detail": {
+        "unLen": 127,
+        "restLen": 127
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-SESS-3]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-SESS-2",
+      "pass": true,
+      "detail": "+OK 125 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-SESS-2]",
+      "pass": true,
+      "detail": {
+        "rawLen": 125,
+        "restLen": 125
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-SESS-2]",
+      "pass": true,
+      "detail": {
+        "unLen": 125,
+        "restLen": 125
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-SESS-2]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-SESS-1",
+      "pass": true,
+      "detail": "+OK 125 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-SESS-1]",
+      "pass": true,
+      "detail": {
+        "rawLen": 125,
+        "restLen": 125
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-SESS-1]",
+      "pass": true,
+      "detail": {
+        "unLen": 125,
+        "restLen": 125
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-SESS-1]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-T5 nofinalNL",
+      "pass": true,
+      "detail": "+OK 48 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-T5 nofinalNL]",
+      "pass": true,
+      "detail": {
+        "rawLen": 48,
+        "restLen": 48
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-T5 nofinalNL]",
+      "pass": true,
+      "detail": {
+        "unLen": 48,
+        "restLen": 48
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-T5 nofinalNL]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-T4 bareLF",
+      "pass": true,
+      "detail": "+OK 39 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-T4 bareLF]",
+      "pass": true,
+      "detail": {
+        "rawLen": 39,
+        "restLen": 39
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-T4 bareLF]",
+      "pass": true,
+      "detail": {
+        "unLen": 39,
+        "restLen": 39
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-T4 bareLF]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-T3 binary",
+      "pass": true,
+      "detail": "+OK 394 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-T3 binary]",
+      "pass": true,
+      "detail": {
+        "rawLen": 394,
+        "restLen": 394
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-T3 binary]",
+      "pass": true,
+      "detail": {
+        "unLen": 394,
+        "restLen": 394
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-T3 binary]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "RETR +OK for FORALICE-T1 dotstorm",
+      "pass": true,
+      "detail": "+OK 166 octets"
+    },
+    {
+      "name": "RETR exact WITHOUT unstuff [FORALICE-T1 dotstorm]",
+      "pass": false,
+      "detail": {
+        "rawLen": 170,
+        "restLen": 166
+      }
+    },
+    {
+      "name": "RETR exact WITH unstuff [FORALICE-T1 dotstorm]",
+      "pass": true,
+      "detail": {
+        "unLen": 166,
+        "restLen": 166
+      }
+    },
+    {
+      "name": "framing survives RETR [FORALICE-T1 dotstorm]",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "  diff offset [FORALICE-T1 dotstorm]",
+      "pass": true,
+      "detail": {
+        "mode": "raw",
+        "firstDiffOffset": 128,
+        "ref": "\r\nfirst\r\n.\r\n..\r\n...\r\n.tail-dot",
+        "got": "\r\nfirst\r\n..\r\n...\r\n....\r\n..tail"
+      }
+    },
+    {
+      "name": "stored dotstorm has lone-dot line",
+      "pass": true,
+      "detail": {
+        "lines": [
+          "",
+          "first",
+          ".",
+          "..",
+          "...",
+          ".tail-dot.",
+          "mid .. double"
+        ]
+      }
+    },
+    {
+      "name": "stored dotstorm has ..-line",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "name": "stored dotstorm has .tail-dot. line",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "name": "naive client sees DOT-CORRUPTED body for lone-dot msg (extra leading dot)",
+      "pass": true,
+      "detail": {
+        "naiveTail": [
+          "",
+          "first",
+          "..",
+          "...",
+          "....",
+          "..tail-dot.",
+          "mid .. double"
+        ],
+        "storedTail": [
+          "",
+          "first",
+          ".",
+          "..",
+          "...",
+          ".tail-dot.",
+          "mid .. double"
+        ]
+      }
+    },
+    {
+      "name": "NUL byte preserved through RETR (unstuff mode)",
+      "pass": true,
+      "detail": {
+        "hadNulRest": true
+      }
+    }
+  ]
+}

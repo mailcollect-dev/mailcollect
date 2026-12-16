@@ -1,0 +1,107 @@
+{
+  "checks": [
+    {
+      "name": "REST baseline has >=3 msgs (re-runnable)",
+      "pass": true,
+      "detail": 9
+    },
+    {
+      "name": "fresh POP3 count <= REST count; delta = registry-hidden (asymmetry documented)",
+      "pass": true,
+      "detail": {
+        "rest": 9,
+        "pop3": 8,
+        "delta": 1
+      }
+    },
+    {
+      "name": "DELE first msg -> +OK",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "REST UNCHANGED after POP3 DELE+QUIT (builder claim holds)",
+      "pass": true,
+      "detail": {
+        "before": 9,
+        "after": 9
+      }
+    },
+    {
+      "name": "POP3-DELEd msg still fetchable via REST raw (server state untouched)",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "new POP3 login hides DELE+QUIT msg (in-process registry)",
+      "pass": true,
+      "detail": {
+        "count": 7,
+        "login": "+OK maildrop has 7 messages (1218 octets)"
+      }
+    },
+    {
+      "name": "RENUMBER after hidden DELE: nums are contiguous 1..n",
+      "pass": true,
+      "detail": "1,2,3,4,5,6,7"
+    },
+    {
+      "name": "REST DELETE accepted",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "name": "mid-session POP3 still lists REST-deleted msg (snapshot semantics — noted)",
+      "pass": true,
+      "detail": "documented snapshot behavior"
+    },
+    {
+      "name": "REST count drops after REST soft-delete",
+      "pass": true,
+      "detail": 8
+    },
+    {
+      "name": "POP3 new session excludes REST-soft-deleted msg (consistency)",
+      "pass": true,
+      "detail": {
+        "count": 6,
+        "rest": 8
+      }
+    },
+    {
+      "name": "retention ttl=1s policy set",
+      "pass": true,
+      "detail": 200
+    },
+    {
+      "name": "retention purge removed msgs from REST",
+      "pass": true,
+      "detail": {
+        "open": 6,
+        "after": 0
+      }
+    },
+    {
+      "name": "open-session RETR of purged msg -> -ERR (contained, no crash)",
+      "pass": true,
+      "detail": "-ERR no such message\r\n"
+    },
+    {
+      "name": "session alive after purge race (NOOP framed)",
+      "pass": true,
+      "detail": "+OK\r\n"
+    },
+    {
+      "name": "DELE purged-in-store msg mid-session + QUIT (no crash)",
+      "pass": true,
+      "detail": "+OK message 1 deleted"
+    },
+    {
+      "name": "server fully healthy after dead-id commit (new login + REST alive)",
+      "pass": true,
+      "detail": 0
+    }
+  ]
+}

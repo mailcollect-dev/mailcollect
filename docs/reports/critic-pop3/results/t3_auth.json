@@ -1,0 +1,89 @@
+{
+  "checks": [
+    {
+      "name": "PASS without USER -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "USER no-arg -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "USER twice -> last USER wins (login ok)",
+      "pass": true,
+      "detail": "+OK maildrop has 10 messages (1634 octets)"
+    },
+    {
+      "name": "PASS after login -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "wrong PASS -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "bare CRLF tolerated (no response, no crash)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "PASS empty arg -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "unknown user PASS -> -ERR",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "disabled user -> -ERR even with correct pw",
+      "pass": true,
+      "detail": "-ERR login authentication failed"
+    },
+    {
+      "name": "UTF-8 password roundtrips (eve login ok)",
+      "pass": true,
+      "detail": "+OK maildrop has 0 messages (0 octets)"
+    },
+    {
+      "name": "argon2 timing measurable (correct logins 3 runs)",
+      "pass": true,
+      "detail": {
+        "correctMs": [
+          286,
+          266,
+          268
+        ],
+        "ghostMs": 268,
+        "wrongPwMs": 282
+      }
+    },
+    {
+      "name": "enumeration timing: ghost vs wrong-pw delta noted",
+      "pass": true,
+      "detail": {
+        "ghostMs": 268,
+        "wrongPwMs": 282,
+        "deltaMs": 14
+      }
+    },
+    {
+      "name": "10 failed PASSes: no lockout/crash (NOOP still works)",
+      "pass": true,
+      "detail": {
+        "failsSeen": 10,
+        "stillAlive": "+OK"
+      }
+    },
+    {
+      "name": "PASS >512 bytes -> -ERR then close",
+      "pass": true,
+      "detail": "+OK user name accepted\r\n-ERR command line too long, closing connection\r\n"
+    }
+  ]
+}

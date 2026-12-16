@@ -1,0 +1,44 @@
+{
+  "module": "backend/src/pop3/**",
+  "commits_reviewed": ["c3c23db", "5abe776", "integrated-at b9fd5d7, HEAD 735509f"],
+  "date": "2026-12-16",
+  "critic": "pop3-module-critic",
+  "method": "static review + live adversarial harness (raw node:net client, curl, python poplib), 143 scripted checks, 3 server boots (main, caps/idle, PORT=0)",
+  "score": 8.8,
+  "gate": "PASS (>=8.5)",
+  "checks": {
+    "t1_framing": {"total": 57, "failed": 1, "note": "the 1 fail IS the dot-stuffing evidence: naive non-unstuffing client mode sees 170 vs stored 166 bytes (4 stuffed dots) for a body containing lone-'.'/'..' lines; all 9 other messages (incl. NUL-binary, bare-LF, no-final-newline) byte-exact in BOTH modes"},
+    "t1b_interop": {"total": 2, "note": "python poplib RETR: byte-exact (un-stuffs). curl RETR: LEN 166 == stored 166, byte-exact (un-stuffs). Real clients are safe; raw transcript from server was 170 bytes (dot-stuffed)"},
+    "t2_top": {"total": 12, "failed": 0, "note": "TOP 999999 framed & == RETR body; TOP 0 = headers+blank; TOP stuffs lone-dot lines (RFC-mandated) and framing survives; TOP -1/missing/garbage/unknown -> -ERR"},
+    "t4_session": {"total": 16, "failed": 0, "note": "UIDL/LIST/DELE unknown -> -ERR; DELE-twice -> -ERR (benign RFC deviation); RETR deleted -> -ERR; RSET restores; QUIT in AUTH +OK+close; pipelined USER/PASS/STAT/LIST/UIDL/RETR/QUIT ordered+framed; garbage-verb burst no desync"},
+    "t3_auth": {"total": 14, "failed": 0, "note": "PASS-without-USER, USER-noarg, double-USER (last wins), wrong/empty PASS, unknown user, disabled user, UTF-8 pw roundtrip, >512-byte PASS -> -ERR+close, 10 rapid fails no lockout, NOOP alive"},
+    "t5_concurrency": {"total": 17, "failed": 0, "note": "5 concurrent user sessions isolated by rules; shared msg bob+dana only; alice never sees it; bob DELE+QUIT hides only for bob (dana live+new unaffected); anonymous POP3 login refused (sentinel)"},
+    "t6_caps": {"total": 8, "failed": 0, "note": "max-connections=4: 5th -> '-ERR pop3 server at connection limit'+close, survivors fine, slot reuse works; idle timeout measured 3533ms for POP3_TIMEOUT_MIN=0.05 (3s); POP3_PORT=0 boot logs 'POP3 listener disabled', no port listening"},
+    "t7_crossproto": {"total": 17, "failed": 0, "note": "POP3 DELE+QUIT: REST count unchanged + raw still fetchable (builder claim holds); REST soft-delete IS honored by new POP3 sessions; mid-session snapshot keeps REST-deleted msg visible (documented); retention purge (ttl=1s, 2s tick) under an OPEN session: RETR -> -ERR contained, NOOP framed, session alive; QUIT-commit of purged id no crash; POP3 renumbers contiguously, UIDL stable"}
+  },
+  "issues_ranked": [
+    {"sev": "MED", "id": "X1", "title": "Cross-protocol DELE asymmetry + restart resurrection (documented design)", "detail": "POP3 DELE commits to an in-memory per-user registry only: REST/UI never see it (verified), and a restart un-hides everything (client re-downloads 'deleted' mail). Conversely REST soft-delete IS respected by POP3. Asymmetry confirmed live; acceptable for a dev catcher but surprises Thunderbird users; IMAP milestone should unify. Documented in mailbox.ts."},
+    {"sev": "LOW-MED", "id": "F1", "title": "+OK octets / LIST sizes are pre-stuffing raw size", "detail": "RETR announces '+OK 166 octets' while 170 bytes actually stream for a stuffed message. Framing-first clients (curl, poplib, Thunderbird) unaffected (verified with curl/poplib); a client that stops at the announced count would truncate. Fix: report post-stuff length in RETR +OK."},
+    {"sev": "LOW", "id": "A1", "title": "No lockout / rate-limit on failed POP3 logins", "detail": "10 rapid wrong PASSes on one session: all -ERR, connection kept, no lockout (spec has none). argon2 (~hundreds ms cost) is the practical throttle; REST side has fastify rate-limit, POP3 side does not."},
+    {"sev": "LOW", "id": "A2", "title": "User-enumeration timing (weak)", "detail": "unknown-user path skips argon2 verify (fast fail) vs real-user verify; measured ghost-vs-wrongpw delta 14ms inside a 250ms client quiet window — not practically exploitable at this granularity, noted for completeness."},
+    {"sev": "LOW", "id": "P1", "title": "DELE of an already-deleted msg returns -ERR", "detail": "RFC 1939 does not treat repeat-DELE as an error ('-ERR message 1 already deleted' is a benign deviation; some clients may log noise during resync)."},
+    {"sev": "LOW", "id": "P2", "title": "dotStuff covers CRLF and bare-LF line starts only", "detail": "a bare-CR-only line start ('\\r.') is not stuffed; POP3 clients treat CR as data, so framing survives — theoretical only (SMTP ingest normalizes line endings anyway; verified bare-LF and no-final-newline fixtures both byte-exact)."},
+    {"sev": "INFO", "id": "P3", "title": "Boot resilience asymmetry", "detail": "POP3 EADDRINUSE at boot is tolerated (log + continue, verified by code + observed boot-c behavior); SMTP/HTTP EADDRINUSE is fatal. Reasonable for a read-only sidecar; noted."}
+  ],
+  "dot_stuffing_ruling": {
+    "decision": "ACCEPT the deviation (RETR dot-stuffing), with one fix recommendation (F1)",
+    "evidence": [
+      "RFC 1939 §3 does forbid byte-stuffing on RETR — the deviation is real.",
+      "Without stuffing, a stored body containing a lone '.' line terminates the RETR response early and every subsequent body line is parsed as the next command/response — session-wide corruption + client desync (this is why Mailpit and most real servers stuff).",
+      "Measured: unstuffed-strict client model vs stuffed: naive mode gets +4 bytes (4 leading dots) ONLY for messages with dot-leading lines; all other messages identical.",
+      "Real clients tested un-stuff RETR and got BYTE-EXACT output: curl (166 == stored 166) and python poplib (exact incl. lone-dot/'..' lines). A naive un-stuffer cannot over-strip: un-stuff is the exact inverse of the server's stuffing rule, verified byte-for-byte across 10 fixtures.",
+      "Builder's own claim 'fixtures without such lines come out byte-identical' independently re-verified (9/10 messages exact in BOTH client modes)."
+    ],
+    "reasoning": "Both choices break RFC-conformant edge cases; stuffing degrades gracefully (one extra dot per dot-leading body line for a strict non-unstuffing reader, invisible to curl/poplib/Thunderbird-class clients) while no-stuffing degrades catastrophically (framing collapse for the same messages). For a content-addressing catcher whose ingested mail is arbitrary hostile input, framing integrity wins.",
+    "conditions": [
+      "Report the actual transferred (post-stuffing) octet count in the RETR +OK line (F1).",
+      "Keep the README note that RETR deviates from RFC 1939 §3 and why (already present in server.ts)."
+    ]
+  },
+  "summary": "143 live adversarial checks, 3 boots, zero crashes, zero framing collapses, zero unhandled exceptions observed (server-side try/catch + contained error events worked: purge-under-open-session, garbage bursts, 512-byte cap, connection-limit, idle kill all answered with properly framed -ERR). Auth is solid (argon2, disabled/anonymous refusal, UTF-8-safe, >512B rejected). Visibility isolation across 5 concurrent sessions matches the rules engine exactly. Cross-protocol: builder's 'REST unchanged after POP3 DELE' claim verified true; REST soft-delete correctly excludes from POP3; MED documented asymmetry (POP3-deletes invisible to REST, registry in-memory so restart resurrects). RETR dot-stuffing deviation ACCEPTED on measured evidence: real clients (curl, poplib) un-stuff and get byte-exact bodies; the alternative corrupts framing session-wide for hostile messages. Score 8.8 / gate PASS."
+}

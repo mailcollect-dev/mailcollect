@@ -1,0 +1,360 @@
+{
+  "users": {
+    "alice": {
+      "id": "usr_mxplmdmk0000b23c7f6",
+      "email": "alice@mc.critic",
+      "password": "Mcalice#pw2026"
+    },
+    "bob": {
+      "id": "usr_mxplmdnu0000gdba042",
+      "email": "bob@mc.critic",
+      "password": "Mcbob#pw2026"
+    },
+    "carol": {
+      "id": "usr_mxplmdp50000lc2a0be",
+      "email": "carol@mc.critic",
+      "password": "Mccarol#pw2026"
+    },
+    "dana": {
+      "id": "usr_mxplmdqh0000q23857d",
+      "email": "dana@mc.critic",
+      "password": "Mcdana#pw2026"
+    },
+    "erik": {
+      "id": "usr_mxplmdrb0000veaadd3",
+      "email": "erik@mc.critic",
+      "password": "Mcerik#pw2026"
+    },
+    "dave": {
+      "id": "usr_mxplmdso000102b8bdf",
+      "email": "dave@mc.critic",
+      "password": "Mcdave#pw2026",
+      "disabled": 200
+    },
+    "eve": {
+      "id": "usr_mxplmdtz00015d21f6a",
+      "email": "eve@mc.critic",
+      "password": "Pässwörd-µ2026"
+    },
+    "admin": {
+      "email": "critic-admin@mc.critic",
+      "password": "Cr1tAdmin#2026",
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfbXhwbGxucTgwMDAwNDM0NTYwYyIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5NzM5MzM5NywiZXhwIjoxNzk3MzkzOTk3fQ.kQFP-u0Bb1m-wjrJnIYsT9xOEEeLgbDv5cvfRgjr7wY"
+    }
+  },
+  "rules": {
+    "forAlice": {
+      "id": "rule_mxplmdvu0001b1fdea9",
+      "kind": "allow",
+      "targets": [
+        {
+          "kind": "user",
+          "userId": "usr_mxplmdmk0000b23c7f6"
+        }
+      ],
+      "match": {
+        "logic": "ALL",
+        "conditions": [
+          {
+            "field": {
+              "kind": "subject"
+            },
+            "op": "contains",
+            "value": "FORALICE"
+          }
+        ]
+      },
+      "enabled": true
+    },
+    "forShared": {
+      "id": "rule_mxplmdw60001dddc4b3",
+      "kind": "allow",
+      "targets": [
+        {
+          "kind": "user",
+          "userId": "usr_mxplmdnu0000gdba042"
+        },
+        {
+          "kind": "user",
+          "userId": "usr_mxplmdqh0000q23857d"
+        }
+      ],
+      "match": {
+        "logic": "ALL",
+        "conditions": [
+          {
+            "field": {
+              "kind": "subject"
+            },
+            "op": "contains",
+            "value": "FORSHARED"
+          }
+        ]
+      },
+      "enabled": true
+    },
+    "forCarol": {
+      "id": "rule_mxplmdwl0001fa4250a",
+      "kind": "allow",
+      "targets": [
+        {
+          "kind": "user",
+          "userId": "usr_mxplmdp50000lc2a0be"
+        }
+      ],
+      "match": {
+        "logic": "ALL",
+        "conditions": [
+          {
+            "field": {
+              "kind": "subject"
+            },
+            "op": "contains",
+            "value": "FORCAROL"
+          }
+        ]
+      },
+      "enabled": true
+    },
+    "forErik": {
+      "id": "rule_mxplmdx00001h678e2a",
+      "kind": "allow",
+      "targets": [
+        {
+          "kind": "user",
+          "userId": "usr_mxplmdrb0000veaadd3"
+        }
+      ],
+      "match": {
+        "logic": "ALL",
+        "conditions": [
+          {
+            "field": {
+              "kind": "subject"
+            },
+            "op": "contains",
+            "value": "FORERIK"
+          }
+        ]
+      },
+      "enabled": true
+    },
+    "forDave": {
+      "id": "rule_mxplmdx60001j886e5e",
+      "kind": "allow",
+      "targets": [
+        {
+          "kind": "user",
+          "userId": "usr_mxplmdso000102b8bdf"
+        }
+      ],
+      "match": {
+        "logic": "ALL",
+        "conditions": [
+          {
+            "field": {
+              "kind": "subject"
+            },
+            "op": "contains",
+            "value": "FORDAVE"
+          }
+        ]
+      },
+      "enabled": true
+    }
+  },
+  "msgs": {},
+  "raws": {
+    "T1_dotstorm": {
+      "code": 250,
+      "msg": "OK: message msg_mxplme0n0001lb478ec accepted"
+    },
+    "T3_binary": {
+      "code": 250,
+      "msg": "OK: message msg_mxplme8d0001n4c27f1 accepted"
+    },
+    "T4_bareLF": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmeev0001q330625 accepted"
+    },
+    "T5_nofinalNL": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmekz0001sc9a334 accepted"
+    },
+    "SESS-1": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmer50001uc5e98f accepted"
+    },
+    "SESS-2": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmexo0001w1a63c6 accepted"
+    },
+    "SESS-3": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmf3r0001y91809a accepted"
+    },
+    "SESS-4": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmf9v0002059e902 accepted"
+    },
+    "TOP-big": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmfi600022a6ab17 accepted"
+    },
+    "FORSHARED-XY": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmfoq00024f79f79 accepted"
+    },
+    "FORCAROL-only": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmfuv0002648657f accepted"
+    },
+    "FORERIK-only": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmg10000287b7f57 accepted"
+    },
+    "FORALICE-ONLY": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmg740002a04939b accepted"
+    },
+    "PUBLIC-nobody": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmgd70002c807fca accepted"
+    },
+    "FORDAVE-disabled": {
+      "code": 250,
+      "msg": "OK: message msg_mxplmgjq0002eefc879 accepted"
+    }
+  },
+  "errors": [],
+  "adminLogin": "ok",
+  "aliceMsgs": [
+    {
+      "id": "msg_mxplmg740002a04939b",
+      "subject": "FORALICE-ONLY",
+      "size": 128
+    },
+    {
+      "id": "msg_mxplmfi600022a6ab17",
+      "subject": "FORALICE-TOP-big",
+      "size": 356
+    },
+    {
+      "id": "msg_mxplmf9v0002059e902",
+      "subject": "FORALICE-SESS-4",
+      "size": 126
+    },
+    {
+      "id": "msg_mxplmf3r0001y91809a",
+      "subject": "FORALICE-SESS-3",
+      "size": 127
+    },
+    {
+      "id": "msg_mxplmexo0001w1a63c6",
+      "subject": "FORALICE-SESS-2",
+      "size": 125
+    },
+    {
+      "id": "msg_mxplmer50001uc5e98f",
+      "subject": "FORALICE-SESS-1",
+      "size": 125
+    },
+    {
+      "id": "msg_mxplmekz0001sc9a334",
+      "subject": "FORALICE-T5 nofinalNL",
+      "size": 48
+    },
+    {
+      "id": "msg_mxplmeev0001q330625",
+      "subject": "FORALICE-T4 bareLF",
+      "size": 39
+    },
+    {
+      "id": "msg_mxplme8d0001n4c27f1",
+      "subject": "FORALICE-T3 binary",
+      "size": 394
+    },
+    {
+      "id": "msg_mxplme0n0001lb478ec",
+      "subject": "FORALICE-T1 dotstorm",
+      "size": 166
+    }
+  ],
+  "adminMsgs": [
+    {
+      "id": "msg_mxplmgjq0002eefc879",
+      "subject": "FORDAVE-disabled",
+      "size": 127
+    },
+    {
+      "id": "msg_mxplmgd70002c807fca",
+      "subject": "PUBLIC-nobody",
+      "size": 131
+    },
+    {
+      "id": "msg_mxplmg740002a04939b",
+      "subject": "FORALICE-ONLY",
+      "size": 128
+    },
+    {
+      "id": "msg_mxplmg10000287b7f57",
+      "subject": "FORERIK-only",
+      "size": 123
+    },
+    {
+      "id": "msg_mxplmfuv0002648657f",
+      "subject": "FORCAROL-only",
+      "size": 125
+    },
+    {
+      "id": "msg_mxplmfoq00024f79f79",
+      "subject": "FORSHARED-XY",
+      "size": 125
+    },
+    {
+      "id": "msg_mxplmfi600022a6ab17",
+      "subject": "FORALICE-TOP-big",
+      "size": 356
+    },
+    {
+      "id": "msg_mxplmf9v0002059e902",
+      "subject": "FORALICE-SESS-4",
+      "size": 126
+    },
+    {
+      "id": "msg_mxplmf3r0001y91809a",
+      "subject": "FORALICE-SESS-3",
+      "size": 127
+    },
+    {
+      "id": "msg_mxplmexo0001w1a63c6",
+      "subject": "FORALICE-SESS-2",
+      "size": 125
+    },
+    {
+      "id": "msg_mxplmer50001uc5e98f",
+      "subject": "FORALICE-SESS-1",
+      "size": 125
+    },
+    {
+      "id": "msg_mxplmekz0001sc9a334",
+      "subject": "FORALICE-T5 nofinalNL",
+      "size": 48
+    },
+    {
+      "id": "msg_mxplmeev0001q330625",
+      "subject": "FORALICE-T4 bareLF",
+      "size": 39
+    },
+    {
+      "id": "msg_mxplme8d0001n4c27f1",
+      "subject": "FORALICE-T3 binary",
+      "size": 394
+    },
+    {
+      "id": "msg_mxplme0n0001lb478ec",
+      "subject": "FORALICE-T1 dotstorm",
+      "size": 166
+    }
+  ]
+}

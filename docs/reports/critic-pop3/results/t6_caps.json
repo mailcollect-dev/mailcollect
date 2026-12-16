@@ -1,0 +1,47 @@
+{
+  "checks": [
+    {
+      "name": "conn 1 greeting",
+      "pass": true,
+      "detail": "+OK mailcollect POP3 server ready\r\n"
+    },
+    {
+      "name": "conn 2 greeting",
+      "pass": true,
+      "detail": "+OK mailcollect POP3 server ready\r\n"
+    },
+    {
+      "name": "conn 3 greeting",
+      "pass": true,
+      "detail": "+OK mailcollect POP3 server ready\r\n"
+    },
+    {
+      "name": "conn 4 greeting",
+      "pass": true,
+      "detail": "+OK mailcollect POP3 server ready\r\n"
+    },
+    {
+      "name": "conn 5 -> -ERR limit + close",
+      "pass": true,
+      "detail": "-ERR pop3 server at connection limit, closing\r\n"
+    },
+    {
+      "name": "after-limit existing 4 sessions fine (no crash)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "slot reuse after frees -> greeting again",
+      "pass": true,
+      "detail": "+OK mailcollect POP3 server ready\r\n"
+    },
+    {
+      "name": "idle timeout ~3s: -ERR connection idle + close",
+      "pass": true,
+      "detail": {
+        "dtMs": 3533,
+        "resp": "-ERR connection idle, closing connection"
+      }
+    }
+  ]
+}

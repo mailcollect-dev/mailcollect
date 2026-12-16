@@ -1,0 +1,111 @@
+{
+  "checks": [
+    {
+      "name": "login alice -> transaction",
+      "pass": true,
+      "detail": "+OK maildrop has 10 messages (1634 octets)"
+    },
+    {
+      "name": "login bob -> transaction",
+      "pass": true,
+      "detail": "+OK maildrop has 1 messages (125 octets)"
+    },
+    {
+      "name": "login carol -> transaction",
+      "pass": true,
+      "detail": "+OK maildrop has 1 messages (125 octets)"
+    },
+    {
+      "name": "login dana -> transaction",
+      "pass": true,
+      "detail": "+OK maildrop has 1 messages (125 octets)"
+    },
+    {
+      "name": "login erik -> transaction",
+      "pass": true,
+      "detail": "+OK maildrop has 1 messages (123 octets)"
+    },
+    {
+      "name": "alice sees 10",
+      "pass": true,
+      "detail": 10
+    },
+    {
+      "name": "bob sees FORSHARED only (1)",
+      "pass": true,
+      "detail": [
+        "msg_mxplmfoq00024f79f79"
+      ]
+    },
+    {
+      "name": "dana sees FORSHARED only (1)",
+      "pass": true,
+      "detail": [
+        "msg_mxplmfoq00024f79f79"
+      ]
+    },
+    {
+      "name": "carol sees FORCAROL only (1)",
+      "pass": true,
+      "detail": [
+        "msg_mxplmfuv0002648657f"
+      ]
+    },
+    {
+      "name": "erik sees FORERIK only (1)",
+      "pass": true,
+      "detail": [
+        "msg_mxplmg10000287b7f57"
+      ]
+    },
+    {
+      "name": "bob/dana share the same id; none see alice msg",
+      "pass": true,
+      "detail": {
+        "bob": [
+          "msg_mxplmfoq00024f79f79"
+        ],
+        "alice": 10
+      }
+    },
+    {
+      "name": "anonymous POP3 login refused",
+      "pass": true,
+      "detail": "-ERR login authentication failed"
+    },
+    {
+      "name": "shared FORSHARED msg never appears in alice mailbox",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "dana live session unaffected by bob DELE+QUIT",
+      "pass": true,
+      "detail": "+OK 1 125\r\n1 125\r\n."
+    },
+    {
+      "name": "dana NEW session still sees shared msg (registry is per-user)",
+      "pass": true,
+      "detail": [
+        "msg_mxplmfoq00024f79f79"
+      ]
+    },
+    {
+      "name": "bob NEW session no longer sees DELE+QUIT msg",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "PUBLIC-nobody msg not in any user POP3 mailbox",
+      "pass": true,
+      "detail": "no-op: PUBLIC id not in user lists (verify below)"
+    }
+  ],
+  "idsOf": {
+    "alice": 10,
+    "bob": 1,
+    "carol": 1,
+    "dana": 1,
+    "erik": 1
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "checks": [
+    {
+      "name": "curl RETR available",
+      "err": "Error: Command failed: curl -s --url pop3://127.0.0.1:1101 --user alice@mc.critic:Mcalice#pw2026 --request RETR 1 --output -"
+    },
+    {
+      "name": "python poplib RETR",
+      "out": "TARGET 1\r\nLEN 164\r\nHAS_LONE_DOT_LINE True\r\nHAS_DOTDOT_LINE True\r\nTAIL b'orm\\r\\nDate: Wed, 16 Dec 2026 10:00:00 +0100\\r\\n\\r\\nfirst\\r\\n.\\r\\n..\\r\\n...\\r\\n.tail-dot.\\r\\nmid .. double'\r\n"
+    }
+  ],
+  "storedTail": "m\r\nDate: Wed, 16 Dec 2026 10:00:00 +0100\r\n\r\nfirst\r\n.\r\n..\r\n...\r\n.tail-dot.\r\nmid .. double\r\n",
+  "storedLen": 166
+}
