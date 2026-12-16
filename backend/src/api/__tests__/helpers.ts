@@ -5,7 +5,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
 import { ErrorEnvelope, z, type ConditionGroup } from '@mailcollect/shared'
 import type { AppEnv, StoredMessageMeta } from '../../contracts.js'
 import { openStorage, type StorageHandles } from '../../storage/index.js'
@@ -24,7 +24,7 @@ export interface TestApi {
   close(): Promise<void>
 }
 
-export async function makeApi(opts: { noAdmin?: boolean; releaser?: Releaser } = {}): Promise<TestApi> {
+export async function makeApi(opts: { noAdmin?: boolean; releaser?: Releaser; logger?: FastifyBaseLogger } = {}): Promise<TestApi> {
   const dir = await mkdtemp(path.join(tmpdir(), 'mc-api-test-'))
   const storage = await openStorage(
     { dbUrl: 'test.db', dataDir: dir },
@@ -44,7 +44,12 @@ export async function makeApi(opts: { noAdmin?: boolean; releaser?: Releaser } =
     SMTP_AUTH: false,
     TZ: 'UTC',
   }
-  const bundle = await buildApp({ env, storage, ...(opts.releaser ? { releaser: opts.releaser } : {}) })
+  const bundle = await buildApp({
+    env,
+    storage,
+    ...(opts.releaser ? { releaser: opts.releaser } : {}),
+    ...(opts.logger ? { logger: opts.logger } : {}),
+  })
   let adminId = ''
   if (!opts.noAdmin) {
     const admin = await storage.users.getUserByEmail(ADMIN_EMAIL)
