@@ -12,6 +12,9 @@ const emit = defineEmits<{
   (e: 'star'): void
 }>()
 
+// search query for <mark> highlighting (empty outside search views)
+const { q } = useMessages()
+
 const time = computed(() => formatDate(props.message.receivedAt))
 const labels = computed(() =>
   (props.folderNames ? props.message.folderIds.map(id => props.folderNames?.[id]).filter(Boolean) : []))
@@ -41,16 +44,16 @@ const labels = computed(() =>
     <div class="min-w-0 flex-1">
       <div class="flex items-baseline gap-2">
         <span class="text-sm truncate flex-1" :class="message.read ? 'text-muted' : 'font-semibold text-default'">
-          {{ displayName(message.from) }}
+          <HighlightText :text="displayName(message.from)" :query="q" />
         </span>
         <span class="text-xs text-dimmed shrink-0">{{ time }}</span>
       </div>
       <div class="text-sm truncate" :class="message.read ? 'text-muted' : 'text-default'">
-        {{ message.subject || '(no subject)' }}
+        <HighlightText :text="message.subject || '(no subject)'" :query="q" />
         <UIcon v-if="message.hasAttachments" name="i-lucide-paperclip" class="size-3.5 inline text-dimmed" aria-label="has attachments" />
       </div>
       <div class="text-xs text-dimmed truncate flex items-center gap-2">
-        <span class="truncate">{{ message.snippet }}</span>
+        <span class="truncate"><HighlightText :text="message.snippet" :query="q" /></span>
         <span class="shrink-0">{{ formatSize(message.size) }}</span>
       </div>
       <div v-if="labels.length" class="flex gap-1 mt-1 flex-wrap">
@@ -61,7 +64,7 @@ const labels = computed(() =>
     <UButton
       :icon="message.starred ? 'i-lucide-star' : 'i-lucide-star'"
       size="xs"
-      class="shrink-0 self-start"
+      class="shrink-0 self-start min-h-7 min-w-7"
       :color="message.starred ? 'warning' : 'neutral'"
       :variant="message.starred ? 'solid' : 'ghost'"
       :aria-label="message.starred ? 'Unstar' : 'Star'"
