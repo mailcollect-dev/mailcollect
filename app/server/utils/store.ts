@@ -22,7 +22,10 @@ export function nextId(prefix: string): string {
 export function stateFor(userId: string, messageId: string): UserState {
   const d = db()
   const perUser = (d.states[userId] ??= {})
-  return (perUser[messageId] ??= { read: false, deleted: false, starred: false, folderIds: [] })
+  // L3 parity: fresh per-user state starts with Inbox membership (the real
+  // backend's ingest grants it) so folder-ids REPLACE semantics can move a
+  // message out of the Inbox view.
+  return (perUser[messageId] ??= { read: false, deleted: false, starred: false, folderIds: [`f_${userId}_inbox`] })
 }
 
 export function visibleMessages(userId: string): StoredMessage[] {

@@ -103,10 +103,15 @@ async function subjectOf(id: string | null): Promise<string> {
 
 // create
 const createOpen = ref(false)
-const cForm = reactive({ url: '', secret: '', boundKind: 'rule', boundId: '', attempts: 5, enabled: true })
+// nits N4: default binding = 'anonymous', a complete WebhookBoundTarget on its
+// own (rule/user/group kinds also need a target id). The FIRST Create click can
+// therefore never be a schema 422 once the URL is filled in.
+const cForm = reactive({ url: '', secret: '', boundKind: 'anonymous', boundId: '', attempts: 5, enabled: true })
 const cError = ref('')
 async function doCreate() {
   cError.value = ''
+  if (!cForm.url.trim()) { cError.value = 'Target URL is required'; return }
+  if (cForm.boundKind !== 'anonymous' && !cForm.boundId) { cError.value = 'Pick the bound target for the selected kind'; return }
   try {
     await apiFetch('/api/v1/admin/webhooks', {
       method: 'POST',
@@ -120,7 +125,7 @@ async function doCreate() {
     })
     toast.add({ title: 'Webhook created', color: 'success' })
     createOpen.value = false
-    Object.assign(cForm, { url: '', secret: '', boundKind: 'rule', boundId: '', attempts: 5, enabled: true })
+    Object.assign(cForm, { url: '', secret: '', boundKind: 'anonymous', boundId: '', attempts: 5, enabled: true })
     await load()
   } catch (e) { cError.value = errMessage(e) }
 }
@@ -213,12 +218,12 @@ async function doDelete() {
       <template #body>
         <div class="space-y-3">
           <UAlert v-if="cError" color="error" variant="subtle" :title="cError" />
-          <UFormField label="Target URL"><UInput v-model="cForm.url" placeholder="https://hooks.example.dev/ingest" class="w-full" /></UFormField>
+          <UFormField label="Target URL" required><UInput v-model="cForm.url" placeholder="https://hooks.example.dev/ingest" class="w-full" /></UFormField>
           <UFormField label="HMAC secret (optional)"><UInput v-model="cForm.secret" type="password" class="w-full" /></UFormField>
-          <UFormField label="Bound target kind">
+          <UFormField label="Bound target kind" required help="Anonymous works on its own; the other kinds also need a target picked below.">
             <USelect v-model="cForm.boundKind" id="wh-bound-kind" :items="kindItems" value-key="value" label-key="label" class="w-full" />
           </UFormField>
-          <UFormField v-if="cForm.boundKind !== 'anonymous'" label="Bound target">
+          <UFormField v-if="cForm.boundKind !== 'anonymous'" label="Bound target" required>
             <USelectMenu v-model="cForm.boundId" id="wh-bound-target" :items="targetItems" value-key="value" label-key="label" placeholder="choose…" class="w-full" />
           </UFormField>
           <UFormField label="Max delivery attempts (1–20)">

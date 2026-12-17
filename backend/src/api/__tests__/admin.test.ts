@@ -77,6 +77,50 @@ describe('admin routes', () => {
     expectEnvelope(await call(a.app, 'PATCH', '/api/v1/admin/rules/nope', { token: tok, body: { enabled: false } }), 404, 'NOT_FOUND')
   })
 
+  // nits N3 (integ critic run-2): the admin create/edit request schemas are
+  // z.strictObject (same posture as AdminSettingsPatch) — a key the contract
+  // never had (e.g. `name` on a rule) must 422, not be silently dropped.
+  it('strict admin contracts: unknown keys 422 on rule/user/group/webhook create+edit', async () => {
+    const { a, tok } = await adminApi()
+    api = a
+    const ruleBody = {
+      kind: 'allow', targets: [{ kind: 'anonymous' }],
+      match: { logic: 'ALL', conditions: [{ field: { kind: 'from' }, op: 'contains', value: 'x' }] },
+    }
+    // the critic's exact repro: a `name` key on rule create
+    expectEnvelope(await call(a.app, 'POST', '/api/v1/admin/rules', { token: tok, body: { ...ruleBody, name: 'my nice rule' } }), 422, 'VALIDATION')
+    expectEnvelope(await call(a.app, 'PATCH', '/api/v1/admin/rules/nope', { token: tok, body: { enabled: true } }), 404, 'NOT_FOUND') // valid body reaches handler -> 404
+    const rule = await call(a.app, 'POST', '/api/v1/admin/rules', { token: tok, body: ruleBody })
+    expect(rule.statusCode).toBe(201)
+    const ruleId = (rule.json() as { id: string }).id
+    expectEnvelope(await call(a.app, 'PATCH', `/api/v1/admin/rules/${ruleId}`, { token: tok, body: { color: 'blue' } }), 422, 'VALIDATION')
+    // users: unknown key 422; role is a real contract field now
+    expectEnvelope(await call(a.app, 'POST', '/api/v1/admin/users', {
+      token: tok, body: { email: 'strict@api.test', password: 'strict-pass-123', isAdmin: true },
+    }), 422, 'VALIDATION')
+    const roleUser = await call(a.app, 'POST', '/api/v1/admin/users', {
+      token: tok, body: { email: 'roled@api.test', password: 'roled-pass-123', role: 'admin' },
+    })
+    expect(roleUser.statusCode, JSON.stringify(roleUser.json())).toBe(201)
+    expect((roleUser.json() as { role: string }).role).toBe('admin')
+    const u = await makeUser(a, 'patchme@api.test')
+    expectEnvelope(await call(a.app, 'PATCH', `/api/v1/admin/users/${u.id}`, { token: tok, body: { name: 'ok', nick: 'nope' } }), 422, 'VALIDATION')
+    // groups
+    expectEnvelope(await call(a.app, 'POST', '/api/v1/admin/groups', { token: tok, body: { name: 'strict-g', memberIds: [], icon: 'star' } }), 422, 'VALIDATION')
+    const grp = await call(a.app, 'POST', '/api/v1/admin/groups', { token: tok, body: { name: 'strict-g', memberIds: [] } })
+    expect(grp.statusCode).toBe(201)
+    expectEnvelope(await call(a.app, 'PATCH', `/api/v1/admin/groups/${(grp.json() as { id: string }).id}`, { token: tok, body: { color: 'red' } }), 422, 'VALIDATION')
+    // webhooks
+    expectEnvelope(await call(a.app, 'POST', '/api/v1/admin/webhooks', {
+      token: tok, body: { url: 'http://127.0.0.1:9/ho', boundTarget: { kind: 'anonymous' }, events: ['mail'] },
+    }), 422, 'VALIDATION')
+    const wh = await call(a.app, 'POST', '/api/v1/admin/webhooks', {
+      token: tok, body: { url: 'http://127.0.0.1:9/ho', boundTarget: { kind: 'anonymous' } },
+    })
+    expect(wh.statusCode, JSON.stringify(wh.json())).toBe(201)
+    expectEnvelope(await call(a.app, 'PATCH', `/api/v1/admin/webhooks/${(wh.json() as { id: string }).id}`, { token: tok, body: { retryMs: 1000 } }), 422, 'VALIDATION')
+  })
+
   it('users CRUD: create 201 (no hash leak), duplicate 409, patch, disable semantics, self-target guards', async () => {
     const { a, tok } = await adminApi()
     api = a

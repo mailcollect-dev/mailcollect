@@ -146,14 +146,19 @@ export type WsEvent = z.infer<typeof WsEvent>
 export { z } from 'zod'
 
 // ---------- admin user CRUD ----------
-export const UserCreateRequest = z.object({
+// STRICT (nits N3, same posture as AdminSettingsPatch): an unknown key on an
+// admin create/edit route 422s instead of being silently dropped. `role` is an
+// explicit contract field here (the mock always accepted it and the admin UI
+// sends it; the backend previously ignored it — now honoured).
+export const UserCreateRequest = z.strictObject({
   email: z.string().email(),
   name: z.string().min(1).max(100).optional(),
   password: z.string().min(8).max(500), // assumption: 8-char floor, notes only mandate argon2id hashing
+  role: z.enum(['admin', 'user']).optional(), // default 'user'
 })
 export type UserCreateRequest = z.infer<typeof UserCreateRequest>
 
-export const UserUpdateRequest = z.object({
+export const UserUpdateRequest = z.strictObject({
   email: z.string().email().optional(),
   name: z.string().min(1).max(100).nullable().optional(),
   role: z.enum(['admin', 'user']).optional(),
@@ -163,20 +168,20 @@ export const UserUpdateRequest = z.object({
 export type UserUpdateRequest = z.infer<typeof UserUpdateRequest>
 
 // ---------- admin group CRUD ----------
-export const GroupCreateRequest = z.object({
+export const GroupCreateRequest = z.strictObject({
   name: z.string().min(1).max(100),
   memberIds: z.array(z.string()).default([]),
 })
 export type GroupCreateRequest = z.infer<typeof GroupCreateRequest>
 
-export const GroupUpdateRequest = z.object({
+export const GroupUpdateRequest = z.strictObject({
   name: z.string().min(1).max(100).optional(),
   memberIds: z.array(z.string()).optional(), // full replace when present
 })
 export type GroupUpdateRequest = z.infer<typeof GroupUpdateRequest>
 
 // ---------- admin visibility-rule CRUD ----------
-export const VisibilityRuleCreateRequest = z.object({
+export const VisibilityRuleCreateRequest = z.strictObject({
   kind: z.enum(['allow', 'deny']),
   targets: z.array(RuleTarget).min(1),
   match: ConditionGroup,
@@ -184,7 +189,7 @@ export const VisibilityRuleCreateRequest = z.object({
 })
 export type VisibilityRuleCreateRequest = z.infer<typeof VisibilityRuleCreateRequest>
 
-export const VisibilityRuleUpdateRequest = z.object({
+export const VisibilityRuleUpdateRequest = z.strictObject({
   kind: z.enum(['allow', 'deny']).optional(),
   targets: z.array(RuleTarget).min(1).optional(),
   match: ConditionGroup.optional(),
@@ -202,7 +207,7 @@ export const WebhookBoundTarget = z.discriminatedUnion('kind', [
 ])
 export type WebhookBoundTarget = z.infer<typeof WebhookBoundTarget>
 
-export const WebhookCreateRequest = z.object({
+export const WebhookCreateRequest = z.strictObject({
   url: z.string().url().refine(
     (u) => u.startsWith('http://') || u.startsWith('https://'),
     { message: 'webhook url must be http(s)' }, // z.url() admits any scheme; delivery is HTTP-only
@@ -214,7 +219,7 @@ export const WebhookCreateRequest = z.object({
 })
 export type WebhookCreateRequest = z.infer<typeof WebhookCreateRequest>
 
-export const WebhookUpdateRequest = z.object({
+export const WebhookUpdateRequest = z.strictObject({
   url: z.string().url().refine(
     (u) => u.startsWith('http://') || u.startsWith('https://'),
     { message: 'webhook url must be http(s)' },

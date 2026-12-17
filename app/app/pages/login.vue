@@ -1,6 +1,8 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'auth' })
 
+import { safeNextPath } from '#shared/utils/next'
+
 const { login } = useSession()
 // L2: quick-fill + anonymous link are mock-instance affordances.
 const proxyMode = useState<boolean>('proxy-mode', () => false)
@@ -18,7 +20,9 @@ async function submit() {
   try {
     const user = await login(email.value, password.value)
     toast.add({ title: `Signed in as ${user.email}`, color: 'success' })
-    const next = typeof route.query.next === 'string' ? route.query.next : '/inbox'
+    // nits N1: ?next= round-trips through any recovery path (safe: same-site
+    // absolute paths only).
+    const next = safeNextPath(route.query.next) ?? '/inbox'
     await navigateTo(next)
   } catch (e) {
     error.value = (e as Error).message

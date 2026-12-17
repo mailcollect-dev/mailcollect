@@ -1,18 +1,8 @@
-import { z } from 'zod'
-import {
-  ConditionGroup as ConditionGroupSchema, RuleTarget, type VisibilityRule,
-} from '@mailcollect/shared'
+import { VisibilityRuleUpdateRequest, RuleTarget, type VisibilityRule } from '@mailcollect/shared'
 import { audit, requireAdmin } from '../../../../../utils/auth'
 import { fail, parseBody } from '../../../../../utils/http'
 import { db } from '../../../../../utils/store'
 import { emitLive } from '../../../../../utils/live'
-
-const RulePatch = z.object({
-  kind: z.enum(['allow', 'deny']).optional(),
-  targets: z.array(RuleTarget).min(1).optional(),
-  match: ConditionGroupSchema.optional(),
-  enabled: z.boolean().optional(),
-})
 
 export default defineEventHandler(async (event) => {
   if (await proxyToBackend(event)) return
@@ -21,7 +11,8 @@ export default defineEventHandler(async (event) => {
   const d = db()
   const rule = d.rules.find(r => r.id === id)
   if (!rule) fail('NOT_FOUND', 'Rule not found')
-  const body = await parseBody(event, RulePatch)
+  // nits N3: shared STRICT contract (unknown keys 422, backend parity)
+  const body = await parseBody(event, VisibilityRuleUpdateRequest)
   if (body.targets) {
     for (const t of body.targets) {
       if (t.kind === 'user' && !d.users.some(u => u.id === t.userId && u.id !== 'anonymous')) {

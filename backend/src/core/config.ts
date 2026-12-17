@@ -41,6 +41,11 @@ const EnvSchema = z.object({
   // single-hop app server (the app appends the real client IP). Leaving it off
   // (default) keeps socket-IP bucketing so a direct client cannot split the
   // limiter by spoofing XFF.
+  // CAVEAT (nits N2): when ON, the FIRST XFF entry is fully client-supplied on
+  // that hop — a client rotating XFF can mint unlimited limiter buckets. ON is
+  // safe ONLY when the sole ingress is the trusted app proxy, which ALWAYS sets
+  // XFF itself (app/server/utils/backendProxy.ts); never enable it with the
+  // backend directly exposed. Pairing note in docs/DEPLOYMENT.md.
   MC_TRUST_PROXY: booleanish.default(false),
 })
 

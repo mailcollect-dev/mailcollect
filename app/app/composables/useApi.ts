@@ -38,7 +38,16 @@ export function refreshSessionOnce(): Promise<boolean> {
   if (!refreshInflight) {
     refreshInflight = (async () => {
       try {
-        const res = await $fetch<SessionUserPatch>('/api/v1/auth/refresh', {
+        // nits N1: this now also runs during SSR (deep link with an expired
+        // mc_at): useRequestFetch forwards the incoming cookie to the nitro
+        // handler AND relays the backend's Set-Cookie onto the document
+        // response, so the browser receives the rotated mc_at/mc_rt pair and
+        // the middleware can re-check the session WITHOUT a /login bounce.
+        let post = $fetch
+        if (import.meta.server) {
+          try { post = useRequestFetch() } catch { return false }
+        }
+        const res = await post<SessionUserPatch>('/api/v1/auth/refresh', {
           method: 'POST',
           credentials: 'include',
         })

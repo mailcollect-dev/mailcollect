@@ -54,7 +54,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
         email: body.email,
         password: body.password,
         name: body.name ?? null,
-        role: 'user',
+        role: body.role ?? 'user', // nits N3: role is a contract field now (was silently ignored)
       })
       await storage.folders.ensureSystemFolders(created.id)
       await storage.admin.logAudit({ actorUserId: viewer.userId, action: 'user.create', targetType: 'user', targetId: created.id, detail: { email: created.email } })

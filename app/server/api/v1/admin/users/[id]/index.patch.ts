@@ -1,16 +1,9 @@
-import { z } from 'zod'
 import type { MockUserRef } from '#shared/types'
+import { UserUpdateRequest } from '@mailcollect/shared'
 import { audit, requireAdmin } from '../../../../../utils/auth'
 import { fail, parseBody } from '../../../../../utils/http'
 import { db } from '../../../../../utils/store'
 import { toUserRef } from '../../../../../utils/mappers'
-
-const PatchUser = z.object({
-  name: z.string().min(1).max(120).nullable().optional(),
-  role: z.enum(['admin', 'user']).optional(),
-  enabled: z.boolean().optional(),
-  password: z.string().min(8).max(500).optional(),
-})
 
 export default defineEventHandler(async (event) => {
   if (await proxyToBackend(event)) return
@@ -19,7 +12,14 @@ export default defineEventHandler(async (event) => {
   const d = db()
   const user = d.users.find(u => u.id === id && u.id !== 'anonymous')
   if (!user) fail('NOT_FOUND', 'User not found')
-  const body = await parseBody(event, PatchUser)
+  // nits N3: shared STRICT contract (unknown keys 422, backend parity)
+  const body = await parseBody(event, UserUpdateRequest)
+  if (body.email !== undefined && body.email !== user.email) {
+    if (d.users.some(u => u.id !== id && u.email.toLowerCase() === body.email!.toLowerCase())) {
+      fail('CONFLICT', 'An account with that email already exists')
+    }
+    user.email = body.email
+  }
   const admins = d.users.filter(u => u.role === 'admin' && u.enabled)
   const losingAdmin = user.role === 'admin' && (body.role === 'user' || body.enabled === false)
   if (losingAdmin && admins.length <= 1) fail('CONFLICT', 'Instance must keep at least one enabled admin')

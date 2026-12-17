@@ -434,7 +434,10 @@ export function createSeedDb(): Db {
         read: (idx + (u.id === 'u_alice' ? 1 : 0)) % 3 !== 0,
         deleted: false,
         starred: [2, 7, 15, 29].includes(idx),
-        folderIds: [],
+        // L3 parity with the real backend: ingest grants Inbox membership, so
+        // the Inbox VIEW is membership-based and a folder-ids REPLACE (move)
+        // that drops the Inbox id leaves the Inbox view (not just "archive").
+        folderIds: [`f_${u.id}_inbox`],
       }
     })
     // archived + deleted samples
