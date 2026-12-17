@@ -38,7 +38,13 @@ async function loadMessage(id: string) {
   }
 }
 
-watch(() => props.id, id => void loadMessage(id), { immediate: true })
+// NB: not fetched during setup on the server — this watch is never awaited
+// into the SSR payload anyway (no useAsyncData), and firing it in SSR leaked
+// [NUXT_E1001] logs when the render closed before the await resumed
+// (critic-app-3 F10 residual). Loading starts after mount so the client's
+// first render matches the server HTML (no hydration mismatch).
+watch(() => props.id, id => void loadMessage(id))
+onMounted(() => void loadMessage(props.id))
 
 const tabDefs: Array<{ id: MessageTab; label: string; icon: string }> = [
   { id: 'html', label: 'HTML', icon: 'i-lucide-globe' },
@@ -90,12 +96,12 @@ async function doArchive() {
         title: 'Archived',
         color: 'success',
         timeout: 8000,
-        action: {
+        actions: [{
           label: 'Undo',
           color: 'neutral',
           variant: 'soft',
           onClick: () => void undoArchive(id, prev),
-        },
+        }],
       })
     }
     emit('archived')

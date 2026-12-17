@@ -120,7 +120,7 @@ function archivedToast(id: string, prevFolderIds: string[]) {
     title: 'Archived',
     color: 'success',
     timeout: 8000,
-    action: { label: 'Undo', color: 'neutral', variant: 'soft', onClick: () => void undoArchive(id, prevFolderIds) },
+    actions: [{ label: 'Undo', color: 'neutral', variant: 'soft', onClick: () => void undoArchive(id, prevFolderIds) }],
   })
 }
 
@@ -163,6 +163,7 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
         size="xs" variant="ghost" color="neutral"
         :icon="prefs.threadingEnabled ? 'i-lucide-git-merge' : 'i-lucide-list'"
         :label="prefs.threadingEnabled ? 'Threaded' : 'Flat'"
+        class="min-h-7"
         :title="`Toggle threading (t)`"
         @click="toggleThreads"
       />
@@ -183,7 +184,7 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
       />
       <UButton
         size="xs" variant="ghost" color="neutral" icon="i-lucide-key-round"
-        aria-label="Keyboard shortcuts" class="ml-auto" @click="shortcutsOpen = true"
+        aria-label="Keyboard shortcuts" class="ml-auto min-h-7 min-w-7" @click="shortcutsOpen = true"
       />
     </div>
 
