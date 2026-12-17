@@ -384,7 +384,7 @@ const themes: Array<{ value: ThemePref; label: string }> = [
           <UFormField v-if="d.actionTypes.includes('moveTo')" label="Labels to add">
             <USelectMenu
               v-model="d.moveToFolderIds"
-              id="filter-move-labels"
+              id="filter-add-labels"
               :items="folderItems"
               value-key="value"
               label-key="label"
