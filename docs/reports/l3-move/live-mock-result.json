@@ -1,0 +1,15 @@
+{
+  "verdict": "pass",
+  "steps": [
+    "logged in via quick-fill (Admin)",
+    "created folder 'Proj X' via sidebar",
+    "switched to flat list",
+    "single move: \"Payment succeeded: $1,249.00\" evicted from Inbox optimistically",
+    "undo restored the message to Inbox",
+    "multi-select: one summary toast \"Moved 2 messages to Proj X\", both rows evicted",
+    "Proj X view shows both moved messages (server-side, after reload)",
+    "API confirms Proj X (f_u_admin_0002) holds exactly 2: Payment succeeded: $1,249.00 | 🧪 Test e-mail: naïve café — Ω “smart quotes” ∑",
+    "0 pageerrors / console errors"
+  ],
+  "issues": []
+}

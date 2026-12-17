@@ -7,7 +7,7 @@ import type { MessageTab } from '#shared/types'
 import { formatFullDate, formatSize, displayName } from '#shared/utils/format'
 
 const msgs = useMessages()
-const { refresh: refreshFolders } = useFolders()
+const { refresh: refreshFolders, moveDestinations } = useFolders()
 const { prefs, setTab } = usePrefs()
 const toast = useToast()
 
@@ -120,6 +120,47 @@ async function undoArchive(id: string, prevFolderIds: string[]) {
   }
 }
 
+// 'Move to folder' — REPLACE membership (PATCH state folderIds). Deliberately
+// separate from Archive (additive) and the settings 'Add label' filters.
+const moveSel = ref<string[]>([])
+
+function targetLabel(ids: string[]): string {
+  if (ids.length === 1) return moveDestinations.value.find(f => f.value === ids[0])?.label ?? ids[0]
+  return `${ids.length} folders`
+}
+
+async function doMove() {
+  if (!detail.value || !moveSel.value.length) return
+  const id = detail.value.id
+  const prev = [...detail.value.folderIds] // capture BEFORE the patch (undo contract)
+  const targets = [...moveSel.value]
+  try {
+    await msgs.moveToFolders(id, targets)
+    detail.value = { ...detail.value, folderIds: targets }
+    moveSel.value = []
+    toast.add({
+      title: `Moved to ${targetLabel(targets)}`,
+      color: 'success',
+      timeout: 8000,
+      actions: [{ label: 'Undo', color: 'neutral', variant: 'soft', onClick: () => void undoMove(id, prev) }],
+    })
+    void refreshFolders()
+  } catch (e) {
+    toast.add({ title: 'Move failed', description: errMessage(e), color: 'error' })
+  }
+}
+
+async function undoMove(id: string, prevFolderIds: string[]) {
+  try {
+    await msgs.restoreFolders(id, prevFolderIds)
+    await refreshFolders()
+    if (detail.value?.id === id) detail.value = { ...detail.value, folderIds: prevFolderIds }
+    toast.add({ title: 'Move undone', color: 'info' })
+  } catch (e) {
+    toast.add({ title: 'Undo failed', description: errMessage(e), color: 'error' })
+  }
+}
+
 async function doDelete() {
   if (!detail.value) return
   try {
@@ -198,6 +239,34 @@ async function markUnread() {
             <UIcon :name="t.icon" class="size-4" /> {{ t.label }}
           </button>
           <span class="ml-auto text-xs text-dimmed hidden sm:inline">last-used tab remembered</span>
+        </div>
+
+        <!-- 'Move to folder': REPLACE membership picker — its own row so the
+             meta/tab rows never widen on small screens (harness 390px gate) -->
+        <div class="flex items-center gap-1.5 mt-2 flex-wrap">
+          <span class="text-xs text-dimmed flex items-center gap-1">
+            <UIcon name="i-lucide-folder-input" class="size-3.5" /> Move to folder:
+          </span>
+          <USelectMenu
+            v-model="moveSel"
+            :items="moveDestinations"
+            value-key="value"
+            label-key="label"
+            multiple
+            size="xs"
+            placeholder="Choose destination…"
+            aria-label="Move to folder"
+            class="w-44"
+            data-testid="move-picker"
+          />
+          <UButton
+            size="xs" color="primary" variant="soft"
+            label="Move"
+            :disabled="!moveSel.length"
+            data-testid="move-apply"
+            title="Move this message to the chosen folder(s) — replaces its folder membership"
+            @click="doMove"
+          />
         </div>
       </div>
 

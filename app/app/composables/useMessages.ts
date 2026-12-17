@@ -19,8 +19,17 @@ export function useMessages() {
   const newCount = useState<number>('msg-new', () => 0)
 
   const { prefs } = usePrefs()
-  const { archiveId } = useFolders()
+  const { archiveId, inboxId } = useFolders()
   const threading = computed(() => prefs.value.threadingEnabled && q.value === '')
+
+  // multi-selection for batch actions (Move to folder toolbar); message ids
+  const checkedIds = useState<string[]>('msg-checked', () => [])
+  function toggleChecked(id: string) {
+    checkedIds.value = checkedIds.value.includes(id)
+      ? checkedIds.value.filter(x => x !== id)
+      : [...checkedIds.value, id]
+  }
+  function clearChecked() { checkedIds.value = [] }
 
   async function load() {
     loading.value = true
@@ -170,6 +179,58 @@ export function useMessages() {
     await load()
   }
 
+  /** batch undo: restore every captured set, then ONE list refetch */
+  async function restoreFoldersAll(entries: Array<{ id: string; folderIds: string[] }>) {
+    for (const e of entries) {
+      await apiFetch<MessageSummary>(`/api/v1/messages/${e.id}/state`, { method: 'PATCH', body: { folderIds: e.folderIds } })
+    }
+    await load()
+  }
+
+  /**
+   * Would the message still appear in the folder view we are currently
+   * showing after the membership replace? Mirrors the server's scoping
+   * (mock utils/query scopedMessages == real message.store): the inbox view
+   * requires Inbox membership and excludes Archive; archive/user views are
+   * membership-based; the starred view follows the star FLAG, not folder ids;
+   * searches are not folder-scoped.
+   */
+  function staysInView(nextFolderIds: string[], starred: boolean): boolean {
+    if (q.value) return true
+    const f = folder.value
+    if (f === 'inbox') return nextFolderIds.includes(inboxId.value) && !nextFolderIds.includes(archiveId.value)
+    if (f === 'archive') return nextFolderIds.includes(archiveId.value)
+    if (f === 'starred') return starred
+    return nextFolderIds.includes(f) // user-label view (folder id)
+  }
+
+  /**
+   * 'Move to folder' — REPLACE semantics: PATCH folderIds sets the message's
+   * exact folder membership (server: PATCH /messages/:id/state). Distinct from
+   * archive() (additive Archive membership) and the settings 'Add label'
+   * filters. Optimistic: recompute local membership and evict the row when the
+   * new set leaves the current folder view (same machinery as archive()).
+   * Callers capture the previous folderIds themselves (list row or detail)
+   * before calling and offer Undo via restoreFolders/restoreFoldersAll.
+   */
+  async function moveToFolders(id: string, folderIds: string[]): Promise<void> {
+    const cur = findItem(id)
+    const prev = cur ? [...cur.folderIds] : null
+    if (cur) {
+      mutate(id, m => ({ ...m, folderIds }))
+      if (!staysInView(folderIds, cur.starred)) removeFromLists(id)
+    }
+    try {
+      await apiFetch<MessageSummary>(`/api/v1/messages/${id}/state`, { method: 'PATCH', body: { folderIds } })
+    } catch (e) {
+      if (cur) {
+        mutate(id, m => ({ ...m, folderIds: prev! }))
+        await load().catch(() => {})
+      }
+      throw new Error(errMessage(e))
+    }
+  }
+
   async function remove(id: string) {
     items.value = items.value.filter(m => m.id !== id)
     threads.value = threads.value
@@ -196,6 +257,7 @@ export function useMessages() {
   return {
     folder, q, items, threads, loading, error, total, newCount, threading,
     load, findItem, orderedIds, onIngested,
-    localUpdate, toggleStar, setRead, archive, restoreFolders, remove,
+    checkedIds, toggleChecked, clearChecked,
+    localUpdate, toggleStar, setRead, archive, restoreFolders, restoreFoldersAll, moveToFolders, remove,
   }
 }

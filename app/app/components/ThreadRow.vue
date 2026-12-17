@@ -9,6 +9,17 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (e: 'select', id: string): void; (e: 'toggle'): void }>()
 
+const { checkedIds, toggleChecked } = useMessages()
+const threadIds = computed(() => props.thread.messages.map(m => m.id))
+const allChecked = computed(() =>
+  threadIds.value.length > 0 && threadIds.value.every(id => checkedIds.value.includes(id)))
+function toggleThreadChecked() {
+  const target = !allChecked.value // unchecked -> check all members; else clear them
+  for (const id of threadIds.value) {
+    if (checkedIds.value.includes(id) !== target) toggleChecked(id)
+  }
+}
+
 const latest = computed(() => props.thread.messages[props.thread.messages.length - 1])
 const participants = computed(() => {
   const seen = new Set<string>()
@@ -24,6 +35,13 @@ const participants = computed(() => {
       :class="expanded ? 'bg-elevated/40' : ''"
       @click="emit('toggle')"
     >
+      <span class="shrink-0" data-testid="thread-check" @click.stop @keydown.enter.stop>
+        <UCheckbox
+          :model-value="allChecked"
+          :aria-label="`Select thread: ${thread.subject || '(no subject)'}`"
+          @update:model-value="toggleThreadChecked()"
+        />
+      </span>
       <UIcon :name="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="size-4 text-dimmed shrink-0" />
       <UIcon name="i-lucide-messages-square" class="size-4 text-dimmed shrink-0" />
       <span class="text-sm truncate flex-1" :class="thread.unreadCount ? 'font-semibold' : 'text-muted'">
@@ -44,6 +62,13 @@ const participants = computed(() => {
         @click="emit('select', m.id)"
         @keydown.enter="emit('select', m.id)"
       >
+        <span class="shrink-0" data-testid="thread-msg-check" @click.stop @keydown.enter.stop>
+          <UCheckbox
+            :model-value="checkedIds.includes(m.id)"
+            :aria-label="`Select message: ${m.subject || '(no subject)'}`"
+            @update:model-value="toggleChecked(m.id)"
+          />
+        </span>
         <span class="size-1.5 rounded-full shrink-0" :class="m.read ? 'bg-transparent' : 'bg-primary'" />
         <span class="w-28 truncate text-muted shrink-0">{{ displayName(m.from) }}</span>
         <span class="flex-1 truncate text-muted">{{ m.snippet }}</span>

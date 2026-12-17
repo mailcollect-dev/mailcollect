@@ -13,7 +13,9 @@ const emit = defineEmits<{
 }>()
 
 // search query for <mark> highlighting (empty outside search views)
-const { q } = useMessages()
+const { q, checkedIds, toggleChecked } = useMessages()
+// multi-selection for batch actions (Move to folder toolbar)
+const checked = computed(() => checkedIds.value.includes(props.message.id))
 
 const time = computed(() => formatDate(props.message.receivedAt))
 const labels = computed(() =>
@@ -32,6 +34,20 @@ const labels = computed(() =>
     @click="emit('select')"
     @keydown.enter="emit('select')"
   >
+    <!-- batch-selection checkbox: must NOT open the row (click/keys stopped) -->
+    <span
+      class="shrink-0 self-center"
+      data-testid="msg-check"
+      @click.stop
+      @keydown.enter.stop
+      @keydown.space.stop
+    >
+      <UCheckbox
+        :model-value="checked"
+        :aria-label="`Select message: ${message.subject || '(no subject)'}`"
+        @update:model-value="toggleChecked(message.id)"
+      />
+    </span>
     <div class="flex flex-col items-center gap-1 pt-0.5 w-8 shrink-0">
       <UAvatar :name="initials(message.from)" size="sm" :class="message.read ? 'grayscale' : ''" />
       <span

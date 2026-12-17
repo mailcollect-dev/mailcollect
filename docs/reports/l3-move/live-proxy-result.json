@@ -1,0 +1,19 @@
+{
+  "verdict": "pass",
+  "steps": [
+    "form-login e3@mc.test against REAL backend through the nitro proxy",
+    "Inbox shows the SMTP-seeded 'l3-move-target' (badge=6)",
+    "created folder 'Proj X' via sidebar (backend /folders)",
+    "move applied: target evicted from Inbox view",
+    "sidebar counts: Inbox 6 -> 5, Proj X badge = 1",
+    "Proj X folder view shows the moved message (server truth)",
+    "undo restored the message to Inbox (badge back to 6)",
+    "real backend confirms Proj X empty again after undo (PATCH replace + restore landed)",
+    "0 pageerrors / 0 novel console errors (3 baseline-noise console items, see control-proxy.mjs)"
+  ],
+  "issues": [
+    "console: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "console: WebSocket connection to 'ws://127.0.0.1:3118/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "console: WebSocket connection to 'ws://127.0.0.1:3118/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426"
+  ]
+}

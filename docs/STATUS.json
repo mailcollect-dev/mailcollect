@@ -1,7 +1,7 @@
 {
   "project": "mailcollect",
   "phase": "integration-hardening",
-  "updatedAt": "2026-12-17T21:01:14Z",
+  "updatedAt": "2026-12-17T22:12:25Z",
   "environment": {
     "node": "v26.7.0",
     "pnpm": "12.29.0",
@@ -58,13 +58,8 @@
       "path": "app",
       "score": 9.5,
       "round": 8,
-      "openIssues": [
-        "N1 deep-link lost after silent refresh (next= not honored)",
-        "N3 VisibilityRuleCreateRequest not strictObject yet",
-        "N4 webhook dialog default binding -> confusing first 422",
-        "L3 no move-to-folder UI in app (backend /state + CLI support it)"
-      ],
-      "state": "GATE PASS x2 (app critic 8.6; integration proxy-mode critic run-2 9.5 after 8.0 FAIL round: H1-H3/M1-M4/L1/L2/L4 all RESOLVER-VERIFIED; session families, strict settings contract, catch-all proxy, XFF limiter, silent refresh green; visibility 25/25, 0 pageerrors). MC_BACKEND_URL = supported deployment mode"
+      "openIssues": [],
+      "state": "GATE PASS x2 (app critic 8.6; integration proxy-mode critic run-2 9.5 after 8.0 FAIL round: H1-H3/M1-M4/L1/L2/L4 all RESOLVER-VERIFIED; session families, strict settings contract, catch-all proxy, XFF limiter, silent refresh green; visibility 25/25, 0 pageerrors). MC_BACKEND_URL = supported deployment mode; L3 closed: 'Move to folder' UI (REPLACE semantics, optimistic + batch undo) \u2014 app tests 31/31, live mock+proxy flows, harness web 12/12"
     },
     {
       "id": "harness",

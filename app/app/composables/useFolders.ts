@@ -35,9 +35,24 @@ export function useFolders() {
   const archiveId = computed(
     () => folders.value.find(f => f.system && f.name === 'Archive')?.id ?? '')
 
+  const inboxId = computed(
+    () => folders.value.find(f => f.system && f.name.toLowerCase() === 'inbox')?.id ?? '')
+
+  /**
+   * Destinations for 'Move to folder' (REPLACE semantics): Inbox + Archive +
+   * user folders. The Star/Starred system row is never a destination — star
+   * membership is driven by the starred flag, not folder ids — so it is
+   * excluded here to keep the picker honest. Distinct from the additive
+   * 'Add label' filters concept on the settings page.
+   */
+  const moveDestinations = computed(() =>
+    folders.value
+      .filter(f => !(f.system && ['star', 'starred'].includes(f.name.toLowerCase())))
+      .map(f => ({ value: f.id, label: f.name })))
+
   function errorText(e: unknown): string {
     return errMessage(e)
   }
 
-  return { folders, counts, refresh, create, rename, remove, systemFolders, userFolders, archiveId, errorText }
+  return { folders, counts, refresh, create, rename, remove, systemFolders, userFolders, archiveId, inboxId, moveDestinations, errorText }
 }

@@ -4,7 +4,7 @@ import type { WsEvent } from '@mailcollect/shared'
 
 const msgs = useMessages()
 const { prefs, patch } = usePrefs()
-const { refresh: refreshFolders } = useFolders()
+const { refresh: refreshFolders, moveDestinations } = useFolders()
 const live = useLiveUpdates()
 const toast = useToast()
 const shortcutsOpen = useState<boolean>('shortcuts-open', () => false)
@@ -21,6 +21,8 @@ const folderLabel = computed(() => {
 // ---------- load / refresh wiring ----------
 watch([msgs.folder, msgs.q, msgs.threading], () => {
   selectedId.value = null
+  msgs.clearChecked()
+  moveSel.value = []
   void msgs.load()
 })
 onMounted(async () => {
@@ -151,6 +153,56 @@ async function act(fn: () => Promise<void>, successTitle: string | null) {
   }
 }
 
+// ---------- batch 'Move to folder' (REPLACE membership; distinct from the
+// additive 'Add label' filters on the settings page and from Archive) ----------
+const moveSel = ref<string[]>([])
+const checkedCount = computed(() => msgs.checkedIds.value.length)
+
+function targetLabel(ids: string[]): string {
+  if (ids.length === 1) return moveDestinations.value.find(f => f.value === ids[0])?.label ?? ids[0]
+  return `${ids.length} folders`
+}
+
+async function moveChecked() {
+  const ids = [...msgs.checkedIds.value]
+  const targets = [...moveSel.value]
+  if (!ids.length || !targets.length) return
+  // capture previous membership BEFORE each patch (undo contract)
+  const entries: Array<{ id: string; folderIds: string[] }> = []
+  for (const id of ids) {
+    const cur = msgs.findItem(id)
+    try {
+      await msgs.moveToFolders(id, targets)
+      if (cur) entries.push({ id, folderIds: [...cur.folderIds] })
+    } catch { /* count failures below */ }
+  }
+  const failed = ids.length - entries.length
+  msgs.clearChecked()
+  moveSel.value = []
+  toast.add({
+    title: entries.length
+      ? `Moved ${entries.length} message${entries.length === 1 ? '' : 's'} to ${targetLabel(targets)}`
+      : 'Move failed',
+    ...(failed && entries.length ? { description: `${failed} of ${ids.length} failed` } : {}),
+    color: entries.length ? (failed ? 'warning' : 'success') : 'error',
+    timeout: 8000,
+    actions: entries.length
+      ? [{ label: 'Undo', color: 'neutral', variant: 'soft', onClick: () => void undoMoveAll(entries) }]
+      : [],
+  })
+  void refreshFolders()
+}
+
+async function undoMoveAll(entries: Array<{ id: string; folderIds: string[] }>) {
+  try {
+    await msgs.restoreFoldersAll(entries)
+    await refreshFolders()
+    toast.add({ title: 'Move undone', color: 'info' })
+  } catch (e) {
+    toast.add({ title: 'Undo failed', description: (e as Error).message, color: 'error' })
+  }
+}
+
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
@@ -178,6 +230,39 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
         class="hidden lg:inline-flex"
         @click="toggleSplit"
       />
+      <!-- batch 'Move to folder' toolbar: appears with checkbox selection;
+           REPLACE semantics picker (NOT the additive 'Add label' filters) -->
+      <template v-if="checkedCount">
+        <span class="text-xs text-muted whitespace-nowrap" data-testid="selection-count">
+          {{ checkedCount }} selected
+        </span>
+        <USelectMenu
+          v-model="moveSel"
+          :items="moveDestinations"
+          value-key="value"
+          label-key="label"
+          multiple
+          size="xs"
+          placeholder="Move to folder…"
+          aria-label="Move to folder"
+          class="w-44"
+          data-testid="inbox-move-picker"
+        />
+        <UButton
+          size="xs" color="primary" variant="soft"
+          icon="i-lucide-folder-input"
+          label="Move"
+          :disabled="!moveSel.length"
+          data-testid="inbox-move-apply"
+          title="Move selected messages to the chosen folder(s) — replaces their folder membership"
+          @click="moveChecked"
+        />
+        <UButton
+          size="xs" variant="ghost" color="neutral"
+          label="Clear"
+          @click="msgs.clearChecked()"
+        />
+      </template>
       <UButton
         v-if="msgs.newCount.value"
         size="xs" color="primary" variant="soft"
