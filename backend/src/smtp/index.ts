@@ -7,3 +7,12 @@ export {
   type IngestDeps,
   type IngestLogger,
 } from './ingest.js'
+export {
+  parseHeaderBlock,
+  firstHeader,
+  allHeaders,
+  headerRecordFromFields,
+  decodeEncodedWords,
+  salvageMeta,
+  type HeaderField,
+} from './headers.js'

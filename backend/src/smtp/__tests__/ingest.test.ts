@@ -242,6 +242,38 @@ describe('smtp ingest (open catcher)', () => {
     client.quit()
   }, 30_000)
 
+  it('accepts leniently-parseable headers end-to-end: encoded-word + obs-folded subject, colon-less line, duplicate headers', async () => {
+    const before = ingested.length
+    const client = await connectedClient()
+    await client.cmd('MAIL FROM:<lenient@example.com>')
+    await client.cmd('RCPT TO:<to@example.com>')
+    await client.cmd('DATA', 354)
+    const reply = await client.data(
+      lines(
+        'From: Lenient <lenient@example.com>',
+        'To: to@example.com',
+        'Subject: =?UTF-8?Q?=C3=9Cnicode?=',
+        '  =?UTF-8?Q?_r=C3=A9sum=C3=A9?=', // obs-folded continuation of the subject
+        'X-Dup: one',
+        'X-Dup: two',
+        'this header line is missing its colon',
+        '\tand this fold hangs off the colon-less line',
+        'X-After: survives',
+        '',
+        'lenient body',
+      ),
+    )
+    expect(reply.code).toBe(250)
+    client.quit()
+
+    const meta = ingested.at(-1)
+    expect(meta, 'message ingested, not rejected').toBeDefined()
+    expect(ingested.length).toBe(before + 1)
+    expect(meta!.subject).toBe('Ünicode résumé')
+    expect(meta!.headers?.['x-dup']).toBe('one, two')
+    expect(meta!.headers?.['x-after']).toBe('survives')
+  }, 30_000)
+
   it('survives malformed input without crashing the process', async () => {
     const client = await connectedClient()
     await client.cmd('MAIL FROM:<broken@example.com>')

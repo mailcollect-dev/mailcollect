@@ -20,6 +20,7 @@ import { simpleParser } from 'mailparser'
 import type { AddressObject, ParsedMail } from 'mailparser'
 import type { EventBus, FileStore, MessageStore, StoredMessageMeta } from '../contracts.js'
 import { newId } from '../storage/ids.js'
+import { salvageMeta } from './headers.js'
 
 /** Generated Message-IDs keep the RFC shape so downstream tooling never chokes. */
 export const GENERATED_MESSAGE_ID_DOMAIN = 'mailcollect.generated'
@@ -101,8 +102,12 @@ function normalizeMessageId(raw: string): string {
 }
 
 /**
- * Parse + store + announce one message. Throws on parse or storage failure —
- * the caller (SMTP onData) maps that to a 4xx/5xx SMTP reply, never a crash.
+ * Parse + store + announce one message. A mailparser failure no longer rejects
+ * the message: the headers are salvaged with the lenient parser in
+ * ./headers.js (obs-fold unfolded, colon-less lines ignored, first-wins
+ * single-value fields, RFC2047 encoded-words decoded) and the raw .eml on disk
+ * still carries everything for replay/export. Only storage failures throw —
+ * the caller (SMTP onData) maps those to a 4xx/5xx reply, never a crash.
  */
 export async function ingestMessage(
   deps: IngestDeps,
@@ -114,7 +119,21 @@ export async function ingestMessage(
   // Raw bytes FIRST (content-addressed), before any parsing can fail on them.
   const rawPath = await deps.files.saveRaw(id, raw)
 
-  const parsed = await simpleParser(raw) // throws on malformed MIME input
+  let parsed: ParsedMail
+  try {
+    parsed = await simpleParser(raw)
+  } catch (err) {
+    deps.logger.warn({ err: String(err), bytes: raw.length }, 'mime parse failed — salvaging message with lenient header parser')
+    const meta: StoredMessageMeta = {
+      id,
+      rawPath,
+      receivedAt: new Date().toISOString(),
+      ...salvageMeta(raw, envelope, newId, GENERATED_MESSAGE_ID_DOMAIN),
+    }
+    await deps.messages.insert(meta)
+    deps.bus.emit('message_ingested', { meta })
+    return meta
+  }
 
   const bodyText =
     (typeof parsed.text === 'string' && parsed.text) ||
