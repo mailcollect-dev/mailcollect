@@ -1,16 +1,80 @@
 {
   "project": "mailcollect",
   "phase": "wave-2-integration",
-  "updatedAt": "2026-12-15T11:05:00Z",
-  "environment": { "node": "v26.7.0", "pnpm": "12.29.0", "docker": "29.9.1", "sqliteDriver": "node:sqlite (built-in, WAL+busy_timeout at open)" },
+  "updatedAt": "2026-12-17T14:25:26Z",
+  "environment": {
+    "node": "v26.7.0",
+    "pnpm": "12.29.0",
+    "docker": "29.9.1",
+    "sqliteDriver": "node:sqlite (built-in, WAL+busy_timeout at open)"
+  },
   "modules": [
-    { "id": "shared-core", "path": "shared + backend/src/core+contracts", "score": null, "round": 1, "openIssues": [], "state": "green: 128 core+config tests; DB_URL default fixed at integrate" },
-    { "id": "storage", "path": "backend/src/storage", "score": null, "round": 1, "openIssues": ["PG suite needs MC_TEST_PG_URL in CI"], "state": "green: 25/25 sqlite; dual-dialect migrations+bootstrap; sqliteFilePath fixed at integrate" },
-    { "id": "api", "path": "backend/src/api + src/index.ts", "score": 9.0, "round": 2, "openIssues": ["LOW backlog: group rename 501, text/plain 415-vs-422, retention runNow endpoint, /metrics auth, MIME leniency"], "state": "GATE PASS (backend critic 9.0, live): 68 own tests + harness 43/43 + regressions 3/3; rate-limit/log-scrub/cursor fixed (c5a3c37)" },
-    { "id": "smtp-jobs", "path": "backend/src/smtp+jobs+pop3", "score": 9.0, "round": 3, "openIssues": ["POP3 backlog: +OK octets should report post-stuffing size (F1 caveat); DELE registry unify at IMAP; no POP3 login rate-limit (spec-permitted)", "POP3 module critic 8.8 PASS (dot-stuffing ACCEPTED, poplib/curl reconstruct exact)"], "state": "GATE PASS x2 (backend critic 9.0 + pop3 critic 8.8): smtp 9/9 + jobs 19/19 + pop3 20/20 + regressions 3/3; full backend 272/272" },
-    { "id": "cli", "path": "cli", "score": 6.5, "round": 3, "openIssues": ["re-score running (critic re-verifying BUG-A/B/C + garbage-shape attacks)"], "state": "fixes integrated b0cc721+6175aa9: folders/move vs real envelopes (incl bonus PATCH-state bug), optsWithGlobals, strOpt exit 2; cli 33/33 tests, live 12/12 vs real backend" },
-    { "id": "web", "path": "app", "score": 8.2, "round": 5, "openIssues": ["critic-app-3 re-score running (F9 verb may remain open)"], "state": "fix-round-4 integrated (36a0f44..bd431c1): F1/F3/F4/F10 + F2/F5-F8 minors fixed; build + harness web green at integrate" },
-    { "id": "harness", "path": "harness", "score": null, "round": 1, "openIssues": ["web runner trips on mock hydration until fix-round-3 lands"], "state": "green: fixtures + api(mock+live) + cli scaffold; run-all --out fixed" }
+    {
+      "id": "shared-core",
+      "path": "shared + backend/src/core+contracts",
+      "score": null,
+      "round": 1,
+      "openIssues": [],
+      "state": "green: 128 core+config tests; DB_URL default fixed at integrate"
+    },
+    {
+      "id": "storage",
+      "path": "backend/src/storage",
+      "score": null,
+      "round": 1,
+      "openIssues": [
+        "PG suite needs MC_TEST_PG_URL in CI"
+      ],
+      "state": "green: 25/25 sqlite; dual-dialect migrations+bootstrap; sqliteFilePath fixed at integrate"
+    },
+    {
+      "id": "api",
+      "path": "backend/src/api + src/index.ts",
+      "score": 9.0,
+      "round": 2,
+      "openIssues": [
+        "LOW backlog (remaining): MIME leniency for malformed headers"
+      ],
+      "state": "GATE PASS (9.0). LOW backlog L1-L4 cleared 2026-12-17: group rename+409, 415 UNSUPPORTED_MEDIA_TYPE (shared ERROR_CODES extended), POST /admin/retention/run, /metrics METRICS_TOKEN gate; 279/279 tests"
+    },
+    {
+      "id": "smtp-jobs",
+      "path": "backend/src/smtp+jobs+pop3",
+      "score": 9.0,
+      "round": 3,
+      "openIssues": [
+        "POP3 DELE registry unify at IMAP era"
+      ],
+      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets now post-stuffing exact; per-IP failed-auth throttle added (L6). 279/279 incl pop3 20->24 tests"
+    },
+    {
+      "id": "cli",
+      "path": "cli",
+      "score": 9.0,
+      "round": 3,
+      "openIssues": [],
+      "state": "GATE PASS (run-2 critic 9.0): envelope/flag-shadowing/garbage-shape batteries all green vs real backend; 33 unit tests"
+    },
+    {
+      "id": "web",
+      "path": "app",
+      "score": 8.6,
+      "round": 5,
+      "openIssues": [
+        "F9 minor: 'Move to label' filter-action verb is additive semantics"
+      ],
+      "state": "GATE PASS (critic-app-3 8.6) + fix-round-4/5 residuals cleared live: undo toast actions[] renders (F11), all tap targets >=28px @390 (F8), MessageView mount-only load kills E1001+hydration mismatch (F10); harness web 12/12 on prod build, 0 pageerrors, 0 E1001"
+    },
+    {
+      "id": "harness",
+      "path": "harness",
+      "score": null,
+      "round": 1,
+      "openIssues": [
+        "web runner trips on mock hydration until fix-round-3 lands"
+      ],
+      "state": "green: fixtures + api(mock+live) + cli scaffold; run-all --out fixed"
+    }
   ],
   "reports": [
     "docs/reports/critic-app/ (web critic 5.5/10 FAIL, screenshots, contract logs)",
