@@ -1,0 +1,27 @@
+{
+  "project": "mailcollect-harness",
+  "mode": "mock",
+  "startedAt": "2026-12-17T18:31:38.371Z",
+  "base": "http://127.0.0.1:55265",
+  "outDir": "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-mock2",
+  "suites": {
+    "api": {
+      "status": "pass",
+      "passed": 41,
+      "failed": 0,
+      "total": 41,
+      "artifact": "api.json"
+    },
+    "cli": {
+      "status": "pass",
+      "artifact": "cli.json"
+    },
+    "web": {
+      "status": "skipped",
+      "totalIssues": null,
+      "artifact": "web.json",
+      "shots": null
+    }
+  },
+  "overall": "pass"
+}

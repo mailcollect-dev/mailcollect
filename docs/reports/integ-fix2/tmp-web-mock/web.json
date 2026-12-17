@@ -1,0 +1,280 @@
+{
+  "suite": "web",
+  "status": "pass",
+  "base": "http://localhost:3117",
+  "seededDetailId": "msg_055",
+  "shotsDir": "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots",
+  "totalIssues": 0,
+  "records": [
+    {
+      "route": "index",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "finalUrl": "http://localhost:3117/inbox",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\index-1440x900.png"
+      ]
+    },
+    {
+      "route": "inbox",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "messageRows": 47,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\inbox-1440x900.png"
+      ]
+    },
+    {
+      "route": "message-detail-msg_055",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\message-detail-msg_055-1440x900--html.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\message-detail-msg_055-1440x900--text.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\message-detail-msg_055-1440x900--raw.png"
+      ],
+      "rawTabContainsMessageId": true
+    },
+    {
+      "route": "settings",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\settings-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-users",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [
+        "GET http://localhost:3117/__nuxt_dev__/error/events?path=%2Flogin&requestId=103aea30-4420-43e6-a75c-47c1f15ccbfb",
+        "GET http://localhost:3117/api/_nuxt_icon/lucide.json?icons=columns-2%2Cgit-merge%2Ckey-round%2Cmail-open%2Cmenu%2Cmonitor%2Cplus%2Crotate-cw%2Cscroll-text%2Csearch%2Csettings%2Cshield%2Cshield-alert%2Csun%2Cuser-cog%2Cusers%2Cwebhook%2Czap"
+      ],
+      "httpErrors": [],
+      "overflow": null,
+      "finalUrl": "http://localhost:3117/admin/users",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\admin-users-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-rules",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [
+        "GET http://localhost:3117/__nuxt_dev__/error/events?path=%2Finbox&requestId=c7d988ee-f87f-4ad6-8adb-4189795711e6",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/dist-CCZ1IeEC.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@nuxt+ui@3.3.7_@babel+parse_490ae0fdc456c36fbd5162cffe7645db/node_modules/@nuxt/ui/dist/runtime/composables/defineLocale.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/tailwind-variants.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/shared/unhead.YQ96Bmg0.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/shared/unhead.BP2aBciP.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/shared/unhead.CcIz-1wG.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/shared/unhead.CErFnYz-.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/ohash@2.0.12/node_modules/ohash/dist/utils/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@nuxt+ui@3.3.7_@babel+parse_490ae0fdc456c36fbd5162cffe7645db/node_modules/@nuxt/ui/dist/runtime/components/Icon.vue",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@nuxt+ui@3.3.7_@babel+parse_490ae0fdc456c36fbd5162cffe7645db/node_modules/@nuxt/ui/dist/runtime/components/Avatar.vue",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@nuxt+ui@3.3.7_@babel+parse_490ae0fdc456c36fbd5162cffe7645db/node_modules/@nuxt/ui/dist/runtime/components/Button.vue",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@nuxt+ui@3.3.7_@babel+parse_490ae0fdc456c36fbd5162cffe7645db/node_modules/@nuxt/ui/dist/runtime/components/Progress.vue",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Fui%2Ftoast.ts",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/legacy.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@unhead+vue@3.5.5_@oxc-proj_6635078eca895d0822857b42db397d3d/node_modules/@unhead/vue/dist/server.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/unhead@3.5.5_esbuild@0.28.2_0ce0ab9b184901d3a1588d1c5e20dd5e/node_modules/unhead/dist/server.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@vue+devtools-shared@8.2.1/node_modules/@vue/devtools-shared/dist/index.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/perfect-debounce@2.1.0/node_modules/perfect-debounce/dist/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/hookable@5.5.3/node_modules/hookable/dist/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/birpc@2.9.0/node_modules/birpc/dist/index.mjs?v=b0f856d4"
+      ],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\admin-rules-1440x900.png"
+      ]
+    },
+    {
+      "route": "index",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "finalUrl": "http://localhost:3117/inbox",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\index-390x844.png"
+      ]
+    },
+    {
+      "route": "inbox",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "messageRows": 47,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\inbox-390x844.png"
+      ]
+    },
+    {
+      "route": "message-detail-msg_055",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\message-detail-msg_055-390x844--html.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\message-detail-msg_055-390x844--text.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\message-detail-msg_055-390x844--raw.png"
+      ],
+      "rawTabContainsMessageId": true
+    },
+    {
+      "route": "settings",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\settings-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-users",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [
+        "GET http://localhost:3117/__nuxt_dev__/error/events?path=%2Flogin&requestId=f7f68d75-9fa3-428c-b4ad-f9a873606495"
+      ],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "finalUrl": "http://localhost:3117/admin/users",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\admin-users-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-rules",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [
+        "GET http://localhost:3117/__nuxt_dev__/error/events?path=%2Finbox&requestId=d56cebb3-7783-4bfe-b7fc-ccfb8ef3111e",
+        "GET http://localhost:3117/_nuxt/assets/css/main.css",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/diagnostics/navigation.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Fpages.mjs",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/nostics_formatters_ansi.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/nostics_reporters_dev.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@unhead+vue@3.5.5_@oxc-proj_6635078eca895d0822857b42db397d3d/node_modules/@unhead/vue/dist/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/head/runtime/client-head-state.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/payload.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/chunk.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/ready.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/diagnostics/state.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/internal/prefetch-scheduler.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/internal/prefetch-util.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/internal/location.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/manifest.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Fpaths.mjs",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/head/runtime/client-head-eager.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/vue-router@5.7.1_@vue+compi_d0388661f218ab8ea1348b9a7e991ce7/node_modules/vue-router/dist/vue-router.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/pages/runtime/utils.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Froutes.mjs",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Frouter.options.mjs",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Fmiddleware.mjs",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/compat/idle-callback.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/preload.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/components/nuxt-link.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@nuxt+icon@1.15.0_magicast@_8d0bf42d547cb89d3026a679adbb0d3c/node_modules/@nuxt/icon/dist/runtime/components/index.js?nuxt_component=async&nuxt_component_name=Icon&nuxt_component_export=default",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/diagnostics/render.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/diagnostics/rendered-records.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Flayouts.mjs",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/config.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/head.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/tailwindcss_colors.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/app/node_modules/.cache/vite/client/deps/@iconify_vue.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/compat/vue-demi.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-sy_6024f451ef8a68757bbe1c39fe5f720e/node_modules/nuxt/dist/app/composables/state.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Fcolor-mode-options.mjs",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/ofetch@1.5.1/node_modules/ofetch/dist/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Fapp-component.mjs",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Ferror-component.mjs",
+        "GET http://localhost:3117/_nuxt/@id/virtual:nuxt:%23build%2Fisland-renderer.mjs",
+        "GET http://localhost:3117/_nuxt/@id/__x00__plugin-vue:export-helper",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/cookie-es@1.2.3/node_modules/cookie-es/dist/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/radix3@1.1.2/node_modules/radix3/dist/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/defu@6.1.7/node_modules/defu/dist/defu.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/destr@2.0.5/node_modules/destr/dist/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/uncrypto@0.1.3/node_modules/uncrypto/dist/crypto.web.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/iron-webcrypto@1.2.1/node_modules/iron-webcrypto/dist/index.js?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/node-mock-http@1.0.5/node_modules/node-mock-http/dist/index.mjs?v=b0f856d4",
+        "GET http://localhost:3117/_nuxt/@fs/C:/Users/mauro/projects/mailcollect/node_modules/.pnpm/@vue+reactivity@3.5.47/node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js?v=b0f856d4"
+      ],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\integ-fix2\\tmp-web-mock\\shots\\admin-rules-390x844.png"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+PASS login via proxy — status 200
+PASS M1 JWT_ACCESS_TTL=60 on the wire — exp-iat=60
+PASS H2 /admin/rules/unmatched via proxy — {"count":0,"shown":false}
+PASS H1 flat PATCH rejected (422) — status 422
+PASS H1 contract PATCH ok (200) — {"ttlSeconds":604800,"maxCount":4321,"maxSizeBytes":null}
+PASS H1 persisted (GET matches) — {"ttlSeconds":604800,"maxCount":4321,"maxSizeBytes":null}
+PASS H3 create webhook via proxy — {"id":"whk_mxrwcow10000n46fb2c","url":"https://hooks.acme.dev/mail-collect","binding":{"kind":"anonymous"},"maxAttempts":4,"enabled":true,"status":"active","cre
+PASS H3 response uses binding/hasSecret/maxAttempts — keys=id,url,binding,maxAttempts,enabled,status,createdAt,updatedAt,hasSecret
+PASS H3 webhooks list non-empty
+PASS H3 deliveries reachable — status 200
+PASS M4 retention/run via catch-all — {"removed":0,"byAge":0,"byCount":0,"bySize":0,"filesRemoved":0,"policy":{"ttlSeconds":604800,"maxCount":4321,"maxSizeBytes":null}}
+PASS L1 filters/run canonical shape — {"messagesProcessed":0,"messagesChanged":0,"filtersApplied":0}
+PASS M2 refreshing chain A leaves chain B usable — A=200 B=200
+PASS M2 replay of A kills chain A — status 401
+PASS M2 chain B successor still alive after A replay — status 200
+...waiting 63s for token expiry...
+PASS M1 expired token surfaces 401 (not silent anon) — status 401 AUTH_INVALID
+PASS M1 refresh works despite expired mc_at — status 200 
+PASS M1 session continues after silent refresh
+PASS M3 scripted client exhausts its own bucket — first 429 at attempt 21
+PASS M3 other client IP not locked (separate bucket) — status 401
+PASS M3 direct backend still honors limiter (401 now) — status 401
+
+LIVE-API: 21 pass / 0 fail

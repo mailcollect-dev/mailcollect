@@ -1,7 +1,7 @@
 {
   "project": "mailcollect",
   "phase": "integration-hardening",
-  "updatedAt": "2026-12-17T16:58:11Z",
+  "updatedAt": "2026-12-17T19:00:47Z",
   "environment": {
     "node": "v26.7.0",
     "pnpm": "12.29.0",
@@ -33,7 +33,7 @@
       "score": 9.0,
       "round": 2,
       "openIssues": [],
-      "state": "GATE PASS (9.0). LOW backlog L1-L4 cleared 2026-12-17: group rename+409, 415 UNSUPPORTED_MEDIA_TYPE (shared ERROR_CODES extended), POST /admin/retention/run, /metrics METRICS_TOKEN gate; 279/279 tests; parity round 7c5749f (+/folders/counts, /auth/me/preferences, /live/events, FTS multi-word, inbox-at-ingest) 331/331"
+      "state": "GATE PASS (9.0). LOW backlog L1-L4 cleared 2026-12-17: group rename+409, 415 UNSUPPORTED_MEDIA_TYPE (shared ERROR_CODES extended), POST /admin/retention/run, /metrics METRICS_TOKEN gate; 279/279 tests; parity round 7c5749f (+/folders/counts, /auth/me/preferences, /live/events, FTS multi-word, inbox-at-ingest) 331/331; integ round2: strict settings schema, /admin/rules/unmatched, WebhookView canonical, mc_rt-first refresh + JWT_ACCESS_TTL, per-chain session families, MC_TRUST_PROXY XFF limiter; 338/338"
     },
     {
       "id": "smtp-jobs",
@@ -57,9 +57,9 @@
       "id": "web",
       "path": "app",
       "score": 8.6,
-      "round": 5,
+      "round": 7,
       "openIssues": [
-        "follow-ups: POST /filters/run payload divergence (mock vs backend); /live/events single-process scope; WS /live app-local in proxy mode"
+        "critic-integ 8.0 FAIL -> all 10 findings fixed (integ-fix2 round); re-score pending"
       ],
       "state": "GATE PASS (critic-app-3 8.6) + fix-round-4/5 residuals cleared live: undo toast actions[] renders (F11), all tap targets >=28px @390 (F8), MessageView mount-only load kills E1001+hydration mismatch (F10); harness web 12/12 on prod build, 0 pageerrors, 0 E1001; MC_BACKEND_URL proxy mode LIVE: app runs against real backend, 9/9 parity mismatches closed (envelopes, folders/counts, prefs, live/events, inbox-at-ingest, FTS AND, textBody), live proxy flows 14/14, harness web 12/12 on contract-exact mocks"
     },

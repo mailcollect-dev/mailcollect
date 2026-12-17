@@ -1,0 +1,19 @@
+PASS L2 quick-fill hidden in proxy mode
+PASS H2 rules page renders (no hard error)
+PASS H3 webhook row visible in proxy mode
+PASS H3 maxAttempts badge rendered
+PASS H3 deliveries drawer opens
+PASS L2 dev-tools hidden in proxy mode
+FAIL M4 retention-run button offered in proxy mode
+PASS H1 save toast
+PASS H1 values persist across reload (GET shows new) — ttl=9 maxCount=1234
+PASS M4 retention toast truthful
+PASS L1 filters toast truthful ("Filters ran on N")
+PASS L4 badge not offline on /settings — badge=polling
+...UI waiting 65s for token expiry...
+PASS M1 UI silent refresh keeps session after expiry — http://localhost:3118/settings
+PASS M2 UI second concurrent session works — http://localhost:3118/inbox
+PASS 0 pageerrors/unexpected console errors in live UI run
+
+LIVE-UI: 14 pass / 1 fail
+PASS M4 retention-run button offered in proxy mode (count=1, pageerrors=0)
