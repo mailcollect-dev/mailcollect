@@ -1,0 +1,63 @@
+Building Nuxt for production...
+● Loading Nuxt config
+● Nuxt 4.7.1 (with Nitro 2.14.0, Vite 8.4.2 and Vue 3.5.47)
+● Setting up modules
+● Preparing app
+[36mℹ[39m Nuxt Icon server bundle mode is set to [36mlocal[39m
+● Preparing app (5.95s · total 7.74s)
+● Deploy target: node-server
+● Generating types
+● Building
+
+[43m[30m WARN [39m[49m [33mThe [36mcss.devSourcemap[39m option is deprecated. Please use [36mdev.sourcemap.css[39m instead.[39m
+
+● Bundling client
+
+[43m[30m WARN [39m[49m [33m[PLUGIN_TIMINGS] JavaScript callbacks ran for 4.2s of the 4.6s build (92%).
+
+  total  %build  calls  avg  max  callback
+      -       -    197    -    -  plugin nuxt:ssr-styles:client · resolveId
+      -       -      9    -    -  plugin nuxt:resolve-bare-imports · resolveId
+      -       -    548    -    -  plugin nuxt:vue-packages · resolveId
+  … and 1 more callback without a time
+
+A "-" means calls of that hook overlapped, so their times include other work.
+To see how much CPU time that hook uses, run the build with [36mnode --cpu-prof[39m.
+
+Learn more at https://rolldown.rs/reference/InputOptions.checks#bundlertimings
+[39m
+
+
+[43m[30m WARN [39m[49m [33mThe [36mcss.devSourcemap[39m option is deprecated. Please use [36mdev.sourcemap.css[39m instead.[39m
+
+● Bundling server
+
+[43m[30m WARN [39m[49m [33m[PLUGIN_TIMINGS] JavaScript callbacks ran for 4.2s of the 4.8s build (88%).
+
+  total  %build  calls  avg  max  callback
+      -       -    372    -    -  plugin nuxt:resolve-externals:external · resolveId
+      -       -    199    -    -  plugin nuxt:ssr-styles:ssr · resolveId
+      -       -    641    -    -  plugin nuxt:vue-packages · resolveId
+  … and 1 more callback without a time
+
+A "-" means calls of that hook overlapped, so their times include other work.
+To see how much CPU time that hook uses, run the build with [36mnode --cpu-prof[39m.
+
+Learn more at https://rolldown.rs/reference/InputOptions.checks#bundlertimings
+[39m
+
+● Bundling nitro
+node_modules/.cache/nuxt/.nuxt/dist/server/server.mjs (28695:30): A comment
+
+"/* @__NO_SIDE_EFFECTS__ */"
+
+in "node_modules/.cache/nuxt/.nuxt/dist/server/server.mjs" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+● Bundling nitro (16.6s · total 25.7s)
+● Bundling nitro (22.5s · total 31.6s)
+● Bundling nitro (28.3s · total 37.4s)
+◆ Client (vite) built in 4.59s · 965.90 kB (285.52 kB gzip)
+  Server (vite) built in 4.81s · 2.99 MB
+  Nitro (rollup) built in 16.9s · 5.82 MB
+◆ Build complete in 37.7s
+  config 552ms · modules 1.24s · app 6.29s · types 964ms · build 28.6s
+◆ You can preview this build using npx nuxt preview
