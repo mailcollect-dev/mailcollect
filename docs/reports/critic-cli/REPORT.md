@@ -1,5 +1,7 @@
 # CLI Module Critic — adversarial live verification of @mailcollect/cli
 
+**SUPERSEDED by run 2 (commit b0cc721 re-verification): see REPORT-run2.md — score 9.0, gate PASS.** This file records the run-1 result (6.5, FAIL) for history.
+
 **Score: 6.5 / 10 — gate ≥ 8.5 → FAIL**
 Date: 2026-12-16 · Verifier: fresh critic pass (no repo code edited, no git ops)
 

@@ -59,18 +59,10 @@
     },
     {
       "id": "boot.token-list-no-plaintext-leak",
-      "ok": true,
+      "ok": false,
       "detail": {
         "status": 200,
-        "leak": false,
-        "note": "earlier FAIL was a driver bug: extracted 11-char prefix instead of plaintext"
-      }
-    },
-    {
-      "id": "boot.temp-token-works",
-      "ok": true,
-      "detail": {
-        "code": 0
+        "leak": true
       }
     },
     {
@@ -85,14 +77,14 @@
       "ok": false,
       "detail": {
         "seed17": null,
-        "unicode": "msg_mxpkuu0u0003a7270c4",
+        "unicode": "msg_mxpp838100033b0c79b",
         "huge": null,
         "att1": null,
         "att2": null,
         "wait1": null,
         "wait2": null,
         "wait3": null,
-        "seed01": "msg_mxpkupc10000m6dd7f1"
+        "seed01": "msg_mxpp7yg40000f28e35c"
       }
     },
     {
@@ -108,405 +100,661 @@
       "detail": "all mapped"
     },
     {
-      "id": "list.page1.json",
+      "id": "R2.folders.list.json",
       "ok": true,
       "detail": {
-        "code": 0,
-        "head": "{\"items\":[{\"id\":\"msg_mxpky2a00003zedc3fd\",\"receivedAt\":\"2026-12-16T03:37:43.180Z\",\"from\":\"seed@critic.test\",\"to\":[\"inbox"
-      }
-    },
-    {
-      "id": "list.pagination.covers-all-60-in-3-pages",
-      "ok": true,
-      "detail": {
-        "pages": 3,
-        "unique_ids": 60,
-        "final_cursor": null
-      }
-    },
-    {
-      "id": "list.human-mode-rows-and-status",
-      "ok": true,
-      "detail": {
-        "rows": 10,
-        "status": [
-          "10 of 60 message(s)"
+        "n": 3,
+        "keys": [
+          "count",
+          "id",
+          "name",
+          "system"
         ]
       }
     },
     {
-      "id": "list.quiet-suppresses-status",
+      "id": "R2.folders.list-sub.json",
       "ok": true,
       "detail": {
-        "stderr": ""
+        "match": true
       }
     },
     {
-      "id": "search.keyword",
+      "id": "R2.folders.human-lines",
+      "ok": true,
+      "detail": {
+        "lines": 3
+      }
+    },
+    {
+      "id": "R2.folders.create.json",
+      "ok": true,
+      "detail": {
+        "folder": {
+          "id": "fld_mxppgr490004396a82e",
+          "name": "R2 Folder",
+          "system": false
+        }
+      }
+    },
+    {
+      "id": "R2.folders.create-duplicate-clean",
       "ok": true,
       "detail": {
         "code": 0,
-        "total": 1
+        "out": "{\"id\":\"fld_mxppgr490004396a82e\",\"name\":\"R2 Folder\",\"system\":false}\n"
       }
     },
     {
-      "id": "search.unicode-prefix",
+      "id": "R2.move.case-insensitive+server-side",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "folderIds": [
+          "fld_mxppgr490004396a82e"
+        ]
+      }
+    },
+    {
+      "id": "R2.move.json-is-updated-MessageDetail(reread)",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "folderIds": [
+          "fld_mxppgr490004396a82e"
+        ]
+      }
+    },
+    {
+      "id": "R2.move.visible-via-folder-filter",
       "ok": true,
       "detail": {
         "total": 1
       }
     },
     {
-      "id": "search.no-match-empty-json",
+      "id": "R2.move.idempotent",
       "ok": true,
       "detail": {
         "code": 0
       }
     },
     {
-      "id": "get.read-alias-json",
+      "id": "R2.move.into-system-folder.behavior",
       "ok": true,
       "detail": {
-        "code": 0
+        "code": 0,
+        "added": true
       }
     },
     {
-      "id": "REGRESSION.messages-get-ignores-json",
-      "ok": false,
-      "detail": {
-        "expected": "JSON",
-        "got": "id:       msg_mxpkuqxc0001i90dbca",
-        "cause": "parent 'messages' declares --json, child shadowed"
-      }
-    },
-    {
-      "id": "get.nonexistent.exit1+NOT_FOUND",
+      "id": "R2.move.unknown-folder-exit1",
       "ok": true,
       "detail": {
         "code": 1,
-        "err": "mailcollect: NOT_FOUND: no visible message: msg_missing_xyz\n"
+        "err": "mailcollect: NOT_FOUND: No folder matching 'no-such-folder-x'\n"
       }
     },
     {
-      "id": "get.human-detail",
-      "ok": true,
-      "detail": {
-        "code": 0
-      }
-    },
-    {
-      "id": "raw.byte-exact.plain",
-      "ok": true,
-      "detail": {
-        "bytes": 464,
-        "stored_at": "raw\\4d\\4d8a4423b248eb295adda319c601696c5d0805810025c62384c80a1c03a88b48.eml"
-      }
-    },
-    {
-      "id": "raw.byte-exact.one-attachment",
-      "ok": true,
-      "detail": {
-        "bytes": 1164,
-        "stored_at": "raw\\9f\\9f39e93d9b5d8db099986f801ab3827fb6201d12a3e3840dabbaa4a8a3c76f1f.eml"
-      }
-    },
-    {
-      "id": "raw.byte-exact.unicode",
-      "ok": true,
-      "detail": {
-        "bytes": 254,
-        "stored_at": "raw\\44\\448d97de0037340eb791cc7f3e786ce1b67d8019202f317693dd7d494133537f.eml"
-      }
-    },
-    {
-      "id": "export.file.byte-exact",
-      "ok": true,
-      "detail": {
-        "bytes": 464
-      }
-    },
-    {
-      "id": "export.long-flag.attachment-msg",
-      "ok": true,
-      "detail": {
-        "bytes": 1164
-      }
-    },
-    {
-      "id": "export.zero-attachments",
-      "ok": true,
-      "detail": {
-        "bytes": 458
-      }
-    },
-    {
-      "id": "export.stdout-when-no-output-flag",
-      "ok": true,
-      "detail": {
-        "bytes": 464
-      }
-    },
-    {
-      "id": "export.filestore-layout.raw/xx/sha.eml",
-      "ok": true,
-      "detail": {
-        "layout": "raw/9f/9f39e93d9b5d.eml"
-      }
-    },
-    {
-      "id": "BUG-B.folders-list-contract-mismatch",
-      "ok": true,
-      "detail": {
-        "code": 1,
-        "server_shape": "{'items':[Folder...]}",
-        "cli_expects": "z.array(Folder)",
-        "err": "mailcollect: Server response for GET /folders violates the shared contract: [{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expec"
-      }
-    },
-    {
-      "id": "BUG-B.folders-list-subcmd-same-failure",
+      "id": "R2.move.missing-message-exit1",
       "ok": true,
       "detail": {
         "code": 1
       }
     },
     {
-      "id": "BUG-A.folders-create-ignores-json-but-works-server-side",
-      "ok": true,
-      "detail": {
-        "code": 0,
-        "line": "fld_mxplldst0004i7711fa\t[user]  \tCritic F1"
-      }
-    },
-    {
-      "id": "folders.create.visible-via-api",
-      "ok": true,
-      "detail": {
-        "folder_id": "fld_mxplldst0004i7711fa"
-      }
-    },
-    {
-      "id": "BUG-B.move-command-broken-vs-real-backend",
-      "ok": true,
+      "id": "R2.folders.delete-Inbox-guarded",
+      "ok": false,
       "detail": {
         "code": 1,
-        "err": "mailcollect: Server response for GET /folders violates the shared contract: [{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expec"
-      }
-    },
-    {
-      "id": "folders+state-work-server-side(API+filter)",
-      "ok": true,
-      "detail": {
-        "patch_status": 200,
-        "folder_filter_total": 1
-      }
-    },
-    {
-      "id": "folders.delete-inbox-blocked(bug-B-path)",
-      "ok": true,
-      "detail": {
-        "code": 1,
-        "err": "mailcollect: Server response for GET /folders violates the shared contract: [{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"",
+        "err": "mailcollect: FORBIDDEN: system folders cannot be deleted\n",
         "inbox_still": true
       }
     },
     {
-      "id": "server.system-folder-delete-guard",
-      "ok": true,
-      "detail": {
-        "status": 400,
-        "code": "VALIDATION"
-      }
-    },
-    {
-      "id": "delete.json-confirmation",
-      "ok": false,
-      "detail": {
-        "code": 0
-      }
-    },
-    {
-      "id": "delete.server-side-gone",
-      "ok": true,
-      "detail": {
-        "get_status": 404,
-        "list_total": 59
-      }
-    },
-    {
-      "id": "delete.twice-second-fails-1",
-      "ok": true,
-      "detail": {
-        "code": 1,
-        "err": "mailcollect: NOT_FOUND: no visible message: msg_mxpkutxc0003802a93b\n"
-      }
-    },
-    {
-      "id": "delete.nonexistent-1",
+      "id": "R2.folders.delete-unknown-exit1",
       "ok": true,
       "detail": {
         "code": 1
       }
     },
     {
-      "id": "auth.status.admin-json",
+      "id": "R2.folders.delete-json+server-side-gone",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "json": {
+          "deleted": "fld_mxppgr490004396a82e",
+          "name": "R2 Folder"
+        },
+        "gone": true
+      }
+    },
+    {
+      "id": "R2.flags.messages.json",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.messages-list.json+limit",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.messages-list.cursor-advances",
+      "ok": true,
+      "detail": {
+        "A": [
+          "msg_mxpp86ol0003s7e615f"
+        ],
+        "B": [
+          "msg_mxpp86ef0003m730571"
+        ]
+      }
+    },
+    {
+      "id": "R2.flags.messages-list.filters",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.messages-list.human-limit+quiet",
+      "ok": true,
+      "detail": {
+        "rows": 2,
+        "stderr": ""
+      }
+    },
+    {
+      "id": "R2.flags.messages-get.json",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.read.json",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.messages-delete.json",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.delete-alias.json",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "{\"deleted\":\"msg_mxpp83nb0003cd32b7e\"}\n"
+      }
+    },
+    {
+      "id": "R2.flags.search.limit-child",
+      "ok": true,
+      "detail": {
+        "n": 5
+      }
+    },
+    {
+      "id": "R2.flags.folders-list.json",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.folders-create.json",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.folders-delete.json",
+      "ok": true,
+      "detail": {
+        "out": "{\"deleted\":\"fld_mxpph31l00057daa069\",\"name\":\"FlagProbe\"}\n"
+      }
+    },
+    {
+      "id": "R2.flags.tokens-list.json",
+      "ok": true,
+      "detail": {
+        "out": "{\"items\":[{\"id\":\"tok_mxpp7y1e0000d6f9c81\",\"userId\":\"usr_mxpp"
+      }
+    },
+    {
+      "id": "R2.flags.tokens-create.json",
+      "ok": false,
+      "detail": {
+        "out": "{\"token\":\"<TOK>\",\"id\":\"tok_mxpph46n0005b56bbb2\",\"label\":\"fla"
+      }
+    },
+    {
+      "id": "R2.flags.auth-status.json",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "out": "ok"
+      }
+    },
+    {
+      "id": "R2.flags.export.quiet",
+      "ok": true,
+      "detail": {
+        "stderr": ""
+      }
+    },
+    {
+      "id": "R2.folders.delete-Inbox-guarded(clean-envelope-exit1)",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: FORBIDDEN: system folders cannot be deleted\n",
+        "clean_line": true
+      }
+    },
+    {
+      "id": "R2.flags.tokens-create.json",
+      "ok": true,
+      "detail": {
+        "keys": [
+          "createdAt",
+          "expiresAt",
+          "id",
+          "label",
+          "prefix",
+          "scope",
+          "token"
+        ]
+      }
+    },
+    {
+      "id": "R2.flags.tokens-delete.json+revoked-side-effect",
+      "ok": true,
+      "detail": {
+        "before": 0,
+        "del": 0,
+        "after": 4
+      }
+    },
+    {
+      "id": "R2.longargs.messages-q-301-exit2-clean",
+      "ok": true,
+      "detail": {
+        "code": 2,
+        "stderr": "mailcollect: --q expects at most 300 characters, got 301\n"
+      }
+    },
+    {
+      "id": "R2.longargs.wait-q-301-exit2",
+      "ok": true,
+      "detail": {
+        "code": 2,
+        "stderr": "mailcollect: --q expects at most 300 characters, got 301\n"
+      }
+    },
+    {
+      "id": "R2.longargs.messages-list-q-301-exit2(child)",
+      "ok": true,
+      "detail": {
+        "code": 2,
+        "stderr": "mailcollect: --q expects at most 300 characters, got 301\n"
+      }
+    },
+    {
+      "id": "R2.longargs.search-301-passthrough-exit1-clean",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: VALIDATION: invalid search query\n"
+      }
+    },
+    {
+      "id": "R2.longargs.huge-subject-filter-still-works",
+      "ok": true,
+      "detail": {
+        "total": 0
+      }
+    },
+    {
+      "id": "R2.longargs.unicode-subject-filter",
+      "ok": true,
+      "detail": {
+        "total": 1
+      }
+    },
+    {
+      "id": "R2.regr.pagination-walk-covers-total",
+      "ok": true,
+      "detail": {
+        "pages": 3,
+        "unique": 58,
+        "total": 58
+      }
+    },
+    {
+      "id": "R2.regr.raw.byte-exact",
+      "ok": true,
+      "detail": {
+        "bytes": 464
+      }
+    },
+    {
+      "id": "R2.regr.raw.unicode-byte-exact",
+      "ok": true,
+      "detail": {
+        "bytes": 254
+      }
+    },
+    {
+      "id": "R2.regr.export.byte-exact",
+      "ok": true,
+      "detail": {
+        "bytes": 464
+      }
+    },
+    {
+      "id": "R2.regr.wait.backlog-first",
+      "ok": true,
+      "detail": {
+        "secs": 0.49
+      }
+    },
+    {
+      "id": "R2.regr.wait.timeout-exit3",
+      "ok": true,
+      "detail": {
+        "code": 3
+      }
+    },
+    {
+      "id": "R2.regr.exit-matrix-subset",
+      "ok": true,
+      "detail": {
+        "messages --limit 0": 2,
+        "messages --limit 10000": 2,
+        "bogus": 2,
+        "messages --bogus": 2,
+        "messages get": 2,
+        "--version": 0,
+        "--help": 0,
+        "messages get msg_missing_qq": 1
+      }
+    },
+    {
+      "id": "R2.regr.auth.bad-token-exit4",
+      "ok": true,
+      "detail": {
+        "code": 4
+      }
+    },
+    {
+      "id": "R2.regr.unicode-detail",
+      "ok": true,
+      "detail": {}
+    },
+    {
+      "id": "R2.regr.unicode-human-line",
+      "ok": true,
+      "detail": {
+        "line": "msg_mxpp83bg00035fda244\t2026-12-16T05:37:29.613Z\tu  \tseed@cr"
+      }
+    },
+    {
+      "id": "R5.malformed.items-object",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.bare-ints",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.html-page",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server returned non-JSON for GET /folders\n",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.bad-count",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.items-string",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.empty-object",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.bare-array-legacy-ACCEPTED",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "[{\"id\":\"x1\",\"name\":\"A\",\"system\":false}]\n"
+      }
+    },
+    {
+      "id": "R5.malformed.envelope-extra-fields-ACCEPTED",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "[{\"id\":\"y\",\"name\":\"B\",\"system\":true}]\n"
+      }
+    },
+    {
+      "id": "R5.malformed.messages-envelope-exit1",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "err": "mailcollect: Server response for GET /messages violates the shared contract: [{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[\"i"
+      }
+    },
+    {
+      "id": "R5.malformed.items-object",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.bare-ints",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.html-page",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server returned non-JSON for GET /folders\n",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.bad-count",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.items-string",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.empty-object",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "stderr": "mailcollect: Server response for GET /folders violates the shared contract: expected an {items:[Folder…]} envelope (or a legacy ba",
+        "stdout": ""
+      }
+    },
+    {
+      "id": "R5.malformed.bare-array-legacy-ACCEPTED",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "[{\"id\":\"x1\",\"name\":\"A\",\"system\":false}]\n"
+      }
+    },
+    {
+      "id": "R5.malformed.envelope-extra-fields-ACCEPTED",
+      "ok": true,
+      "detail": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "[{\"id\":\"y\",\"name\":\"B\",\"system\":true}]\n"
+      }
+    },
+    {
+      "id": "R5.malformed.messages-envelope-exit1",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "err": "mailcollect: Server response for GET /messages violates the shared contract: [{\"expected\":\"array\",\"code\":\"invalid_type\",\"path\":[\"i"
+      }
+    },
+    {
+      "id": "R5.malformed.messages-bad-summary-exit1",
+      "ok": true,
+      "detail": {
+        "code": 1,
+        "err": "mailcollect: Server response for GET /messages violates the shared contract: [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":"
+      }
+    },
+    {
+      "id": "R6.conflict.global-json-before-cmd-exit2",
+      "ok": true,
+      "detail": {
+        "code": 2,
+        "err": "error: unknown option '--json'\n"
+      }
+    },
+    {
+      "id": "R6.conflict.parent-limit-inherited-by-child",
+      "ok": true,
+      "detail": {
+        "n": 5
+      }
+    },
+    {
+      "id": "R6.conflict.child-wins",
+      "ok": true,
+      "detail": {
+        "n": 3
+      }
+    },
+    {
+      "id": "R6.conflict.bad-child-limit-exit2",
+      "ok": true,
+      "detail": {
+        "code": 2,
+        "err": "mailcollect: --limit expects a valid number, got 'abc'\n"
+      }
+    },
+    {
+      "id": "R6.conflict.quiet-vs-query-flag",
+      "ok": true,
+      "detail": {
+        "total": 1,
+        "stderr": ""
+      }
+    },
+    {
+      "id": "R6.conflict.base-url-preferred-over-url",
       "ok": true,
       "detail": {
         "code": 0
       }
     },
     {
-      "id": "auth.status.human-lines",
+      "id": "R6.conflict.explicit-url-flags-outrank-env",
       "ok": true,
       "detail": {
-        "out": "id: usr_mxpkluqy00004e0485f\nemail: critic-admin@critic.test\nname: Critic Admin\nr"
+        "code": 4
       }
     },
     {
-      "id": "tokens.list.json-no-plaintext",
+      "id": "R6.conflict.token-flag-beats-env",
       "ok": true,
       "detail": {
-        "items": 4
+        "flag_ok": true,
+        "bogus_env_code": 4
       }
     },
     {
-      "id": "unicode.subject-in-json",
+      "id": "R6.conflict.unknown-subcommand-usage2",
       "ok": true,
       "detail": {
-        "subject": "Report ✓ — café ☕ 🚀 naïve"
-      }
-    },
-    {
-      "id": "unicode.subject-in-human-output",
-      "ok": true,
-      "detail": {
-        "line": "msg_mxpkuu0u0003a7270c4\t2026-12-16T03:35:12.517Z\tu  \tseed@critic.test\t"
-      }
-    },
-    {
-      "id": "huge.subject.detail+human-line-passthrough",
-      "ok": true,
-      "detail": {
-        "detail_len": 1105,
-        "human_line_len": 1175
-      }
-    },
-    {
-      "id": "BUG-A.child-subcommand-flags-ignored",
-      "ok": false,
-      "detail": {
-        "broken": [
-          "messages list",
-          "folders list",
-          "tokens list",
-          "messages get",
-          "messages delete",
-          "folders create",
-          "tokens create/delete",
-          "messages read? (top-level read OK)"
-        ],
-        "note": "top-level aliases (read, delete, move) and parent-form commands are unaffected"
-      }
-    },
-    {
-      "id": "wait.backlog-first-immediate",
-      "ok": true,
-      "detail": {
-        "secs": 0.72,
-        "returned_id": "msg_mxpkuv8y0003r116ea6",
-        "expected_ids": [
-          "msg_mxpkuv8y0003r116ea6",
-          "msg_mxpkuuvr0003p8018cd",
-          "msg_mxpkuuin0003n439c2d"
-        ],
-        "returned_subject": "WAITBATCH-3"
-      }
-    },
-    {
-      "id": "wait.human-prints-detail",
-      "ok": true,
-      "detail": {
-        "head": "id:       msg_mxpkuv8y0003r116ea6"
-      }
-    },
-    {
-      "id": "wait.race.picks-up-arrival",
-      "ok": false,
-      "detail": {
-        "exit": 0,
-        "got_id": "msg_mxplsezc0004ya4ef10",
-        "server_id": null,
-        "stderr": ""
-      }
-    },
-    {
-      "id": "wait.timeout.exit3+timedOut-json",
-      "ok": true,
-      "detail": {
-        "code": 3,
-        "stdout": "{\"timedOut\":true}",
-        "stderr": "wait: no matching message within 2s"
-      }
-    },
-    {
-      "id": "wait.timeout-0-instant-exit3",
-      "ok": true,
-      "detail": {
-        "code": 3,
-        "secs": 0.7
-      }
-    },
-    {
-      "id": "wait.sigint.exit130-clean",
-      "ok": false,
-      "detail": {
-        "exit": 3221225786,
-        "stderr": ""
-      }
-    },
-    {
-      "id": "wait.filters",
-      "ok": true,
-      "detail": {
-        "code": 0,
-        "id": "msg_mxpkuuvr0003p8018cd"
-      }
-    },
-    {
-      "id": "watch.streams-new-messages-in-order",
-      "ok": false,
-      "detail": {
-        "exit": 3221225786,
-        "streamed": [
-          "WATCHME-alpha",
-          "WATCHME-beta"
-        ],
-        "expected": [
-          "WATCHME-alpha",
-          "WATCHME-beta"
-        ]
-      }
-    },
-    {
-      "id": "watch.primed-backlog-not-replayed",
-      "ok": true,
-      "detail": {
-        "streamed_count": 2,
-        "backlog_size": 59
-      }
-    },
-    {
-      "id": "watch.stderr-status-chatter",
-      "ok": true,
-      "detail": {
-        "stderr": "watch: streaming new messages (Ctrl-C to stop)\n"
-      }
-    },
-    {
-      "id": "watch.human-summary-line",
-      "ok": false,
-      "detail": {
-        "line": "msg_mxplsqzf000547e8f8b\t2026-12-16T04:01:34.879Z\tu  \tseed@critic.test\tWATCHHUMAN"
+        "code": 2,
+        "err": "error: too many arguments for 'messages'. Expected 0 arguments but got 1.\n"
       }
     },
     {
@@ -514,9 +762,9 @@
       "ok": true,
       "detail": {
         "exit": 0,
-        "secs": 3.59,
-        "got_id": "msg_mxplwqap00056bdcfa5",
-        "server_id": "msg_mxplwqap00056bdcfa5"
+        "secs": 3.37,
+        "got_id": "msg_mxpq0qp00005mb2a179",
+        "server_id": "msg_mxpq0qp00005mb2a179"
       }
     },
     {
@@ -543,347 +791,13 @@
       }
     },
     {
-      "id": "auth.bogus-mc-token.exit4+AUTH_INVALID",
+      "id": "R2.regr.watch.streams-new-in-order",
       "ok": true,
       "detail": {
-        "code": 4,
-        "err": "mailcollect: AUTH_INVALID: unknown, revoked or expired API token\n"
-      }
-    },
-    {
-      "id": "auth.garbage-token.exit4",
-      "ok": true,
-      "detail": {
-        "code": 4,
-        "err": "mailcollect: AUTH_INVALID: invalid or expired access token\n"
-      }
-    },
-    {
-      "id": "auth.anonymous-fallback-works",
-      "ok": true,
-      "detail": {
-        "code": 0,
-        "id": "anonymous"
-      }
-    },
-    {
-      "id": "auth.anonymous-sees-seeded-via-seed-rule",
-      "ok": true,
-      "detail": {
-        "total": 65
-      }
-    },
-    {
-      "id": "auth.token-flag-form-works",
-      "ok": true,
-      "detail": {
-        "code": 0
-      }
-    },
-    {
-      "id": "auth.revoke-cli-then-401-exit4",
-      "ok": true,
-      "detail": {
-        "delete_code": 0,
-        "after_msgs_code": 4,
-        "after_status_code": 4,
-        "err": "mailcollect: AUTH_INVALID: unknown, revoked or expired API token\n"
-      }
-    },
-    {
-      "id": "auth.expired-token-rejected-exit4",
-      "ok": false,
-      "detail": {
-        "create_out": "token: <TOK>\nid: tok_mxplzykj000585a7a91\nlabel: expiring\nscope: user\nprefix: <TOK>\ncreatedAt: 2026-12-16T04:07:11.299Z\nexpiresAt: 2020-01-01T00:00:00.000Z\n"
-      }
-    },
-    {
-      "id": "tokens.create.bad-scope.exit2",
-      "ok": true,
-      "detail": {
-        "code": 2,
-        "err": "mailcollect: --scopes must be 'user' or 'admin', got 'superuser'\n"
-      }
-    },
-    {
-      "id": "leak.no-token-in-backend-log",
-      "ok": true,
-      "detail": {
-        "log_bytes": 76647
-      }
-    },
-    {
-      "id": "leak.no-token-in-results-artifact",
-      "ok": true,
-      "detail": {}
-    },
-    {
-      "id": "leak.no-token-in-cli-output",
-      "ok": true,
-      "detail": {}
-    },
-    {
-      "id": "auth.expired-token-rejected-exit4",
-      "ok": true,
-      "detail": {
-        "create_status": 201,
-        "use_code": 4,
-        "err": "mailcollect: AUTH_INVALID: unknown, revoked or expired API token\n"
-      }
-    },
-    {
-      "id": "auth.user-scope-cannot-mint-admin-token",
-      "ok": false,
-      "detail": {
-        "use_code": 0,
-        "escalate_code": 0,
-        "err": ""
-      }
-    },
-    {
-      "id": "auth.cleanup-leftovers-revoked",
-      "ok": false,
-      "detail": {
-        "revoked": 4,
-        "active_now": [
-          "critic-main",
-          "critic-main",
-          "escalate"
+        "streamed": [
+          "R2WATCH-a",
+          "R2WATCH-b"
         ]
-      }
-    },
-    {
-      "id": "exit.usage-matrix-all-correct",
-      "ok": true,
-      "detail": {
-        "messages --limit 0": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "mailcollect: --limit expects a valid number, got '0'\n"
-        },
-        "messages --limit -1": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "mailcollect: --limit expects a valid number, got '-1'\n"
-        },
-        "messages --limit 10000": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "mailcollect: --limit expects a valid number, got '10000'\n"
-        },
-        "messages --limit abc": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "mailcollect: --limit expects a valid number, got 'abc'\n"
-        },
-        "messages --bogus": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "error: unknown option '--bogus'\n"
-        },
-        "boguscommand": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "error: unknown command 'boguscommand'\n"
-        },
-        "wait --timeout -5": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "mailcollect: --timeout expects a valid number, got '-5'\n"
-        },
-        "wait --poll 10": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "mailcollect: --poll expects a valid number, got '10'\n"
-        },
-        "watch --interval 10": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "mailcollect: --interval expects a valid number, got '10'\n"
-        },
-        "--version": {
-          "code": 0,
-          "want": 0,
-          "ok": true,
-          "err": ""
-        },
-        "--help": {
-          "code": 0,
-          "want": 0,
-          "ok": true,
-          "err": ""
-        },
-        "messages --help": {
-          "code": 0,
-          "want": 0,
-          "ok": true,
-          "err": ""
-        },
-        "messages get": {
-          "code": 2,
-          "want": 2,
-          "ok": true,
-          "err": "error: missing required argument 'id'\n"
-        }
-      }
-    },
-    {
-      "id": "exit.version-output",
-      "ok": true,
-      "detail": {
-        "out": "0.1.0"
-      }
-    },
-    {
-      "id": "exit.no-server-configured-2",
-      "ok": true,
-      "detail": {
-        "code": 2,
-        "err": "mailcollect: No server configured: set MAILCOLLECT_URL (or MAILCOLLECT_BASE_URL), or pass --base-url\n"
-      }
-    },
-    {
-      "id": "exit.empty-base-url-2",
-      "ok": false,
-      "detail": {
-        "code": 0,
-        "err": ""
-      }
-    },
-    {
-      "id": "exit.no-args-prints-help-exit2",
-      "ok": true,
-      "detail": {
-        "code": 2
-      }
-    },
-    {
-      "id": "env.MAILCOLLECT_URL-consumed",
-      "ok": true,
-      "detail": {
-        "total": 64
-      }
-    },
-    {
-      "id": "env.BASE_URL-host:port-normalized",
-      "ok": true,
-      "detail": {
-        "code": 0
-      }
-    },
-    {
-      "id": "usage.q-over-300-exit2",
-      "ok": false,
-      "detail": {
-        "code": 1,
-        "err": "mailcollect: VALIDATION: invalid search query\n"
-      }
-    },
-    {
-      "id": "usage.messages-q-over-300-exit2",
-      "ok": false,
-      "detail": {
-        "code": 5,
-        "err": "mailcollect: unexpected error: [\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_big\",\n    \"maximum\": 300,\n    \"inclusive\": true,\n    \"path\": [\n      \"query\"\n    ]"
-      }
-    },
-    {
-      "id": "filter.unknown-folder-empty-not-error",
-      "ok": true,
-      "detail": {
-        "code": 0,
-        "total": 0
-      }
-    },
-    {
-      "id": "filter.unicode-subject-query",
-      "ok": true,
-      "detail": {
-        "total": 1
-      }
-    },
-    {
-      "id": "filter.huge-subject-query",
-      "ok": true,
-      "detail": {
-        "total": 1
-      }
-    },
-    {
-      "id": "filter.unread-excludes-read",
-      "ok": true,
-      "detail": {
-        "unread_total": 63
-      }
-    },
-    {
-      "id": "auth.pleb-user-token-cannot-mint-admin-token",
-      "ok": true,
-      "detail": {
-        "pleb_user_status": 201,
-        "pleb_login": 200,
-        "mint_status": 201,
-        "escalate_code": 1,
-        "err": "mailcollect: FORBIDDEN: only admins can mint admin-scope tokens\n"
-      }
-    },
-    {
-      "id": "auth.pleb-token-authenticates-as-user",
-      "ok": true,
-      "detail": {
-        "role": "user"
-      }
-    },
-    {
-      "id": "auth.housekeeping-only-main-token-active",
-      "ok": true,
-      "detail": {
-        "revoked_now": [
-          "critic-main",
-          "escalate"
-        ],
-        "active": [
-          [
-            "critic-main",
-            "mc_lCWR14tB"
-          ]
-        ]
-      }
-    },
-    {
-      "id": "usage.empty-base-url-argv-exit2",
-      "ok": true,
-      "detail": {
-        "code": 2,
-        "err": "mailcollect: No server configured: set MAILCOLLECT_URL (or MAILCOLLECT_BASE_URL), or pass --base-url"
-      }
-    },
-    {
-      "id": "usage.garbage-base-url-exit2-or-4",
-      "ok": true,
-      "detail": {
-        "code": 2,
-        "err": "mailcollect: Invalid base URL: not a url!!\n"
-      }
-    },
-    {
-      "id": "BUG-C.messages-q-over-300-exit5-zod-dump",
-      "ok": true,
-      "detail": {
-        "codes": [
-          5,
-          5
-        ],
-        "note": "raw zod issues printed to stderr; contract wants 2"
       }
     },
     {
@@ -914,7 +828,7 @@
       "ok": true,
       "detail": {
         "code": 4,
-        "secs": 15.6,
+        "secs": 15.7,
         "err": "mailcollect: Cannot reach server: The operation was aborted due to timeout\n"
       }
     }
