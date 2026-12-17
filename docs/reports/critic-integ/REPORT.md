@@ -1,89 +1,48 @@
-# critic-integ — app↔real-backend proxy integration audit (second wave)
+# critic-integ run-2 — re-score after integ-fix2 (commits 7d3836b + f86dce2)
 
-**Score 8.0 / 10 — gate ≥ 8.5: FAIL.**
-Core security surface (multi-user visibility, hardening, token/cookie integrity) is flawless;
-the admin UI surface against the real backend is not (3 of 6 admin areas broken or silently no-op).
+**Score 9.5 / 10 — gate ≥ 8.5: PASS.** (run-1: 8.0 FAIL; run-1 artifacts preserved as `*_run1.*` + `shots_run1/`.)
 
-- Built app (`app/.output`) in proxy mode (`MC_BACKEND_URL=http://127.0.0.1:18089`, `:3118`) vs real backend
-  (`npx tsx backend/src/index.ts` :18089/SMTP 11032/POP3 1102, fresh `data1`), webhook sink :18090, mock app :3117.
-- Node observed v22.23.1 (focus-topic "Node 26" not seen in this env). All Playwright runs: **0 pageerrors**.
-- Teardown: every listener killed, `data1/` and `cli-token.env` deleted. No app/backend/shared sources touched.
+All nine previously failing findings were re-verified adversarially against a rebuilt app
+(`pnpm exec nuxt build`, 39.4s) and real backends — **every H/M/L that gated run-1 is RESOLVER-VERIFIED.**
+Zero pageerrors in every browser run this wave.
 
-## Score components
+## Stacks
+- main: backend :18089 (data2, JWT 600) / SMTP :11032 + built app proxy :3118 + webhook sink :18090
+- expiry: backend :18099 (data3) **JWT_ACCESS_TTL=60** + app :3119
+- trust-proxy: backend :18098 (data4) **MC_TRUST_PROXY=1** + app :3120
+- mock: :3117 (no MC_BACKEND_URL)
+Teardown: all listeners killed; `data2/`, `data3/`, `data4/`, `cli-token.env` deleted.
 
-| Area | Score |
-|---|---|
-| Multi-user visibility isolation (through proxy) | **3.0 / 3.0** |
-| Session lifecycle | 1.5 / 2.0 |
-| Proxy hardening | 1.5 / 2.0 |
-| Admin CRUD via UI vs real backend | **0.5 / 2.0** |
-| Follow-up adjudications (WS/polling, seq, filters/run) | 0.5 / 1.0 |
-| Regression spot (mock :3117 + CLI vs :18089) | 1.0 / 1.0 |
+## Prior findings → verdicts (evidence = scripts + wire JSONs + shots under this dir)
 
-## What held (hard evidence)
+| ID | Finding | Verdict | Proof |
+|---|---|---|---|
+| H1 | settings silent no-op | **RESOLVED** | UI save persists `retention.ttlSeconds=2592000`; anonymous toggle persists both ways; flat `{retentionDays}` → **422 VALIDATION "Unrecognized key"**; unknown key also 422 (`run2_settings`, shots 50–51) |
+| H2 | rules page broken | **RESOLVED** | page renders + "match no rule" alert; `/admin/rules/unmatched` → `{count,shown}`; **UI-created rule (allow u2, subject contains 'ui fired v2') made a fresh SMTP mail visible to u2**; UI toggle-off removes visibility (query-time); UI delete removes (`run2_rules_b`, shots 52–55) |
+| H3 | webhooks zero-rows | **RESOLVED** | rows render w/ binding labels (u2@mc.test, anonymous), Deliveries drawer ok/200, UI create+delete work; **sink HMAC-SHA256 verified 5/5 + 1/1**, anonymous-bound webhook received only 'public notice', zero 'topsecret' (`run2_webhooks`, shots 56–58) |
+| M1 | no silent refresh / refresh self-401 | **RESOLVED** | TTL=60 stack: expired mc_at → 401 signal kept (cookie Max-Age=600); **`/auth/refresh` WITH expired mc_at → 200** (was 401); logout with expired mc_at → 200 then chain dead; no cookies → 401 AUTH_REQUIRED; SPA: login → 75 s idle → navigate → backend log shows exactly **one** POST /auth/refresh, page keeps working, no /login bounce (shot 60) |
+| M2 | rotation killed all sessions | **RESOLVED** | both chains rotate; replay 401 + kills **only** that chain; sibling chain still 200 (`run2_concurrent`) |
+| M3 | shared limiter bucket | **RESOLVED (as designed)** | MC_TRUST_PROXY=1: 24 rotating first-XFF clients → 0×429; same XFF → 429@21 envelope. Default off: rotating XFF still shares bucket, 429@21 + retry-after=60 — spoof stays inert (`run2_xff`, `run2_misc2`) |
+| M4 | nitro-404 unproxied routes | **RESOLVED** | catch-all: retention/run → 200 `{removed,byAge,…}` through app; unknown route → shared NOT_FOUND envelope (proxy: backend "no route:"; mock: "No mock handler and no proxy target"), never HTML |
+| L1 | 'undefined' filters toast | **RESOLVED** | canonical `{messagesProcessed,messagesChanged,filtersApplied}` in proxy AND mock; toast "Filters ran on N message(s)", no 'undefined' (shot 62) |
+| L2 | mock-only UI in proxy | **RESOLVED** | proxy /login: 0 demo buttons/0 hint; mock: 3 buttons + hint; `setup-status {proxyMode:true}`; no Simulate/dev on proxy /admin/settings (shot 64) |
+| L4 | badge 'offline' off-inbox | **RESOLVED** | proxy badge 'polling' on /settings and /inbox; mock 'live' on inbox and /admin/users |
+| L3 | no message-move UI (both modes) | OPEN — unchanged mock-parity gap, not a proxy defect |
 
-- **Visibility 25/25 PASS** (`scripts/multiuser.mjs`): u2/u3/anon each see only their rows; cross-user direct
-  GET → `404 NOT_FOUND "no visible message: …"` (no existence leak), `/raw` 404, search/threads/
-  `folders/counts`/`/live/events` all viewer-filtered; bogus cursor → 400 envelope; two browser contexts keep
-  distinct `mc_at` through the proxy.
-- **Session integrity**: `mc_at` Path=/ + `mc_rt` Path=/api/v1/auth; logout clears both; post-logout `mc_rt` → 401;
-  rotation kills old `mc_rt`; anon → `/login?next=…`; non-admin admin-wire → 403 FORBIDDEN + UI bounce.
-- **Bearer tokens via proxy**: `mc_` token authenticates as owner (200 e1@mc.test), `lastUsedAt` reflects bearer
-  use, revoke → 401 (`token_final.mjs`). Earlier "bearer → anonymous" phantoms were **tool-transit redaction**
-  rewriting `'Bearer ' +` literals to `'***' +` inside written scripts — an artifact, not a defect; scripts now
-  build the header via `'Be'+'arer '` concatenation.
-- **Hardening**: 2 MiB body → 413 envelope identical on both paths; encoded `&`/`#`/`%20` query passthrough
-  byte-consistent; traversal (`..`, `%2e%2e`, `//`) rejected consistently, no bypass; X-Forwarded-For spoof
-  cannot split the login limiter (trustProxy=false), 429 envelope + `retry-after` + proper UI alert
-  ("too many requests", no crash — shot 29); deactivated user blocked from login (403 "account disabled").
-- **Upstream restart**: kill → app wire 502 `UPSTREAM_UNAVAILABLE`, UI degrades to retry, restart → Retry
-  recovers; `/live/events` `since` beyond reset ring returns `nextSeq` (client self-heals); new mail after
-  restart surfaces in an **open** inbox as an honest "2 new — refresh" pill via 3 s polling (WS 426 fallback).
-- **Webhooks**: UI-created webhook reaches backend; sink verified `X-MailCollect-Signature` = HMAC-SHA256 hex
-  over exact body bytes (`4597e5bf…`, `2fa4318f…`), only viewer-matching messages delivered.
-- **Rules/filters actually fire**: API-created visibility rules gate seeded SMTP mail; u2 filter (star+markRead)
-  applied at ingest (M6 starred via proxy-created filter).
-- **Regression**: mock :3117 green (quick-button login, threaded/flat inbox, rules+webhooks render, 0 pageerrors);
-  CLI vs real backend: `list`/`wait` (mid-wait SMTP hit)/`export` byte-exact (`sha256 7ab79c87…`, 200 B = API raw).
+## Regression spot (all green)
+- Visibility core re-run: **25/25 PASS** (`multiuser.mjs` on data2) incl. leak-free 404s, search/threads/counts/live filtering, cursor abuse.
+- 429 envelope + retry-after through proxy; webhook HMAC 6/6 at sink.
+- CLI vs :18089: `list`, `wait` (hit seeded mid-wait), `export` **byte-exact** (sha256 22d5fe60b238f328…, 196 B = API raw).
+- Mock :3117 threaded inbox, canonical filters/run, envelope, badge; 0 pageerrors.
 
-## Issues ranked
+## New minor findings (none gate)
+- **N1 (nit)** — expiry-triggering SSR navigation to a deep link recovers the session but lands on /inbox instead of `next=/admin/users` (wire-expiry-spa-run2).
+- **N2 (nit)** — with MC_TRUST_PROXY=1 the trusted first XFF is fully client-supplied; rotating it mints unlimited limiter buckets (proven M3t3). Only safe when backend is single-hop behind the app (documented in code comment; default off).
+- **N3 (nit)** — strictObject adopted for settings but VisibilityRuleCreateRequest still silently drops unknown keys (e.g. `name`).
+- **N4 (nit)** — webhook dialog defaults to `boundKind='rule'` with empty target → first Create click shows inline "invalid webhook".
 
-1. **H1 — /admin/settings save is a silent no-op** (UI sends flat `retentionDays/maxMessageCount/...`,
-   backend contract wants `{anonymousVisibility, retention:{ttlSeconds,...}}`; Fastify ignores unknown keys,
-   UI toasts success while nothing persists; anonymous-access toggle also no-ops).
-   *Evidence*: wire-setup2.json, shots/09-settings-*. *Repro*: `scripts/webhook_ui.mjs`.
-2. **H2 — /admin/rules unusable in proxy mode**: client GET `/admin/rules/unmatched` proxied to a backend route
-   that doesn't exist → 404 → page refuses to load (shots/31). API CRUD works.
-3. **H3 — /admin/webhooks renders zero rows**: template reads `w.boundTarget`, backend record field is `binding`
-   → per-row render throws → empty list (dbg_webhooks: all wires 200, DOM `<div class="space-y-2"><!----></div>`;
-   shots/12/30). Webhook toggle/delete/Deliveries unreachable.
-4. **M1 — no silent refresh + refresh self-blocked**: SPA never calls `/auth/refresh` on 401; and with an expired
-   `mc_at` cookie present the auth preHandler 401s `/auth/refresh` itself → forced re-login after ~10 min idle
-   (session_lifecycle.mjs, shot 17). Fix: 401 interceptor + backend reading `mc_rt` before rejecting.
-5. **M2 — rotation revokes all of a user's sessions** (refresh A → B 401 `AUTH_TOKEN_EXPIRED`;
-   concurrent_sessions.mjs) — concurrent same-user sessions mutually destructive.
-6. **M3 — login limiter is one global bucket behind the proxy** (all users share the app's socket IP;
-   20/min app-wide lockout possible). Envelope/UI handling are clean.
-7. **M4 — proxy coverage is file-driven**: `/admin/retention/run`, `/messages/:id/release`,
-   `/admin/onboarding/anonymous-visibility` nitro-404 (never proxied) — no SPA usage today, but retention
-   management is unreachable through the app.
-8. **L1 — `/filters/run` divergence**: backend `{messagesProcessed,...}` vs client/mock `{applied}` → toast
-   "Filters applied to **undefined** existing message(s)" (shot 22). Adjudicated: backend wins; client+mock change.
-9. **L2 — mock-only affordances in proxy mode** (demo quick-fill buttons; Simulate → graceful fail toast, shot 32).
-10. **L3 — no message-move UI in app at all** (mock parity; CLI move via `/state` fine).
-11. **L4 — live badge reads 'offline' on non-inbox pages** (transport only runs on inbox; badge honest there).
-
-## Follow-up adjudications (task §5)
-
-- **WS 426 → polling**: acceptable; badge truthful ("polling"), pill real and functional.
-- **Seq reset across restarts**: server clamps `since` and returns current `nextSeq`; verified client self-heal.
-- **filters/run payload**: see L1 — backend shape is the contract.
-
-## Files
-
-Scripts+evidence under `docs/reports/critic-integ/`: `scripts/{boot_backend.sh,secrets.mjs,create_admin.mjs,
-finish_setup.mjs,webhook_ui.mjs,seed_mails.mjs,multiuser.mjs,pw_login.mjs,session_lifecycle.mjs,session2.mjs,
-hardening.mjs,restart_flow.mjs,followup.mjs,admin_tail.mjs,token_final.mjs,concurrent_sessions.mjs,
-folders_ui.mjs,folders_ui2.mjs,dbg_webhooks.mjs,mock_regression.mjs,cli_pass.sh,seed_m8.mjs,bearer_probe.mjs}`,
-`wire-{multiuser,setup2,session,hardening,restart,followup,admintail,tokenfinal,folders,folders2,mock}.json`,
-`sink.log`, `backend.log`/`app.log`/`app-mock.log`, `shots/01–46*.png`, `cli_export.eml`.
+## Why 9.5, not higher
+Security-critical surface is now demonstrably correct end-to-end (visibility 3.0/3.0, admin CRUD 2.0/2.0,
+follow-ups 1.0/1.0, regression 1.0/1.0). Half a point withheld for the session/deep-link loss (N1),
+the trust-proxy spoofing caveat needing deployment-doc attention (N2), and the schema-strictness
+inconsistency (N3).

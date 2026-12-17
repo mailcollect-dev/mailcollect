@@ -1,0 +1,104 @@
+{"level":30,"time":1797540645775,"pid":5600,"hostname":"mauro-desktop","msg":"applying migration 0001_init.sql"}
+(node:5600) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:5600) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+{"level":30,"time":1797540645780,"pid":5600,"hostname":"mauro-desktop","msg":"applying migration 0002_search_fts.sql"}
+{"level":30,"time":1797540645781,"pid":5600,"hostname":"mauro-desktop","msg":"applying migration 0003_refresh_families.sql"}
+{"level":30,"time":1797540645782,"pid":5600,"hostname":"mauro-desktop","msg":"storage migrations applied"}
+{"level":30,"time":1797540645785,"pid":5600,"hostname":"mauro-desktop","dialect":"sqlite","dataDir":"docs/reports/critic-integ/data4","dbUrl":"sqlite://C/Users/mauro/projects/mailcollect/docs/reports/critic-integ/data4/mailcollect.db","msg":"storage open (migrations + bootstrap applied)"}
+{"level":30,"time":1797540646013,"pid":5600,"hostname":"mauro-desktop","msg":"Server listening at http://127.0.0.1:18098"}
+{"level":30,"time":1797540646013,"pid":5600,"hostname":"mauro-desktop","address":"http://127.0.0.1:18098","msg":"mailcollect HTTP/WS listening"}
+{"level":30,"time":1797540646015,"pid":5600,"hostname":"mauro-desktop","host":"127.0.0.1","port":1105,"msg":"mailcollect POP3 listening"}
+{"level":30,"time":1797540646018,"pid":5600,"hostname":"mauro-desktop","host":"127.0.0.1","port":11034,"msg":"mailcollect SMTP listening"}
+{"level":30,"time":1797540917675,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917685,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":10.756400000012945,"msg":"request completed"}
+{"level":30,"time":1797540917719,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917721,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.8821999999927357,"msg":"request completed"}
+{"level":30,"time":1797540917737,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917739,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.712699999974575,"msg":"request completed"}
+{"level":30,"time":1797540917765,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917766,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.3396000000066124,"msg":"request completed"}
+{"level":30,"time":1797540917781,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917783,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":2.047900000005029,"msg":"request completed"}
+{"level":30,"time":1797540917800,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917802,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":2.162499999976717,"msg":"request completed"}
+{"level":30,"time":1797540917829,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917830,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.0279999999911524,"msg":"request completed"}
+{"level":30,"time":1797540917860,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917861,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.1574000000255182,"msg":"request completed"}
+{"level":30,"time":1797540917892,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917895,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":2.8135999999940395,"msg":"request completed"}
+{"level":30,"time":1797540917924,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917926,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.4425000000046566,"msg":"request completed"}
+{"level":30,"time":1797540917954,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917955,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.0673999999999069,"msg":"request completed"}
+{"level":30,"time":1797540917972,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540917973,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.4152999999932945,"msg":"request completed"}
+{"level":30,"time":1797540918002,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918003,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.9047000000136904,"msg":"request completed"}
+{"level":30,"time":1797540918033,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918034,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.8635000000358559,"msg":"request completed"}
+{"level":30,"time":1797540918064,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918065,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.0412999999825843,"msg":"request completed"}
+{"level":30,"time":1797540918096,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918097,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.4307000000262633,"msg":"request completed"}
+{"level":30,"time":1797540918126,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918128,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.2726999999722466,"msg":"request completed"}
+{"level":30,"time":1797540918135,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918136,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.1974000000045635,"msg":"request completed"}
+{"level":30,"time":1797540918157,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918158,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.1489000000292435,"msg":"request completed"}
+{"level":30,"time":1797540918175,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918176,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.1902000000118278,"msg":"request completed"}
+{"level":30,"time":1797540918205,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918206,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.8408000000054017,"msg":"request completed"}
+{"level":30,"time":1797540918237,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918238,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.0988999999826774,"msg":"request completed"}
+{"level":30,"time":1797540918268,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918269,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.3545000000158325,"msg":"request completed"}
+{"level":30,"time":1797540918299,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918301,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.3000999999931082,"msg":"request completed"}
+{"level":30,"time":1797540918331,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918332,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.8197999999974854,"msg":"request completed"}
+{"level":30,"time":1797540918362,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918364,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.5353999999933876,"msg":"request completed"}
+{"level":30,"time":1797540918394,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918395,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.0209999999497086,"msg":"request completed"}
+{"level":30,"time":1797540918425,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918426,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.823099999979604,"msg":"request completed"}
+{"level":30,"time":1797540918457,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918458,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.0271000000066124,"msg":"request completed"}
+{"level":30,"time":1797540918488,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918489,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.805800000031013,"msg":"request completed"}
+{"level":30,"time":1797540918519,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918520,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.2434999999823049,"msg":"request completed"}
+{"level":30,"time":1797540918551,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918552,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.3064000000013039,"msg":"request completed"}
+{"level":30,"time":1797540918582,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918583,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.9949000000488013,"msg":"request completed"}
+{"level":30,"time":1797540918613,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918614,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.1387000000104308,"msg":"request completed"}
+{"level":30,"time":1797540918621,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918622,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.0313999999780208,"msg":"request completed"}
+{"level":30,"time":1797540918644,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918645,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.9423999999999069,"msg":"request completed"}
+{"level":30,"time":1797540918675,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918677,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.2933999999659136,"msg":"request completed"}
+{"level":30,"time":1797540918691,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918692,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.1171999999787658,"msg":"request completed"}
+{"level":30,"time":1797540918723,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918723,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.833199999993667,"msg":"request completed"}
+{"level":30,"time":1797540918738,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918738,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.8795999999856576,"msg":"request completed"}
+{"level":30,"time":1797540918769,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918770,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.8376000000280328,"msg":"request completed"}
+{"level":30,"time":1797540918801,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918801,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.8831000000354834,"msg":"request completed"}
+{"level":30,"time":1797540918832,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918833,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":1.0179000000352971,"msg":"request completed"}
+{"level":30,"time":1797540918862,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918863,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.695499999972526,"msg":"request completed"}
+{"level":30,"time":1797540918880,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918881,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":429},"responseTime":0.8121000000392087,"msg":"request completed"}
+{"level":30,"time":1797540918894,"pid":5600,"hostname":"mauro-desktop","req":{"method":"POST","url":"/api/v1/auth/login"},"msg":"incoming request"}
+{"level":30,"time":1797540918895,"pid":5600,"hostname":"mauro-desktop","req":{},"res":{"statusCode":401},"responseTime":0.7777000000351109,"msg":"request completed"}

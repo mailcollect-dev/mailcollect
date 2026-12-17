@@ -1,0 +1,142 @@
+[
+ {
+  "m": "GET",
+  "url": "/api/v1/auth/setup-status",
+  "status": 200,
+  "body": "{\"needsSetup\":false,\"seedAnonymousAllowEnabled\":false}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/auth/me/preferences",
+  "status": 401,
+  "body": "{\"error\":{\"code\":\"AUTH_REQUIRED\",\"message\":\"authentication required\"}}"
+ },
+ {
+  "m": "POST",
+  "url": "/api/v1/auth/login",
+  "status": 200,
+  "reqBody": "{\"email\":\"e1@mc.test\",\"password\":\"integcriticpw10x\"}",
+  "body": "{\"accessToken\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfbXhydDh0bXUwMDAwNDYzMjJmZiIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5NzUyNzQ4MywiZXhwIjoxNzk3NTI4MDgzfQ.Nf-IotX8LXUHjifrb55lv1lwqimgYU4xP4eNtPt_Ess\",\"user\":{\"id\":\"usr_mxrt8tmu000046322ff\",\"email\":\"e1@mc.test\",\"name\":\"Critic Admin\",\"role\":\"a"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/auth/setup-status",
+  "status": 200,
+  "body": "{\"needsSetup\":false,\"seedAnonymousAllowEnabled\":false}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/auth/me/preferences",
+  "status": 200,
+  "body": "{\"preferences\":null}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/auth/setup-status",
+  "status": 200,
+  "body": "{\"needsSetup\":false,\"seedAnonymousAllowEnabled\":false}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/settings",
+  "status": 200,
+  "body": "{\"anonymousVisibility\":\"restricted\",\"onboardingDone\":true,\"retention\":null}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/settings",
+  "status": 200,
+  "body": "{\"anonymousVisibility\":\"restricted\",\"onboardingDone\":true,\"retention\":null}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/folders",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"name\":\"Inbox\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800006fe2b12\",\"name\":\"Starred\",\"system\":true,\"count\":0}]}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/folders/counts",
+  "status": 200,
+  "body": "{\"counts\":{},\"totals\":{}}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/auth/setup-status",
+  "status": 200,
+  "body": "{\"needsSetup\":false,\"seedAnonymousAllowEnabled\":false}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/settings",
+  "status": 200,
+  "body": "{\"anonymousVisibility\":\"restricted\",\"onboardingDone\":true,\"retention\":{\"ttlSeconds\":2592000}}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/webhooks",
+  "status": 200,
+  "body": "{\"items\":[]}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/rules",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"seed-allow-all-anonymous\",\"kind\":\"allow\",\"targets\":[{\"kind\":\"anonymous\"}],\"match\":{\"logic\":\"ALL\",\"conditions\":[{\"field\":{\"kind\":\"from\"},\"op\":\"starts_with\",\"value\":\"\"}]},\"enabled\":false},{\"id\":\"rule_mxrt9d9u0001b4226fd\",\"kind\":\"allow\",\"targets\":[{\"kind\":\"user\",\"userId\":\"usr_mxrt8yn70"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/users",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"anonymous\",\"email\":\"anonymous@mailcollect.invalid\",\"name\":\"Anonymous\",\"role\":\"user\",\"enabled\":true,\"createdAt\":\"2026-12-17T17:02:54.985Z\"},{\"id\":\"usr_mxrt8tmu000046322ff\",\"email\":\"e1@mc.test\",\"name\":\"Critic Admin\",\"role\":\"admin\",\"enabled\":true,\"createdAt\":\"2026-12-17T17:05:34.470Z\"}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/groups",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"grp_mxrt8zl6000134edeea\",\"name\":\"critic-team\",\"memberIds\":[\"usr_mxrt8y760000n769a73\",\"usr_mxrt8yn70000s6d3268\"]}]}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/folders",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"name\":\"Inbox\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800006fe2b12\",\"name\":\"Starred\",\"system\":true,\"count\":0}]}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/folders/counts",
+  "status": 200,
+  "body": "{\"counts\":{},\"totals\":{}}"
+ },
+ {
+  "m": "POST",
+  "url": "/api/v1/admin/webhooks",
+  "status": 201,
+  "reqBody": "{\"url\":\"http://127.0.0.1:18090/hook\",\"secret\":\"critic-wh-secret\",\"boundTarget\":{\"kind\":\"user\",\"userId\":\"usr_mxrt8tmu000046322ff\"},\"attempts\":5,\"enabled\":true}",
+  "body": "{\"id\":\"whk_mxrtgfgv00053adc610\",\"url\":\"http://127.0.0.1:18090/hook\",\"binding\":{\"kind\":\"user\",\"userId\":\"usr_mxrt8tmu000046322ff\"},\"maxAttempts\":5,\"enabled\":true,\"status\":\"active\",\"createdAt\":\"2026-12-17T17:11:29.359Z\",\"updatedAt\":\"2026-12-17T17:11:29.359Z\",\"hasSecret\":true}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/webhooks",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"whk_mxrtgfgv00053adc610\",\"url\":\"http://127.0.0.1:18090/hook\",\"binding\":{\"kind\":\"user\",\"userId\":\"usr_mxrt8tmu000046322ff\"},\"maxAttempts\":5,\"enabled\":true,\"status\":\"active\",\"createdAt\":\"2026-12-17T17:11:29.359Z\",\"updatedAt\":\"2026-12-17T17:11:29.359Z\",\"hasSecret\":true}]}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/rules",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"seed-allow-all-anonymous\",\"kind\":\"allow\",\"targets\":[{\"kind\":\"anonymous\"}],\"match\":{\"logic\":\"ALL\",\"conditions\":[{\"field\":{\"kind\":\"from\"},\"op\":\"starts_with\",\"value\":\"\"}]},\"enabled\":false},{\"id\":\"rule_mxrt9d9u0001b4226fd\",\"kind\":\"allow\",\"targets\":[{\"kind\":\"user\",\"userId\":\"usr_mxrt8yn70"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/users",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"anonymous\",\"email\":\"anonymous@mailcollect.invalid\",\"name\":\"Anonymous\",\"role\":\"user\",\"enabled\":true,\"createdAt\":\"2026-12-17T17:02:54.985Z\"},{\"id\":\"usr_mxrt8tmu000046322ff\",\"email\":\"e1@mc.test\",\"name\":\"Critic Admin\",\"role\":\"admin\",\"enabled\":true,\"createdAt\":\"2026-12-17T17:05:34.470Z\"}"
+ },
+ {
+  "m": "GET",
+  "url": "/api/v1/admin/groups",
+  "status": 200,
+  "body": "{\"items\":[{\"id\":\"grp_mxrt8zl6000134edeea\",\"name\":\"critic-team\",\"memberIds\":[\"usr_mxrt8y760000n769a73\",\"usr_mxrt8yn70000s6d3268\"]}]}"
+ }
+]

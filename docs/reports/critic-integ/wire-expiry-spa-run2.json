@@ -1,0 +1,30 @@
+{
+ "results": [
+  {
+   "name": "M1i: SPA login on TTL=60 stack",
+   "ok": true,
+   "evidence": "http://127.0.0.1:3119/inbox"
+  },
+  {
+   "name": "M1j: SPA survived expiry — no bounce to /login",
+   "ok": true,
+   "evidence": "http://127.0.0.1:3119/inbox"
+  },
+  {
+   "name": "M1k: interceptor hit 401 then POST /auth/refresh then retry 200",
+   "ok": false,
+   "evidence": "[[302,\"/admin/users\"],[200,\"/api/v1/messages?folder=inbox&limit=200\"]]"
+  }
+ ],
+ "pageErrors": [],
+ "wire": [
+  [
+   302,
+   "/admin/users"
+  ],
+  [
+   200,
+   "/api/v1/messages?folder=inbox&limit=200"
+  ]
+ ]
+}

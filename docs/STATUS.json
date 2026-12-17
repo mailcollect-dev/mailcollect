@@ -1,7 +1,7 @@
 {
   "project": "mailcollect",
   "phase": "integration-hardening",
-  "updatedAt": "2026-12-17T19:00:47Z",
+  "updatedAt": "2026-12-17T21:01:14Z",
   "environment": {
     "node": "v26.7.0",
     "pnpm": "12.29.0",
@@ -56,12 +56,15 @@
     {
       "id": "web",
       "path": "app",
-      "score": 8.6,
-      "round": 7,
+      "score": 9.5,
+      "round": 8,
       "openIssues": [
-        "critic-integ 8.0 FAIL -> all 10 findings fixed (integ-fix2 round); re-score pending"
+        "N1 deep-link lost after silent refresh (next= not honored)",
+        "N3 VisibilityRuleCreateRequest not strictObject yet",
+        "N4 webhook dialog default binding -> confusing first 422",
+        "L3 no move-to-folder UI in app (backend /state + CLI support it)"
       ],
-      "state": "GATE PASS (critic-app-3 8.6) + fix-round-4/5 residuals cleared live: undo toast actions[] renders (F11), all tap targets >=28px @390 (F8), MessageView mount-only load kills E1001+hydration mismatch (F10); harness web 12/12 on prod build, 0 pageerrors, 0 E1001; MC_BACKEND_URL proxy mode LIVE: app runs against real backend, 9/9 parity mismatches closed (envelopes, folders/counts, prefs, live/events, inbox-at-ingest, FTS AND, textBody), live proxy flows 14/14, harness web 12/12 on contract-exact mocks"
+      "state": "GATE PASS x2 (app critic 8.6; integration proxy-mode critic run-2 9.5 after 8.0 FAIL round: H1-H3/M1-M4/L1/L2/L4 all RESOLVER-VERIFIED; session families, strict settings contract, catch-all proxy, XFF limiter, silent refresh green; visibility 25/25, 0 pageerrors). MC_BACKEND_URL = supported deployment mode"
     },
     {
       "id": "harness",

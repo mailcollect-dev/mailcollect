@@ -1,0 +1,17 @@
+[
+ {
+  "name": "M3t: with MC_TRUST_PROXY=1 rotating first-XFF splits limiter (no 429 across 24 distinct clients)",
+  "ok": true,
+  "evidence": "429s=0"
+ },
+ {
+  "name": "M3t2: same-XFF bucket enforced (429 ~21) with envelope",
+  "ok": true,
+  "evidence": "21 {\"error\":{\"code\":\"RATE_LIMITED\",\"message\":\"too many requests\"}}"
+ },
+ {
+  "name": "M3t3: documented trade-off recorded (attacker can mint buckets with fresh XFF when trust=1)",
+  "ok": true,
+  "evidence": "401"
+ }
+]

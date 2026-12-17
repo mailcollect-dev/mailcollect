@@ -1,0 +1,27 @@
+[
+ {
+  "name": "M2a: chain A rotation -> 200",
+  "ok": true,
+  "evidence": "200"
+ },
+ {
+  "name": "M2b: FIX — concurrent chain B still rotates (was 401 pre-fix)",
+  "ok": true,
+  "evidence": "200 {\"accessToken\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWI"
+ },
+ {
+  "name": "M2c: replay of consumed A.rt -> 401 (chain compromised detection)",
+  "ok": true,
+  "evidence": "401"
+ },
+ {
+  "name": "M2d: replay-killed chain A: successor A2 now also 401 (chain revoked)",
+  "ok": true,
+  "evidence": "401"
+ },
+ {
+  "name": "M2e: FIX — chain B UNAFFECTED by A replay-kill (scoped, was user-wide)",
+  "ok": true,
+  "evidence": "200 {\"accessToken\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWI"
+ }
+]

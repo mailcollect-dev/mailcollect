@@ -1,0 +1,5 @@
+PASS  M1i: SPA login on TTL=60 stack  — http://127.0.0.1:3119/inbox
+waiting 75s for mid-session expiry…
+PASS  M1j: SPA survived expiry — no bounce to /login  — http://127.0.0.1:3119/inbox
+FAIL  M1k: interceptor hit 401 then POST /auth/refresh then retry 200  — [[302,"/admin/users"],[200,"/api/v1/messages?folder=inbox&limit=200"]]
+pageerrors: 0 []

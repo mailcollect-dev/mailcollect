@@ -1,0 +1,28 @@
+// dump rule dialog DOM after switching target kind to User
+import { createRequire } from 'node:module'
+import { APP, ADMIN_EMAIL, ADMIN_PW } from './secrets.mjs'
+import { pwLogin } from './pw_login.mjs'
+const require = createRequire('C:/Users/mauro/projects/mailcollect/harness/package.json')
+const { chromium } = require('playwright')
+const browser = await chromium.launch()
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+const page = await ctx.newPage()
+page.setDefaultTimeout(15000)
+await pwLogin(page, ADMIN_EMAIL, ADMIN_PW)
+await page.goto(`${APP}/admin/rules`, { waitUntil: 'domcontentloaded' })
+await page.waitForTimeout(1500)
+await page.getByRole('button', { name: /new rule/i }).first().click()
+await page.waitForTimeout(900)
+const dlg = page.locator('[role="dialog"]').last()
+console.log('comboboxes:', await dlg.locator('[role="combobox"]').count(), 'buttons:', await dlg.locator('button').count())
+const btns = await dlg.locator('button').evaluateAll(bs => bs.map(b => ({ txt: b.textContent?.slice(0, 24), aria: b.getAttribute('aria-label'), hs: b.getAttribute('aria-haspopup'), state: b.getAttribute('data-state') })))
+console.log(JSON.stringify(btns, null, 0).slice(0, 1200))
+await dlg.locator('[role="combobox"]').first().click()
+await page.waitForTimeout(600)
+const opts = await page.locator('[role="option"]').allInnerTexts().catch(() => [])
+console.log('options after kind open:', JSON.stringify(opts))
+await page.locator('[role="option"]:has-text("User")').first().click()
+await page.waitForTimeout(900)
+console.log('comboboxes now:', await dlg.locator('[role="combobox"]').count())
+await page.screenshot({ path: 'dbg-rule-dialog.png' })
+await browser.close()

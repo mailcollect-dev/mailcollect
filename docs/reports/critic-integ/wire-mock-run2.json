@@ -1,0 +1,40 @@
+{
+ "results": [
+  {
+   "name": "R1: mock /login SHOWS demo quick-fill accounts",
+   "ok": false,
+   "evidence": "MailCollect | MailCollect | Sign in |  | Accounts are created by administrators — there is no self-signup. |  | Email | Password | Sign in | Demo instance quick-fill: | Admin | Alice"
+  },
+  {
+   "name": "R2: mock quick login reaches inbox",
+   "ok": true,
+   "evidence": "http://127.0.0.1:3117/inbox"
+  },
+  {
+   "name": "R3: mock threaded inbox renders seeded threads",
+   "ok": true,
+   "evidence": "Inbox | Threaded | Split on | Payment succeeded: $1,249.00 | 1 new | 1 | Dec 14 | 🧪 Test e-mail: naïve café — Ω “smart quotes” ∑ | 1 | Dec 14 | Workflow failed"
+  },
+  {
+   "name": "R4: mock filters/run ALSO canonical {messagesProcessed,...} (L1 everywhere)",
+   "ok": true,
+   "evidence": "{\"messagesProcessed\":56,\"messagesChanged\":0,\"filtersApplied\":0}"
+  },
+  {
+   "name": "R5: mock-mode unknown route (no mock file) -> shared NOT_FOUND envelope (not HTML)",
+   "ok": true,
+   "evidence": "404 {\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"No mock handler and no proxy target for POST /api/v1/admin/no-su"
+  },
+  {
+   "name": "R6: mock badge live/ws (not offline) app-wide",
+   "ok": true,
+   "evidence": "live"
+  },
+  {
+   "name": "R7: mock badge still truthful on non-inbox admin page",
+   "ok": true,
+   "evidence": "live"
+  }
+ ],
+ "pageErrors": []
+}

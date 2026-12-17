@@ -1,0 +1,55 @@
+{
+ "results": [
+  {
+   "name": "H3a: webhook rows RENDER in proxy mode",
+   "ok": false,
+   "evidence": "rows=0 txt=Webhooks | Add webhook |  | Each webhook is bound to an explicit target (a visibility rule or a named user) and fires only for messages visible under that context. Delivery is at-least-o"
+  },
+  {
+   "name": "H3b: bound labels show user email/anonymous (binding read correctly)",
+   "ok": true,
+   "evidence": "Webhooks | Add webhook |  | Each webhook is bound to an explicit target (a visibility rule or a named user) and fires only for messages visible under that context. Delivery is at-least-once with retries. |  | http://127.0.0.1:18090/hook | user → u2@mc.test | HMAC secret | ×5 | "
+  },
+  {
+   "name": "H3c: Deliveries buttons present",
+   "ok": true,
+   "evidence": "count=2"
+  },
+  {
+   "name": "H3d: UI toggle persists on backend (enabled=false)",
+   "ok": true,
+   "evidence": "[{\"id\":\"whk_mxrx\",\"enabled\":false},{\"id\":\"whk_mxrx\",\"enabled\":true}]"
+  },
+  {
+   "name": "H3e: deliveries drawer lists delivered rows w/ 200",
+   "ok": true,
+   "evidence": "Delivery log — http://127.0.0.1:18090/hook | ok | 200 | msg_mxrxylhk000bkdce7a5 · attempt 1 | 2026-12-17T19:17:35.439Z | ok | 200 | msg_mxrxqeou00014e9a642 · attempt 1 | 2026-12-17T19:11:13.381Z | ok | 200 | msg_mxrxqehy00011711ae8 · attempt 1 | 2026-12-17T19:11:1"
+  },
+  {
+   "name": "H3f: UI-created webhook reached backend",
+   "ok": true,
+   "evidence": "{\"id\":\"whk_mxs155nm000114915ca\",\"url\":\"http://127.0.0.1:18090/tmp-hook\",\"binding\":{\"kind\":\"user\",\"userId\":\"usr_mxrxqe7a0000hfd5015\"},\"maxAttempts\":5,\"enabled\":true,\"status\":\"active\",\"createdAt\":\"2026-12-17T20:46:40.354Z\",\"updatedAt\":\"2026-12-17T20:46:40.354Z\",\"hasSecret\":false}"
+  },
+  {
+   "name": "H3g: UI delete removed webhook",
+   "ok": true,
+   "evidence": "http://127.0.0.1:18090/hook,http://127.0.0.1:18090/hook2"
+  },
+  {
+   "name": "H3h: webhook HMAC-SHA256 signatures verify at sink (user binding)",
+   "ok": true,
+   "evidence": "hook 5/5"
+  },
+  {
+   "name": "H3i: anonymous-bound webhook deliveries signed + payload visible",
+   "ok": true,
+   "evidence": "hook2 1/1"
+  },
+  {
+   "name": "H3j: anon-binding delivery filtered (public notice yes, topsecret no)",
+   "ok": true,
+   "evidence": "anon hits=1 leak=0"
+  }
+ ],
+ "pageErrors": []
+}

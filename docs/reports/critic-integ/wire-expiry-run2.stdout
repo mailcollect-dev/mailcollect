@@ -1,0 +1,18 @@
+cookie max-ages: 600,2592000
+PASS  M1a: mc_at cookie Max-Age still covers TTL>60 (expired-but-present signal)  —  Max-Age=600 ;  Max-Age=2592000
+PASS  M1b: fresh mc_at authenticates  — 200
+waiting 70s for the 60s token to expire…
+PASS  M1c: expired mc_at -> 401 AUTH_INVALID (signal)  — 401 {"error":{"code":"AUTH_INVALID","message":"invalid or expired access token"}}
+PASS  M1d: FIX — /auth/refresh WITH expired mc_at present -> 200 (was 401 pre-fix)  — 200 {"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfbXhzMTg3YzkwMDAwNDNlO
+PASS  M1e: rotated mc_at authenticates  — 200
+PASS  M1f: FIX — /auth/logout works with expired mc_at + fresh mc_rt  — 200
+PASS  M1g: after user-wide logout, mc_rt is dead (401)  — 401
+PASS  M1h: no cookies -> 401 AUTH_REQUIRED (no anonymous refresh)  — 401
+file:///C:/Users/mauro/projects/mailcollect/docs/reports/critic-integ/scripts/run2_expiry.mjs:59
+const respP = ctx.waitForResponse(r => /auth\/login/.test(r.url()) && r.request().method() === 'POST', { timeout: 10000 }).catch(() => null)
+                  ^
+
+TypeError: ctx.waitForResponse is not a function
+    at file:///C:/Users/mauro/projects/mailcollect/docs/reports/critic-integ/scripts/run2_expiry.mjs:59:19
+
+Node.js v22.23.1

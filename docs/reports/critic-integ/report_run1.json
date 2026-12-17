@@ -1,0 +1,145 @@
+{
+  "meta": {
+    "wave": "critic-integ",
+    "date": "2026-12-17",
+    "role": "adversarial integration critic — built Nuxt app (.output, proxy mode) vs real backend",
+    "stack": {
+      "app": "app/.output/server/index.mjs, MC_BACKEND_URL=http://127.0.0.1:18089, PORT=3118",
+      "backend": "npx tsx backend/src/index.ts :18089, SMTP :11032, POP3 :1102, DATA_DIR docs/reports/critic-integ/data1 (removed after wave)",
+      "sink": "local webhook sink :18090 (HMAC verification)",
+      "node": "v22.23.1 observed (focus-topic note said Node 26 — not seen in this env)",
+      "playwright": "createRequire(harness/package.json)"
+    },
+    "teardown": "all listeners on 18089/11032/1102/3118/3117/18090/18091 killed; data1 + cli-token.env deleted"
+  },
+  "score": {
+    "total": 8.0,
+    "gate": 8.5,
+    "verdict": "FAIL — below gate",
+    "components": {
+      "multi_user_visibility_isolation": {"score": 3.0, "max": 3.0},
+      "session_lifecycle": {"score": 1.5, "max": 2.0},
+      "proxy_hardening": {"score": 1.5, "max": 2.0},
+      "admin_crud_via_ui_vs_real_backend": {"score": 0.5, "max": 2.0},
+      "followup_adjudications": {"score": 0.5, "max": 1.0},
+      "regression_mock_and_cli": {"score": 1.0, "max": 1.0}
+    },
+    "quality_gates": {
+      "pageerrors_across_all_browser_runs": 0,
+      "hard_failed_requests_normal_flows": "only benign (anonymous /auth/me/preferences 401; deliberate visibility-probe 404s)"
+    }
+  },
+  "issues_ranked": [
+    {
+      "id": "H1",
+      "severity": "high",
+      "title": "/admin/settings UI save is a SILENT NO-OP against the real backend for most fields",
+      "detail": "UI PATCHes flat mock-shape fields (retentionDays, maxMessageCount, maxStoreSizeMb, anonymousEnabled, seededAllowAllActive, linkCheckEnabled); backend AdminSettingsPatch expects {anonymousVisibility, retention:{ttlSeconds,maxCount,maxSizeBytes}} and Fastify ignores unknown fields -> UI shows success toast while backend state never changes. Anonymous-access toggle likewise no-ops. Only contract-shaped PATCH persists.",
+      "evidence": "scripts/finish_setup.mjs, scripts/webhook_ui.mjs; wire-setup2.json; shots/04,05,09-settings-noop,09-settings-retention-mismatch; backend GET shows retention:null + allow_all after 'saved' toast, but contract PATCH {retention:{ttlSeconds:2592000}} -> 200 + persisted",
+      "repro": "node scripts/webhook_ui.mjs",
+      "fix_hint": "app/server/api/v1/admin/settings/index.patch.ts + pages/admin/settings.vue: send/accept AdminSettingsPatch contract shape (or map flat->contract in the proxy handler); backend should reject unknown keys (strict schema)."
+    },
+    {
+      "id": "H2",
+      "severity": "high",
+      "title": "/admin/rules page hard-errors in proxy mode (page unusable)",
+      "detail": "Client GET /admin/rules/unmatched; mock handler proxies it, but backend has NO such route -> 404 'no route: GET /api/v1/admin/rules/unmatched' -> rules page cannot load; rules cannot be created/edited/deleted via UI at all in proxy mode. API CRUD works.",
+      "evidence": "shots/31-rules-page-broken.png, shots/02-rules-page.png; backend/src/api/routes/admin.ts (no unmatched route); mock app/server/api/v1/admin/rules/unmatched.get.ts forwards unguarded",
+      "repro": "login as admin, open /admin/rules (proxy mode :3118)",
+      "fix_hint": "add GET /admin/rules/unmatched to backend (list messages matching no rule) or guard the client call; page must render with the call failing."
+    },
+    {
+      "id": "H3",
+      "severity": "high",
+      "title": "/admin/webhooks list renders ZERO rows against the real backend (invisible webhook management)",
+      "detail": "Row template calls boundLabel(w.boundTarget); backend Webhook record field is 'binding' -> per-item render throws -> v-for emits empty fragment while the container proves list.length>0. Create works (POST body boundTarget accepted), but afterwards toggle/delete/Deliveries drawer are unreachable from the UI. Same class as integ-fix list-shape issues but at field-name level (binding vs boundTarget).",
+      "evidence": "scripts/dbg_webhooks.mjs output: all 5 wires 200 incl. GET /admin/webhooks with 1 item, yet main HTML '<div class=space-y-2><!----></div>'; shots/12-webhook-created.png + shots/30-webhooks-list.png show empty list; wire-admintail.json 'Deliveries button count=0'",
+      "repro": "node scripts/webhook_ui.mjs then open /admin/webhooks",
+      "fix_hint": "shared contract should name one field; backend to expose boundTarget (or client to read binding); guard boundLabel against undefined."
+    },
+    {
+      "id": "M1",
+      "severity": "medium",
+      "title": "SPA never refreshes; with an expired mc_at cookie POST /auth/refresh is itself 401 -> forced re-login after ~10 min idle",
+      "detail": "mc_at Max-Age=600. No useRequestFetch onResponseError/refresh interceptor exists: expired-token session degrades to 'could not load messages / retry' and no /auth/refresh call is ever made. Worse, the auth preHandler rejects the invalid mc_at BEFORE the refresh route runs, so even a manual refresh with a perfectly valid mc_rt returns 401 AUTH_INVALID while the browser holds the dead mc_at. Cookie-scoped mc_rt (Path=/api/v1/auth) means the only client able to refresh is one that can also read mc_rt — the SPA never tries.",
+      "evidence": "scripts/session_lifecycle.mjs (forged expired mc_at via dev-default HS256 secret; wire 401 AUTH_INVALID; refresh calls: []), scripts/session2.mjs checks 'refresh with invalid mc_at present -> 401', 'refresh with ONLY mc_rt -> 200'; shots/17-expired-token-inbox.png",
+      "repro": "node scripts/session_lifecycle.mjs",
+      "fix_hint": "app-side 401 interceptor: try POST /auth/refresh (backend must exempt /auth/refresh from mc_at validation / read mc_rt first), retry original request once, else redirect to /login?next=."
+    },
+    {
+      "id": "M2",
+      "severity": "medium",
+      "title": "Refresh rotation revokes ALL of a user's sessions (single-chain) -> concurrent same-user sessions kill each other",
+      "detail": "Two logins yield distinct mc_rt chains; refresh in session A (storage revokeAllSessions) makes session B's mc_rt 401 AUTH_TOKEN_EXPIRED. Combined with M1 (no silent refresh), one idle device invalidates the others' recovery path.",
+      "evidence": "scripts/concurrent_sessions.mjs: refresh A 200 -> refresh B 401; session2 'old mc_rt after rotation -> 401'",
+      "repro": "node scripts/concurrent_sessions.mjs",
+      "fix_hint": "per-chain rotation with grace window, or family-based rotation; document single-chain semantics if intentional."
+    },
+    {
+      "id": "M3",
+      "severity": "medium",
+      "title": "Login rate limiter becomes one shared global bucket behind the proxy",
+      "detail": "Backend trustProxy=false (good: x-forwarded-for spoof cannot split buckets — verified 26 spoofed attempts share the bucket) but every app user arrives from the app server IP -> 20/min is per-app-instance-global: one scripted client locks out all logins. 429 envelope + UI alert are clean ('too many requests', no crash, retry-after present).",
+      "evidence": "scripts/hardening.mjs wire-hardening.json (first 429 at attempt 21 with rotating XFF); shots/29-login-429-ui.png",
+      "repro": "node scripts/hardening.mjs",
+      "fix_hint": "app should forward a signed/consistent client identity (e.g. trusted XFF list on MC_BACKEND_URL hop) or key limiter per email+IP."
+    },
+    {
+      "id": "M4",
+      "severity": "medium-low",
+      "title": "Proxy coverage is file-system-driven: backend routes with no mock handler file are nitro-404 and never proxied",
+      "detail": "Nitro 404 (not backend envelope) for POST /admin/retention/run, POST /messages/:id/release, POST /admin/onboarding/anonymous-visibility, GET /api/v1/metrics|healthz via :3118. None are used by the current SPA, so no user-visible breakage today, but retention management is backend-only and unreachable through the app.",
+      "evidence": "scripts/admin_tail.mjs (retention run -> nitro 404 'Page not found'); handler tree vs route diff in this report's scripts section",
+      "repro": "curl -X POST http://127.0.0.1:3118/api/v1/admin/retention/run -H 'cookie: ...'",
+      "fix_hint": "catch-all nitro route under /api/v1/* that proxies when MC_BACKEND_URL is set (keep mock files as override)."
+    },
+    {
+      "id": "L1",
+      "severity": "low",
+      "title": "POST /filters/run payload divergence -> 'Filters applied to undefined existing message(s)' toast",
+      "detail": "Backend returns {messagesProcessed, removed, starred, ...}; mock+client expect {applied}. Proxy-mode toast shows literal 'undefined' though the operation ran. Adjudication: backend is source of truth; client+mock must adopt the contract shape.",
+      "evidence": "shots/22-filters-run-toast-proxy.png (toast text); restart_flow POST /filters/run body messagesProcessed; mock wire-mock.json {\"applied\":0}",
+      "repro": "u2 login -> /settings -> 'Run on existing' (:3118 proxy vs :3117 mock compare)"
+    },
+    {
+      "id": "L2",
+      "severity": "low",
+      "title": "Mock-only affordances remain visible in proxy mode",
+      "detail": "/login demo quick-fill buttons (admin/alice/bob) are meaningless against the real backend (harmless: login attempt yields normal AUTH_INVALID alert); 'Simulate incoming message' dev button fails with graceful toast. Cosmetic confusion only.",
+      "evidence": "app/app/pages/login.vue demo buttons; shots/32-simulate-proxy-toast.png",
+      "repro": "open /login and /admin/settings on :3118"
+    },
+    {
+      "id": "L3",
+      "severity": "low",
+      "title": "No message-move UI anywhere (app parity), though backend /state + CLI move work",
+      "detail": "CLI 'move' (PATCH /messages/:id/state) round-trips fine; app UI has no Move affordance in inbox/thread/list — folder membership is view-only. Not a proxy regression (mock identical).",
+      "evidence": "grep 'Move' in app/app = 0 hits; cli/src/commands.ts move uses /state; folders_ui.mjs 'no Move menu item found'",
+      "repro": "node scripts/folders_ui.mjs"
+    },
+    {
+      "id": "L4",
+      "severity": "low",
+      "title": "Live badge shows 'offline' on non-inbox pages; truthful 'polling' on inbox",
+      "detail": "useLiveUpdates only runs on the inbox page, so the topbar chip reads 'offline' on /admin/* and /settings even for a healthy authenticated session. On inbox in proxy mode the chip honestly reads 'polling' (after WS 426) and new mail surfaces as a real '2 new — refresh' pill that actually refreshes.",
+      "evidence": "shots/21-live-badge-polling.png (inbox polling), shots/28-new-mail-pill.png, shots/31/22 show 'offline' chip",
+      "repro": "login -> inbox (chip 'polling') -> /admin/users (chip 'offline')"
+    }
+  ],
+  "adjudications": {
+    "ws_426_polling_fallback": "ACCEPTABLE degradation: WS upgrade to :3118/api/v1/ws 426s, client falls back to 3s /live/events polling; badge truthful; new-mail pill functional (2 new — refresh, click inserts rows).",
+    "live_seq_reset_on_backend_restart": "HANDLED: after backend restart the ring seq restarts; GET /live/events?since=huge returns events:[] + nextSeq (current small) so the next poll self-heals; verified end-to-end (kill -> UPSTREAM_UNAVAILABLE 502 envelope + graceful retry UI -> restart -> Retry reloads -> M7 pill arrived).",
+    "filters_run_payload": "BACKEND shape wins ({messagesProcessed,...}); client+mock must change (see L1).",
+    "bearer_tokens_through_proxy": "WORK: mc_ token Authorization header survives the proxy, authenticates as owner, lastUsedAt updates in UI list, revoke -> 401. NOTE: earlier 'anonymous bearer' phantom failures were tool-transit redaction rewriting 'Bearer ' literals in scripts, not an app defect (see scripts/token_final.mjs redaction-safe construction).",
+    "path_traversal_and_query_encoding": "CONSISTENT: /api/v1/../x, %2e%2e, //, encoded &/# behave identically to direct backend (both 404 envelopes, no bypass, no leakage); huge 2MiB body -> 413 with matching envelope on both paths (code VALIDATION on both).",
+    "deactivated_user": "cannot log in through proxy (403 'account disabled') immediately after UI-equivalent PATCH."
+  },
+  "test_matrix": {
+    "multiuser_visibility": "25/25 PASS (scripts/multiuser.mjs, wire-multiuser.json): inbox lists, direct-id 404 leak-free, /raw 404, search isolation, threads, folders/counts, /live/events viewer-filtered, bogus cursor 400, far cursor empty, cookie isolation across 2 contexts",
+    "session_lifecycle": "login cookie shapes; refresh chain rotation; logout clears mc_at+mc_rt and lands /login; post-logout mc_rt 401; anon /admin -> /login?next=/admin/users; non-admin /admin/users UI bounce + wire 403 FORBIDDEN",
+    "admin_crud": "users create (UI) OK; deactivate wire OK; groups UI create+members OK; folders create/rename/delete UI OK vs backend; rules UI BROKEN (H2), API OK + rule actually gates visibility; per-user filter (API) fires at SMTP ingest (star+read verified on M6); webhooks create OK + deliveries signed (HMAC-SHA256 hex verified at sink: signatures 4597e5bf…, 2fa4318f…), list UI BROKEN (H3); tokens create/lastUsedAt/revoke OK",
+    "upstream_restart": "502 UPSTREAM_UNAVAILABLE envelope + graceful UI; auto recovery via Retry; polling self-heals after seq reset",
+    "mock_regression": "quick-button login, threaded+flat inbox, rules page renders, webhooks rows render, filters/run {applied}, badge 'live', 0 pageerrors (:3117)",
+    "cli_pass": "list/wait(--subject, real SMTP seed mid-wait)/export byte-exact sha256 7ab79c87… vs API raw (200B); move path exists on both sides via /state"
+  }
+}

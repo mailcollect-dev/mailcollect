@@ -1,0 +1,127 @@
+{
+ "results": [
+  {
+   "name": "sidebar New folder control exists",
+   "ok": true,
+   "evidence": "count=1"
+  },
+  {
+   "name": "folder created via UI exists on backend",
+   "ok": true,
+   "evidence": "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"name\":\"Inbox\",\"system\":true,\"count\":8},{\"id\":\"fld_mxrt8tn800006fe2b12\",\"name\":\"Star"
+  },
+  {
+   "name": "M9 visible in admin inbox",
+   "ok": true,
+   "evidence": ""
+  },
+  {
+   "name": "move-to-folder UI affordance exists",
+   "ok": false,
+   "evidence": "no Move menu item found"
+  },
+  {
+   "name": "folders/counts includes new folder",
+   "ok": false,
+   "evidence": "{\"counts\":{\"fld_mxrt8tn800005fbded6\":9},\"totals\":{\"fld_mxrt8tn800005fbded6\":9}}"
+  },
+  {
+   "name": "folder deleted via UI (or remains documented)",
+   "ok": false,
+   "evidence": "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"name\":\"Inbox\",\"system\":true,\"count\":9},{\"id\":\"fld_mxrt8tn800006"
+  }
+ ],
+ "pageErrors": [],
+ "wire": [
+  [
+   "GET",
+   "/api/v1/folders",
+   null,
+   "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"nam"
+  ],
+  [
+   "GET",
+   "/api/v1/folders/counts",
+   null,
+   "{\"counts\":{\"fld_mxrt8tn800005fbded6\":8},\"totals\":{\"fld_mxrt8tn800005fbded6\":8}}"
+  ],
+  [
+   "GET",
+   "/api/v1/folders",
+   null,
+   "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"nam"
+  ],
+  [
+   "GET",
+   "/api/v1/folders/counts",
+   null,
+   "{\"counts\":{\"fld_mxrt8tn800005fbded6\":8},\"totals\":{\"fld_mxrt8tn800005fbded6\":8}}"
+  ],
+  [
+   "POST",
+   "/api/v1/folders",
+   null,
+   "{\"id\":\"fld_mxrul68r0004766d846\",\"name\":\"Critic Folder\",\"system\":false}"
+  ],
+  [
+   "GET",
+   "/api/v1/folders",
+   null,
+   "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"nam"
+  ],
+  [
+   "GET",
+   "/api/v1/folders/counts",
+   null,
+   "{\"counts\":{\"fld_mxrt8tn800005fbded6\":8},\"totals\":{\"fld_mxrt8tn800005fbded6\":8}}"
+  ],
+  [
+   "GET",
+   "/api/v1/folders",
+   null,
+   "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"nam"
+  ],
+  [
+   "GET",
+   "/api/v1/folders/counts",
+   null,
+   "{\"counts\":{\"fld_mxrt8tn800005fbded6\":9},\"totals\":{\"fld_mxrt8tn800005fbded6\":9}}"
+  ],
+  [
+   "GET",
+   "/api/v1/folders",
+   null,
+   "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"nam"
+  ],
+  [
+   "GET",
+   "/api/v1/folders/counts",
+   null,
+   "{\"counts\":{\"fld_mxrt8tn800005fbded6\":9},\"totals\":{\"fld_mxrt8tn800005fbded6\":9}}"
+  ],
+  [
+   "GET",
+   "/api/v1/folders",
+   null,
+   "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"nam"
+  ],
+  [
+   "GET",
+   "/api/v1/folders/counts",
+   null,
+   "{\"counts\":{\"fld_mxrt8tn800005fbded6\":9},\"totals\":{\"fld_mxrt8tn800005fbded6\":9}}"
+  ],
+  [
+   "GET",
+   "/api/v1/folders",
+   null,
+   "{\"items\":[{\"id\":\"fld_mxrt8tn8000076ebdd8\",\"name\":\"Archive\",\"system\":true,\"count\":0},{\"id\":\"fld_mxrt8tn800005fbded6\",\"nam"
+  ],
+  [
+   "GET",
+   "/api/v1/folders/counts",
+   null,
+   "{\"counts\":{\"fld_mxrt8tn800005fbded6\":9},\"totals\":{\"fld_mxrt8tn800005fbded6\":9}}"
+  ]
+ ]
+}

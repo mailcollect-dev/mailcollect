@@ -1,0 +1,40 @@
+{
+ "results": [
+  {
+   "name": "retention days input present",
+   "ok": true,
+   "evidence": ""
+  },
+  {
+   "name": "H1a: UI retention save PERSISTS (ttlSeconds=2592000)",
+   "ok": true,
+   "evidence": "{\"anonymousVisibility\":\"restricted\",\"onboardingDone\":true,\"retention\":{\"ttlSeconds\":2592000,\"maxCount\":null,\"maxSizeBytes\":null}}"
+  },
+  {
+   "name": "H1b: anonymous toggle PERSISTS (allow_all after toggle)",
+   "ok": true,
+   "evidence": "{\"anonymousVisibility\":\"allow_all\",\"onboardingDone\":true,\"retention\":{\"ttlSeconds\":2592000,\"maxCount\":null,\"maxSizeBytes\":null}}"
+  },
+  {
+   "name": "H1c: toggle back persists (restricted)",
+   "ok": true,
+   "evidence": "restricted"
+  },
+  {
+   "name": "legacy flat {retentionDays} PATCH -> 422 VALIDATION (strictObject)",
+   "ok": true,
+   "evidence": "422 {\"error\":{\"code\":\"VALIDATION\",\"message\":\"invalid settings\",\"details\":{\"issues\":[{\"path\":\"(root)\",\"message\":\"Unrecognized key: \\\"retentionDays\\\"\"}]}}}"
+  },
+  {
+   "name": "unknown extra key also 422 (silent no-op class killed)",
+   "ok": true,
+   "evidence": "422"
+  },
+  {
+   "name": "L2: no Dev/Simulate affordance on /admin/settings in proxy mode",
+   "ok": true,
+   "evidence": ""
+  }
+ ],
+ "pageErrors": []
+}

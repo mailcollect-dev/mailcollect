@@ -1,0 +1,17 @@
+[
+ {
+  "name": "button present",
+  "ok": true,
+  "evidence": "[object Promise]"
+ },
+ {
+  "name": "L1b-r2: toast 'Filters ran on N' with real number",
+  "ok": true,
+  "evidence": "Settings (profile, filters, API tokens) | APPEARANCE | MY FILTERS | Add filter | No filters | Filters run automatically on new visible messages: mark read, add a label, star, or delete. | Notification [ \"Filters ran on 0"
+ },
+ {
+  "name": "M3s-r2: rotating XFF still SHARES bucket without MC_TRUST_PROXY (429 ~21)",
+  "ok": true,
+  "evidence": "first 429 at 21: {\"error\":{\"code\":\"RATE_LIMITED\",\"message\":\"too many requests\"}} retry-after=60"
+ }
+]

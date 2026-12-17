@@ -1,0 +1,12 @@
+[
+ {
+  "name": "L2-r2 mock: quick-fill buttons VISIBLE (3 demo buttons)",
+  "ok": true,
+  "evidence": "buttons=3 quick-fill-hint=1"
+ },
+ {
+  "name": "L2-r2 proxy: quick-fill buttons HIDDEN (0 demo buttons)",
+  "ok": true,
+  "evidence": "buttons=0 quick-fill-hint=0"
+ }
+]

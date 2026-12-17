@@ -1,0 +1,72 @@
+[
+ {
+  "name": "2MiB body through app -> 413 PAYLOAD_TOO_LARGE envelope",
+  "ok": false,
+  "evidence": "413 {\"error\":{\"code\":\"VALIDATION\",\"message\":\"Request body is too large\"}}"
+ },
+ {
+  "name": "same body direct to backend agrees (status+code match)",
+  "ok": true,
+  "evidence": "direct 413 | via app 413"
+ },
+ {
+  "name": "query passthrough /api/v1/search?q=report%26starred=true -> same status+body as direct",
+  "ok": true,
+  "evidence": "app 200 vs direct 200 {\"items\":[],\"total\":0,\"q\":\"report&starred=true\",\"nextCursor\":null}"
+ },
+ {
+  "name": "query passthrough /api/v1/search?q=%23hashtag -> same status+body as direct",
+  "ok": true,
+  "evidence": "app 200 vs direct 200 {\"items\":[],\"total\":0,\"q\":\"#hashtag\",\"nextCursor\":null}"
+ },
+ {
+  "name": "query passthrough /api/v1/messages?limit=1%20 -> same status+body as direct",
+  "ok": true,
+  "evidence": "app 200 vs direct 200 {\"items\":[{\"id\":\"msg_mxrth9om0005d9e5d66\",\"receivedAt\":\"2026-12-17T17:12:08.521Z\",\"from\":\""
+ },
+ {
+  "name": "query passthrough /api/v1/search?q=a%20b%0A -> same status+body as direct",
+  "ok": true,
+  "evidence": "app 200 vs direct 200 {\"items\":[],\"total\":0,\"q\":\"a b\\n\",\"nextCursor\":null}"
+ },
+ {
+  "name": "path trick /api/v1/../healthz: app(404) == direct(404)",
+  "ok": true,
+  "evidence": "app body={\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Page Not Found\"\n  }\n} | direct={\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no route: GET /api/v1/../healthz\"}}"
+ },
+ {
+  "name": "path trick /api/v1/%2e%2e/healthz: app(404) == direct(404)",
+  "ok": true,
+  "evidence": "app body={\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Page Not Found\"\n  }\n} | direct={\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no route: GET /api/v1/%2e%2e/healthz\"}}"
+ },
+ {
+  "name": "path trick /api/v1/messages/../admin/users: app(404) == direct(404)",
+  "ok": true,
+  "evidence": "app body={\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Page Not Found\"\n  }\n} | direct={\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no route: GET /api/v1/messages/../admin/users\"}}"
+ },
+ {
+  "name": "path trick /api/v1/admin/settings/..%2f..%2fhealthz: app(404) == direct(404)",
+  "ok": true,
+  "evidence": "app body={\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Page not found: /api/v1/admin/sett | direct={\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no route: GET /api/v1/admin/settings/..%2f..%2fhea"
+ },
+ {
+  "name": "path trick //api/v1/messages: app(404) == direct(404)",
+  "ok": true,
+  "evidence": "app body={\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Page not found: //api/v1/messages\" | direct={\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no route: GET //api/v1/messages\"}}"
+ },
+ {
+  "name": "XFF cannot split the login limiter bucket (spoof ignored)",
+  "ok": true,
+  "evidence": "first 429 at attempt 21 (limit 20/min keyed on socket IP; trustProxy=false ⇒ XFF spoof inert) statuses=401,401,401,401,401,401,401,401,401,401,401,401,401,401,401,401,401,401,401,401,429"
+ },
+ {
+  "name": "429 body = RATE_LIMITED envelope through app",
+  "ok": true,
+  "evidence": "{\"error\":{\"code\":\"RATE_LIMITED\",\"message\":\"too many requests\"}}"
+ },
+ {
+  "name": "429 carries retry-after",
+  "ok": true,
+  "evidence": "status=429 retry-after=60"
+ }
+]

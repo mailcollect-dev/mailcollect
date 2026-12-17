@@ -1,0 +1,35 @@
+{
+ "results": [
+  {
+   "name": "H2a: rules page renders rule rows (conditions + targets + unmatched alert)",
+   "ok": true,
+   "evidence": "Visibility rules | New rule | Deny always wins | If any matching deny rule covers a target, the message is hidden for it — regardless of rule order or specificity. Messages that match no rule at all are visible to admins only. | 3 message(s) match no rule | These are vi"
+  },
+  {
+   "name": "H2b: unmatched wire {count,shown}",
+   "ok": true,
+   "evidence": "{\"count\":3,\"shown\":true}"
+  },
+  {
+   "name": "H2c: UI-created rule on backend (allow user u2, subject contains)",
+   "ok": true,
+   "evidence": "{\"id\":\"rule_mxrxyk0h000bi86f816\",\"kind\":\"allow\",\"targets\":[{\"kind\":\"user\",\"userId\":\"usr_mxrxqe610000c4f8950\"}],\"match\":{\"logic\":\"ALL\",\"conditions\":[{\"field\":{\"kind\":\"subject\"},\"op\":\"contains\",\"value\":\"ui fired v2\"}]},\"enabled\":true}"
+  },
+  {
+   "name": "H2e: UI-created rule made the new mail visible to u2",
+   "ok": true,
+   "evidence": "ui fired v2 mail | ui fired v2 mail | team bulletin weekly digest | u2-only memo for alpha"
+  },
+  {
+   "name": "H2f: UI toggle off removes u2 visibility (recompute at query time)",
+   "ok": true,
+   "evidence": "team bulletin weekly digest | u2-only memo for alpha"
+  },
+  {
+   "name": "H2g: UI delete removed rule",
+   "ok": true,
+   "evidence": "seed-allow-all-anonymous,rule_mxrxqe9j0000o01a3db,rule_mxrxqead0000q6d2230,rule_mxrxqeb90000sc3dc37,rule_mxrxqec40000u53aaa4"
+  }
+ ],
+ "pageErrors": []
+}

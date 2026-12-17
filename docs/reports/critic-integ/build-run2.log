@@ -1,0 +1,47 @@
+Building Nuxt for production...
+● Loading Nuxt config
+● Nuxt 4.7.1 (with Nitro 2.14.0, Vite 8.4.2 and Vue 3.5.47)
+● Setting up modules
+● Preparing app
+[36mℹ[39m Nuxt Icon server bundle mode is set to [36mlocal[39m
+● Preparing app (5.61s · total 7.43s)
+● Deploy target: node-server
+● Generating types
+● Building
+
+[43m[30m WARN [39m[49m [33mThe [36mcss.devSourcemap[39m option is deprecated. Please use [36mdev.sourcemap.css[39m instead.[39m
+
+● Building (10.1s · total 18.5s)
+● Bundling client
+
+[43m[30m WARN [39m[49m [33m[PLUGIN_TIMINGS] JavaScript callbacks ran for 4.5s of the 4.9s build (92%).
+
+  total  %build  calls   avg    max  callback
+   1.3s     26%     90  14ms  522ms  plugin vite:vue · transform
+      -       -    196     -      -  plugin nuxt:ssr-styles:client · resolveId
+      -       -      9     -      -  plugin nuxt:resolve-bare-imports · resolveId
+
+A "-" means calls of that hook overlapped, so their times include other work.
+To see how much CPU time that hook uses, run the build with [36mnode --cpu-prof[39m.
+
+Learn more at https://rolldown.rs/reference/InputOptions.checks#bundlertimings
+[39m
+
+
+[43m[30m WARN [39m[49m [33mThe [36mcss.devSourcemap[39m option is deprecated. Please use [36mdev.sourcemap.css[39m instead.[39m
+
+● Bundling server
+● Bundling nitro
+node_modules/.cache/nuxt/.nuxt/dist/server/server.mjs (28695:30): A comment
+
+"/* @__NO_SIDE_EFFECTS__ */"
+
+in "node_modules/.cache/nuxt/.nuxt/dist/server/server.mjs" contains an annotation that Rollup cannot interpret due to the position of the comment. The comment will be removed to avoid issues.
+● Bundling nitro (23.3s · total 31.6s)
+● Bundling nitro (28.3s · total 36.7s)
+◆ Client (vite) built in 4.83s · 970.12 kB (287.29 kB gzip)
+  Server (vite) built in 3.09s · 2.99 MB
+  Nitro (rollup) built in 12.7s · 5.84 MB
+◆ Build complete in 39.4s
+  config 544ms · modules 1.27s · app 5.78s · types 738ms · build 31.1s
+◆ You can preview this build using npx nuxt preview

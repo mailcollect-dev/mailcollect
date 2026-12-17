@@ -1,10 +1,32 @@
 {
-  "webhookId": "whk_mxrtgfgv00053adc610",
+  "e1Id": "admin",
+  "users": [
+    {
+      "id": "usr_mxrxqe610000c4f8950",
+      "email": "u2@mc.test",
+      "name": "Uma Two",
+      "role": "user",
+      "enabled": true,
+      "createdAt": "2026-12-17T19:11:12.697Z"
+    },
+    {
+      "id": "usr_mxrxqe7a0000hfd5015",
+      "email": "u3@mc.test",
+      "name": "Uma Three",
+      "role": "user",
+      "enabled": true,
+      "createdAt": "2026-12-17T19:11:12.742Z"
+    }
+  ],
+  "u2Id": "usr_mxrxqe610000c4f8950",
+  "u3Id": "usr_mxrxqe7a0000hfd5015",
+  "teamId": "grp_mxrxqe8m0000m99cee8",
+  "webhookId": "whk_mxrxqed10000w0a3c67",
   "msgIds": {
-    "public notice for anonymous": "msg_mxrth9om0005d9e5d66",
-    "topsecret operation notes": "msg_mxrth9lk0005bb13626",
-    "team bulletin weekly digest": "msg_mxrth9ii00059010293",
-    "u3-only memo for beta": "msg_mxrth9fg000575b8ebe",
-    "u2-only memo for alpha": "msg_mxrth9c1000556ba05a"
+    "public notice for anonymous": "msg_mxrxqeuy000178bbe46",
+    "topsecret operation notes": "msg_mxrxqerv00016e3bdc8",
+    "team bulletin weekly digest": "msg_mxrxqeou00014e9a642",
+    "u3-only memo for beta": "msg_mxrxqels000135b0669",
+    "u2-only memo for alpha": "msg_mxrxqehy00011711ae8"
   }
 }

@@ -1,0 +1,67 @@
+[
+ {
+  "name": "setup-status needsSetup + proxyMode flag present",
+  "ok": true,
+  "evidence": "{\"needsSetup\":true,\"seedAnonymousAllowEnabled\":true,\"proxyMode\":true}"
+ },
+ {
+  "name": "create-admin 201",
+  "ok": true,
+  "evidence": "201"
+ },
+ {
+  "name": "users u2,u3 created",
+  "ok": true,
+  "evidence": "usr_mxrxqe610000c4f8950 usr_mxrxqe7a0000hfd5015"
+ },
+ {
+  "name": "group critic-team",
+  "ok": true,
+  "evidence": "grp_mxrxqe8m0000m99cee8"
+ },
+ {
+  "name": "rule u2-allow",
+  "ok": true,
+  "evidence": "201"
+ },
+ {
+  "name": "rule u3-allow",
+  "ok": true,
+  "evidence": "201"
+ },
+ {
+  "name": "rule team-allow",
+  "ok": true,
+  "evidence": "201"
+ },
+ {
+  "name": "rule anon-allow",
+  "ok": true,
+  "evidence": "201"
+ },
+ {
+  "name": "webhook -> sink (binding u2)",
+  "ok": true,
+  "evidence": "{\"id\":\"whk_mxrxqed10000w0a3c67\",\"binding\":{\"kind\":\"user\",\"userId\":\"usr_mxrxqe610000c4f8950\"},\"hasSecret\":true,\"maxAttempts\":5}"
+ },
+ {
+  "name": "webhook2 -> sink bound anonymous",
+  "ok": true,
+  "evidence": "{\"id\":\"whk_mxrxqedv0000y27ee22\",\"binding\":{\"kind\":\"anonymous\"}}"
+ },
+ {
+  "name": "anonymousVisibility=restricted via contract PATCH",
+  "ok": true,
+  "evidence": "{\"anonymousVisibility\":\"restricted\",\"onboardingDone\":true,\"retention\":null}"
+ },
+ {
+  "name": "5 seeds sent",
+  "ok": true,
+  "evidence": ""
+ },
+ {
+  "name": "admin sees all 5 after rules",
+  "ok": true,
+  "evidence": "admin count=5"
+ }
+]

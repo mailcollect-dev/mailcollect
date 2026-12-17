@@ -1,0 +1,40 @@
+{
+ "results": [
+  {
+   "name": "L2a: proxy mode /login hides demo quick-fill (no admin@ mailcollect.dev)",
+   "ok": true,
+   "evidence": "MailCollect | MailCollect | Sign in |  | Accounts are created by administrators — there is no self-signup. |  | Email | Password | Sign in |  | Mail trap for development — captures outgoing mail, never delivers it."
+  },
+  {
+   "name": "M4a: POST /admin/retention/run via catch-all -> 200 summary (was nitro 404)",
+   "ok": true,
+   "evidence": "200 {\"removed\":0,\"byAge\":0,\"byCount\":0,\"bySize\":0,\"filesRemoved\":0,\"policy\":{\"ttlSeconds\":2592000,\"maxCount\":null,\"maxSizeBytes\":null}}"
+  },
+  {
+   "name": "M4b: unknown /api/v1/* -> shared NOT_FOUND envelope (not nitro HTML)",
+   "ok": true,
+   "evidence": "404 {\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no route: GET /api/v1/admin/no-such-endpoint\"}}"
+  },
+  {
+   "name": "L1a: POST /filters/run canonical {messagesProcessed,messagesChanged,filtersApplied}",
+   "ok": true,
+   "evidence": "{\"messagesProcessed\":0,\"messagesChanged\":0,\"filtersApplied\":0}"
+  },
+  {
+   "name": "L1b: toast shows real counts (no 'undefined')",
+   "ok": false,
+   "evidence": "Settings (profile, filters, API tokens) | MY FILTERS | No filters | Filters run automatically on new visible messages: mark read, add a label, star, or delete."
+  },
+  {
+   "name": "L4: badge truthful on non-inbox page (polling/live, not 'offline')",
+   "ok": true,
+   "evidence": "settings-badge=polling inbox=polling"
+  },
+  {
+   "name": "M3s: rotating XFF shares bucket (429 seen)",
+   "ok": false,
+   "evidence": "statuses=status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      },status() {\n        return this._initializer.status;\n      }"
+  }
+ ],
+ "pageErrors": []
+}
