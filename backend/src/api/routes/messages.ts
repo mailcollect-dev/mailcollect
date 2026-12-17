@@ -3,6 +3,7 @@
 // PROJECT_NOTES: Rule Evaluation Timing); messages the caller cannot see are
 // reported as 404 so rule state never leaks a message's existence.
 import { createReadStream } from 'node:fs'
+import { simpleParser } from 'mailparser'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   ListQuery,
@@ -46,6 +47,12 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
     const loaded = await loadVisible(storage, viewer.userId, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     const { parsed, state } = loaded
+    // textBody / htmlBody come from the raw MIME (parity item 8), not the
+    // derived search row: multipart text+html must surface the decoded
+    // text/plain AND the html, and an html-only message must NOT get an
+    // HTML-derived textBody (simpleParser fabricates `text` from html in that
+    // case — we only trust it when a real text/plain part exists in the raw).
+    const bodies = await mimeBodies(storage, parsed.rawPath, parsed.bodyText)
     const detail: MessageDetail = {
       id: parsed.id,
       receivedAt: parsed.receivedAt,
@@ -63,11 +70,8 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
       messageId: parsed.messageId,
       inReplyTo: parsed.inReplyTo,
       references: parsed.references,
-      // textBody comes from the derived search row; htmlBody is not persisted
-      // separately yet — GET /messages/:id/raw is the full-MIME escape hatch
-      // until the smtp wave adds parsed parts to storage.
-      textBody: parsed.bodyText || null,
-      htmlBody: null,
+      textBody: bodies.textBody,
+      htmlBody: bodies.htmlBody,
       headers: Object.entries(parsed.headers).map(([name, value]) => ({ name, value })),
       attachments: parsed.attachments.map((a) => ({
         id: a.id,
@@ -246,6 +250,32 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
 }
 
 // ---------------- helpers ----------------
+
+/**
+ * Decode text/plain and text/html parts straight from the stored raw MIME.
+ * simpleParser synthesises `.text` from HTML when no text/plain part exists —
+ * that must not become textBody (parity item 8), so a genuine text/plain part
+ * is confirmed by scanning the raw's Content-Type header lines (line-start
+ * anchored; a body line that merely looks like the header is a benign false
+ * positive that keeps a textBody which already existed). Parse failure (broken
+ * raw) falls back to the derived search-row text with htmlBody null.
+ */
+async function mimeBodies(
+  storage: ApiContext['storage'],
+  rawPath: string,
+  fallbackText: string,
+): Promise<{ textBody: string | null; htmlBody: string | null }> {
+  try {
+    const raw = await storage.files.readRaw(rawPath)
+    const p = await simpleParser(raw)
+    const html = typeof p.html === 'string' && p.html.trim() !== '' ? p.html : null
+    const hasPlain = /^\s*content-type:\s*text\/plain\b/im.test(raw.toString('latin1'))
+    const text = typeof p.text === 'string' && p.text.trim() !== '' && (hasPlain || !html) ? p.text : ''
+    return { textBody: text.trim() !== '' ? text : null, htmlBody: html }
+  } catch {
+    return { textBody: fallbackText.trim() !== '' ? fallbackText : null, htmlBody: null }
+  }
+}
 
 interface LoadedMessage {
   parsed: ParsedMessage

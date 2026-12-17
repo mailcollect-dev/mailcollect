@@ -28,6 +28,7 @@ import { registerSearchRoutes } from './routes/search.js'
 import { registerAdminRoutes } from './routes/admin.js'
 import { registerWsRoute } from './routes/ws.js'
 import { registerSystemRoutes } from './routes/system.js'
+import { LiveRing, registerLiveRoutes, wireLiveRing } from './live.js'
 
 export interface BuildAppOptions {
   env: AppEnv
@@ -56,6 +57,8 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
   const logger = options.logger
   const bus = options.bus ?? new InProcessEventBus({ warn: (obj, msg) => logger?.warn(obj, msg ?? 'bus') })
   const hub = options.hub ?? new WsHub()
+  // Ring buffer backing GET /live/events (polling fallback for the WS hub).
+  const liveRing = new LiveRing()
   const releaser: Releaser = options.releaser ?? new UnavailableReleaser()
   const metrics = createMetrics()
 
@@ -176,12 +179,14 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
       registerFilterRoutes(api, ctx)
       registerSearchRoutes(api, ctx)
       registerAdminRoutes(api, ctx)
+      registerLiveRoutes(api, ctx, liveRing)
     },
     { prefix: '/api/v1' },
   )
   registerWsRoute(app, ctx)
 
   wireRealtime(ctx)
+  wireLiveRing(ctx, liveRing)
   registerIngestFilters(ctx)
 
   await app.ready()

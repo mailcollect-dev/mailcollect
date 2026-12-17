@@ -293,14 +293,19 @@ export function runStorageSuite(label: string, open: () => Promise<StorageHandle
       expect((await s.messages.list(aliceId, q({ read: 'unread' }))).total).toBe(7)
       expect((await s.messages.list(aliceId, q({ starred: true }))).items.map((i) => i.id)).toEqual(['m-001'])
       expect((await s.messages.list(aliceId, q({ starred: false }))).total).toBe(7)
-      expect((await s.messages.list(aliceId, q({ folder: 'Inbox' }))).items.map((i) => i.id)).toEqual(['m-001'])
-      expect((await s.messages.list(aliceId, q({ folder: inbox.id }))).total).toBe(1)
-      expect((await s.folders.folderCounts(aliceId))[inbox.id]).toBe(1)
+      // Inbox semantics (parity item 6): ingest grants every identity's system
+      // Inbox, so the Inbox view is "everything I have not archived" — m-001 is
+      // archived above and therefore leaves the view.
+      expect((await s.messages.list(aliceId, q({ folder: 'Inbox' }))).items.map((i) => i.id))
+        .toEqual(['m-008', 'm-007', 'm-006', 'm-005', 'm-004', 'm-003', 'm-002'])
+      expect((await s.messages.list(aliceId, q({ folder: inbox.id }))).total).toBe(7)
+      expect((await s.folders.folderCounts(aliceId))[inbox.id]).toBe(7)
 
-      await s.messages.setFolder(aliceId, 'm-002', inbox.id, true)
-      expect((await s.messages.list(aliceId, q({ folder: 'inbox' }))).total).toBe(2)
+      // explicit membership round-trip on top of ingest membership
       await s.messages.setFolder(aliceId, 'm-002', inbox.id, false)
-      expect((await s.messages.list(aliceId, q({ folder: 'Inbox' }))).total).toBe(1)
+      expect((await s.messages.list(aliceId, q({ folder: 'inbox' }))).total).toBe(6)
+      await s.messages.setFolder(aliceId, 'm-002', inbox.id, true)
+      expect((await s.messages.list(aliceId, q({ folder: 'Inbox' }))).total).toBe(7)
 
       await s.messages.softDelete(aliceId, 'm-008')
       expect((await s.messages.state(aliceId, 'm-008'))!.deleted).toBe(true)

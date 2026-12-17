@@ -27,6 +27,16 @@ export function registerFolderRoutes(app: FastifyInstance, ctx: ApiContext): voi
     }
   })
 
+  // Unread + total message counts per folder id (app sidebar badges).
+  // Contract addition requested by the app client (useFolders consumes
+  // { counts }); `totals` added so the unread badge and row counts share one
+  // visibility-scoped query. Both maps are keyed by folder id.
+  app.get('/folders/counts', async (req) => {
+    const viewer = viewerOf(req)
+    await storage.folders.ensureSystemFolders(viewer.userId)
+    return storage.folders.folderCountsDetailed(viewer.userId)
+  })
+
   app.post('/folders', async (req, reply) => {
     const viewer = viewerOf(req)
     const { name } = parseInput(NameBody, req.body, 'folder')

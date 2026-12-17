@@ -128,6 +128,16 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void 
     }
   })
 
+  // GET /auth/me/preferences — mirror of the PATCH below (parity item 4):
+  // the app reads its prefs on every authed load; null = "nothing stored yet,
+  // client defaults apply". Shape: { preferences } for symmetry with PATCH.
+  app.get('/auth/me/preferences', { preHandler: [requireUser] }, async (req) => {
+    const viewer = viewerOf(req)
+    return {
+      preferences: await storage.admin.getSetting<Record<string, unknown> | null>(prefsKey(viewer.userId), null),
+    }
+  })
+
   app.patch('/auth/me/preferences', { preHandler: [requireUser] }, async (req) => {
     const viewer = viewerOf(req)
     const body = parseInput(z.record(z.string(), z.unknown()), req.body, 'preferences')

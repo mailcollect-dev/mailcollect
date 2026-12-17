@@ -57,6 +57,21 @@ export class SqlMessageStore implements MessageStore {
         )
       }
       await upsertSearchRow(tx, this.schema, meta)
+
+      // Inbox membership at ingest (app↔backend parity item 6): every identity's
+      // system Inbox gets the message, so `GET /messages?folder=inbox` shows
+      // SMTP/API captures immediately. Archive membership is what removes a
+      // message from the Inbox *view* (see buildListQuery), matching the Gmail
+      // label model (ARCHITECTURE §9.3) and the mock's semantics.
+      const mf = this.schema.messageFolders
+      const fo = this.schema.folders
+      await tx.run(
+        sql`insert into ${mf} (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}, ${bare(mf.addedAt)})
+            select ${fo.userId}, ${meta.id}, ${fo.id}, ${nowIso()}
+            from ${fo}
+            where ${fo.system} = ${this.db.f.trueLit} and lower(${fo.name}) = 'inbox'
+            on conflict (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}) do nothing`,
+      )
     })
   }
 
@@ -208,6 +223,30 @@ export class SqlMessageStore implements MessageStore {
                 values (${userId}, ${messageId}, ${folderId}, ${nowIso()})
                 on conflict (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}) do nothing`,
           )
+        }
+      }
+
+      // Starred system-folder membership mirrors the starred flag (applied AFTER
+      // an explicit folderIds replace so flag and membership stay coherent):
+      // `GET /messages?folder=starred` and per-folder counts then agree with the
+      // flag, exactly like the mock's flag-based starred view (parity item 2/6).
+      if (patch.starred !== undefined) {
+        const starredRow = await tx.get(
+          sql`select ${fo.id} as id from ${fo} where ${fo.userId} = ${userId} and ${fo.system} = ${f.trueLit} and lower(${fo.name}) = 'starred' limit 1`,
+        )
+        const starredId = toStrOrNull(starredRow?.id)
+        if (starredId) {
+          if (patch.starred) {
+            await tx.run(
+              sql`insert into ${mf} (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}, ${bare(mf.addedAt)})
+                  values (${userId}, ${messageId}, ${starredId}, ${nowIso()})
+                  on conflict (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}) do nothing`,
+            )
+          } else {
+            await tx.run(
+              sql`delete from ${mf} where ${mf.userId} = ${userId} and ${mf.messageId} = ${messageId} and ${mf.folderId} = ${starredId}`,
+            )
+          }
         }
       }
     })
@@ -387,12 +426,26 @@ export class SqlMessageStore implements MessageStore {
 
     if (q.folder) {
       const folderRow = await this.db.get(
-        sql`select ${fo.id} as id from ${fo} where ${fo.userId} = ${userId} and (${fo.id} = ${q.folder} or lower(${fo.name}) = lower(${q.folder})) limit 1`,
+        sql`select ${fo.id} as id, ${fo.name} as name, ${fo.system} as system from ${fo} where ${fo.userId} = ${userId} and (${fo.id} = ${q.folder} or lower(${fo.name}) = lower(${q.folder})) limit 1`,
       )
       const folderId = toStrOrNull(folderRow?.id) ?? q.folder
       where.push(
         sql`exists (select 1 from ${mf} where ${mf.messageId} = ${m.id} and ${mf.userId} = ${userId} and ${mf.folderId} = ${folderId})`,
       )
+      // Inbox view excludes archived (parity item 6): ingest grants Inbox
+      // membership, Archive membership stays while archived — the view is what
+      // hides it, exactly like the mock and every IMAP/Gmail client expects.
+      if (toBool(folderRow?.system) && toStr(folderRow?.name).toLowerCase() === 'inbox') {
+        const archiveRow = await this.db.get(
+          sql`select ${fo.id} as id from ${fo} where ${fo.userId} = ${userId} and lower(${fo.name}) = 'archive' limit 1`,
+        )
+        const archiveId = toStrOrNull(archiveRow?.id)
+        if (archiveId) {
+          where.push(
+            sql`not exists (select 1 from ${mf} where ${mf.messageId} = ${m.id} and ${mf.userId} = ${userId} and ${mf.folderId} = ${archiveId})`,
+          )
+        }
+      }
     }
     if (q.read === 'read') where.push(sql`coalesce(${st.read}, ${f.falseLit}) = ${f.trueLit}`)
     else if (q.read === 'unread') where.push(sql`coalesce(${st.read}, ${f.falseLit}) = ${f.falseLit}`)

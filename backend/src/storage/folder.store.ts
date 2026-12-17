@@ -7,8 +7,10 @@ import type { Folder } from '@mailcollect/shared'
 import type { Db, Logger } from './db.js'
 import type { StorageSchema } from './schema/types.js'
 import { SYSTEM_FOLDERS } from './constants.js'
+import type { ConditionCtx } from './conditions.js'
+import { resolveVisibility, visibilityPredicate } from './visibility.js'
 import { newId, nowIso } from './ids.js'
-import { toBool, toStr } from './rows.js'
+import { toBool, toStr, toStrOrNull } from './rows.js'
 import { bare } from './sql-dialect.js'
 
 export class SqlFolderStore implements FolderStore {
@@ -22,6 +24,12 @@ export class SqlFolderStore implements FolderStore {
   async ensureSystemFolders(userId: string): Promise<void> {
     const f = this.schema.folders
     const createdAt = nowIso()
+    // Did the Inbox already exist? If not, this user predates existing messages
+    // (e.g. an account created after SMTP captures started) — backfill their
+    // Inbox membership so the parity-item-6 ingest rule holds retroactively.
+    const hadInbox = await this.db.get(
+      sql`select 1 as ok from ${f} where ${f.userId} = ${userId} and lower(${f.name}) = 'inbox' limit 1`,
+    )
     for (const name of SYSTEM_FOLDERS) {
       await this.db.run(
         sql`insert into ${f} (${bare(f.id)}, ${bare(f.userId)}, ${bare(f.name)}, ${bare(f.system)}, ${bare(f.createdAt)})
@@ -29,6 +37,21 @@ export class SqlFolderStore implements FolderStore {
             on conflict do nothing`,
       )
     }
+    if (!hadInbox) await this.backfillInboxMembership(userId)
+  }
+
+  /** Grants Inbox membership for every already-stored message (new-user backfill). */
+  private async backfillInboxMembership(userId: string): Promise<void> {
+    const f = this.schema.folders
+    const mf = this.schema.messageFolders
+    const m = this.schema.messages
+    await this.db.run(
+      sql`insert into ${mf} (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}, ${bare(mf.addedAt)})
+          select ${userId}, ${m.id}, ${f.id}, ${nowIso()}
+          from ${m}, ${f}
+          where ${f.userId} = ${userId} and ${f.system} = ${this.db.f.trueLit} and lower(${f.name}) = 'inbox'
+          on conflict (${bare(mf.userId)}, ${bare(mf.messageId)}, ${bare(mf.folderId)}) do nothing`,
+    )
   }
 
   // ---------------- extras ----------------
@@ -99,19 +122,81 @@ export class SqlFolderStore implements FolderStore {
     return true
   }
 
-  /** Message count per folder, for the sidebar. */
-  async folderCounts(userId: string): Promise<Record<string, number>> {
+  /**
+   * Per-folder totals + unread counts, visibility-scoped like GET /folders
+   * (parity item 3): a message the caller cannot see must not inflate counts,
+   * and the caller's own soft-deleted messages never count.
+   * { counts: unread per folder, totals: total per folder } keyed by folder id.
+   */
+  async folderCountsDetailed(userId: string): Promise<{ counts: Record<string, number>; totals: Record<string, number> }> {
     const mf = this.schema.messageFolders
     const st = this.schema.messageState
+    const m = this.schema.messages
+    const s = this.schema.messageSearch
+    const f = this.db.f
+    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger)
+    const ctx: ConditionCtx = {
+      messages: m,
+      search: s,
+      f,
+      warn: this.logger?.warn,
+    }
     const rows = await this.db.all(
-      sql`select ${mf.folderId} as folder_id, count(*) as n
+      sql`select ${mf.folderId} as folder_id,
+                 count(*) as total,
+                 sum(case when coalesce(${st.read}, ${f.falseLit}) = ${f.falseLit} then 1 else 0 end) as unread
           from ${mf}
+          join ${m} on ${m.id} = ${mf.messageId}
           left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${mf.messageId}
-          where ${mf.userId} = ${userId} and coalesce(${st.deleted}, ${this.db.f.falseLit}) = ${this.db.f.falseLit}
+          left join ${s} on ${s.messageId} = ${mf.messageId}
+          where ${mf.userId} = ${userId}
+            and coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}
+            and ${visibilityPredicate(ctx, vis)}
           group by ${mf.folderId}`,
     )
-    const out: Record<string, number> = {}
-    for (const row of rows) out[toStr(row.folder_id)] = Number(row.n ?? 0)
-    return out
+    const counts: Record<string, number> = {}
+    const totals: Record<string, number> = {}
+    for (const row of rows) {
+      const id = toStr(row.folder_id)
+      totals[id] = Number(row.total ?? 0)
+      counts[id] = Number(row.unread ?? 0)
+    }
+
+    // Inbox totals must match the Inbox LIST view (parity item 6): archived
+    // messages keep their Inbox membership but leave the view, so subtract the
+    // messages that also carry an Archive membership.
+    const fo = this.schema.folders
+    const inboxRow = await this.db.get(
+      sql`select ${fo.id} as id from ${fo} where ${fo.userId} = ${userId} and ${fo.system} = ${this.db.f.trueLit} and lower(${fo.name}) = 'inbox' limit 1`,
+    )
+    const archiveRow = await this.db.get(
+      sql`select ${fo.id} as id from ${fo} where ${fo.userId} = ${userId} and lower(${fo.name}) = 'archive' limit 1`,
+    )
+    const inboxId = toStrOrNull(inboxRow?.id)
+    const archiveId = toStrOrNull(archiveRow?.id)
+    if (inboxId && archiveId && totals[inboxId]) {
+      // self-join via a plain SQL alias (the Db helper layer has no alias())
+      const adj = await this.db.get(
+        sql`select count(*) as total,
+                   sum(case when coalesce(${st.read}, ${this.db.f.falseLit}) = ${this.db.f.falseLit} then 1 else 0 end) as unread
+            from ${mf}
+            join ${m} on ${m.id} = ${mf.messageId}
+            join message_folders mf_a
+              on mf_a.user_id = ${userId} and mf_a.message_id = ${mf.messageId} and mf_a.folder_id = ${archiveId}
+            left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${mf.messageId}
+            left join ${s} on ${s.messageId} = ${mf.messageId}
+            where ${mf.userId} = ${userId} and ${mf.folderId} = ${inboxId}
+              and coalesce(${st.deleted}, ${this.db.f.falseLit}) = ${this.db.f.falseLit}
+              and ${visibilityPredicate(ctx, vis)}`,
+      )
+      totals[inboxId] = Math.max(0, (totals[inboxId] ?? 0) - Number(adj?.total ?? 0))
+      counts[inboxId] = Math.max(0, (counts[inboxId] ?? 0) - Number(adj?.unread ?? 0))
+    }
+    return { counts, totals }
+  }
+
+  /** Total message count per folder (sidebar rows), visibility-scoped. */
+  async folderCounts(userId: string): Promise<Record<string, number>> {
+    return (await this.folderCountsDetailed(userId)).totals
   }
 }

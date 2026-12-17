@@ -79,25 +79,63 @@ export function deriveSearchValues(meta: SearchableMeta): SearchRowValues {
 
 const MAX_TERMS = 12
 
-/** Search term -> words. Non-alphanumerics split, so `stripe.com` and `noreply@x.com` behave alike. */
-export function searchWords(term: string): string[] {
-  return term
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 0)
-    .slice(0, MAX_TERMS)
+/**
+ * Search term -> phrase tokens, split on whitespace. A double-quoted run stays
+ * ONE token (`"report 2"` keeps phrase semantics); everything else is a bare
+ * token. Punctuation inside a bare token stays part of it — the engines'
+ * tokenizers align the words (see normalizeWords) so `stripe.com` still matches
+ * `noreply@stripe.com`.
+ */
+export function searchTokens(term: string): string[] {
+  const out: string[] = []
+  const re = /"([^"]*)"|([^\s"]+)/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(term)) !== null) {
+    const raw = (m[1] ?? m[2] ?? '').trim()
+    if (raw.length > 0) out.push(raw)
+    if (out.length >= MAX_TERMS) break
+  }
+  return out
 }
 
-/** FTS5 MATCH expression: every word as a quoted prefix term, AND-ed (empty -> no results). */
+/** Words inside one token, aligned with normalizeWords (what both engines index). */
+function tokenWords(token: string): string[] {
+  return normalizeWords(token).toLowerCase().split(/\s+/).filter((w) => w.length > 0)
+}
+
+/**
+ * FTS5 MATCH expression: one quoted phrase per token, AND-ed.
+ * NB the AND keyword MUST be uppercase — FTS5 parses lowercase `and` as a
+ * regular search term, so `"a"* and "b"*` silently matches nothing
+ * (app↔backend parity item 7: every multi-word query returned 0).
+ * Inner double quotes are doubled; the quoting itself neutralises FTS
+ * special characters (`*`, `-`, `(`, `:` ...) inside tokens.
+ */
 export function buildFtsMatch(term: string): string {
-  const words = searchWords(term)
-  if (words.length === 0) return ''
-  return words.map((w) => `"${w.replaceAll('"', '""')}"*`).join(' and ')
+  const phrases = searchTokens(term)
+    // tokens whose words all vanish under the tokenizer (pure punctuation) can
+    // never match — drop them rather than emit an empty FTS phrase
+    .filter((t) => tokenWords(t).length > 0)
+    .map((t) => `"${t.replaceAll('"', '""')}"*`)
+  if (phrases.length === 0) return ''
+  return phrases.join(' AND ')
 }
 
-/** Postgres tsquery text: prefix lexemes AND-ed, matching the SQLite behaviour above. */
+/**
+ * Postgres tsquery text mirroring buildFtsMatch: multi-word tokens become
+ * `<->` phrases with a prefix on the last word, single words stay prefix
+ * lexemes, tokens are AND-ed with `&`. Single quotes are doubled.
+ */
 export function buildTsQuery(term: string): string {
-  const words = searchWords(term)
-  if (words.length === 0) return ''
-  return words.map((w) => `'${w}':*`).join(' & ')
+  const parts: string[] = []
+  for (const token of searchTokens(term)) {
+    const words = tokenWords(token)
+    if (words.length === 0) continue
+    const q = words.map((w) => `'${w.replaceAll("'", "''")}'`)
+    const last = q.length - 1
+    q[last] = `${q[last]}:*`
+    parts.push(q.join(' <-> '))
+  }
+  if (parts.length === 0) return ''
+  return parts.join(' & ')
 }
