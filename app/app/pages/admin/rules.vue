@@ -19,14 +19,14 @@ async function load() {
   error.value = ''
   try {
     const [r, u, g, um] = await Promise.all([
-      apiFetch<VisibilityRule[]>('/api/v1/admin/rules'),
-      apiFetch<MockUserRef[]>('/api/v1/admin/users'),
-      apiFetch<AdminGroup[]>('/api/v1/admin/groups'),
+      apiFetch('/api/v1/admin/rules'),
+      apiFetch('/api/v1/admin/users'),
+      apiFetch('/api/v1/admin/groups'),
       apiFetch<{ count: number; shown: boolean }>('/api/v1/admin/rules/unmatched'),
     ])
-    rules.value = r
-    users.value = u
-    groups.value = g
+    rules.value = asItems<VisibilityRule>(r)
+    users.value = asItems<MockUserRef>(u)
+    groups.value = asItems<AdminGroup>(g)
     unmatched.value = um
   } catch (e) {
     error.value = errMessage(e)

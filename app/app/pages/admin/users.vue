@@ -10,7 +10,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    users.value = await apiFetch<MockUserRef[]>('/api/v1/admin/users')
+    users.value = asItems<MockUserRef>(await apiFetch('/api/v1/admin/users'))
   } catch (e) {
     error.value = errMessage(e)
   } finally {

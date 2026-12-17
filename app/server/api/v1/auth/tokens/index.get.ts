@@ -8,5 +8,5 @@ import { db } from '../../../../utils/store'
 export default defineEventHandler(async (event) => {
   if (await proxyToBackend(event)) return
   const user = requireAuthed(event)
-  return db().tokens.filter(t => t.userId === user.id).map(t => t.info)
+  return { items: db().tokens.filter(t => t.userId === user.id).map(t => t.info) }
 })

@@ -36,7 +36,7 @@ async function loadFilters() {
   filtersLoading.value = true
   filtersError.value = ''
   try {
-    filters.value = await apiFetch<MessageFilter[]>('/api/v1/filters')
+    filters.value = asItems<MessageFilter>(await apiFetch('/api/v1/filters'))
     drafts.value = filters.value.map(f => ({
       id: f.id,
       order: f.order,
@@ -133,7 +133,7 @@ async function loadTokens() {
   tokensLoading.value = true
   tokensError.value = ''
   try {
-    tokens.value = await apiFetch<ApiTokenInfo[]>('/api/v1/auth/tokens')
+    tokens.value = asItems<ApiTokenInfo>(await apiFetch('/api/v1/auth/tokens'))
   } catch (e) {
     tokensError.value = errMessage(e)
   } finally {

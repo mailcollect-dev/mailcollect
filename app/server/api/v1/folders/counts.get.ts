@@ -3,19 +3,18 @@ import { currentUser } from '../../../utils/auth'
 import { db } from '../../../utils/store'
 import { scopedMessages } from '../../../utils/query'
 
+// Contract shape (real backend parity): { counts, totals } keyed by FOLDER ID
+// for every folder including the system ones. `counts` = unread, `totals` = total.
 export default defineEventHandler(async (event) => {
   if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const d = db()
-  const unread = (folder: string) =>
-    scopedMessages(user, { folder }).filter(m => !d.states[user.id]?.[m.id]?.read).length
-  const counts: Record<string, number> = {
-    inbox: unread('inbox'),
-    starred: unread('starred'),
-    archive: unread('archive'),
+  const counts: Record<string, number> = {}
+  const totals: Record<string, number> = {}
+  for (const f of d.folders.filter(x => x.userId === user.id)) {
+    const msgs = scopedMessages(user, { folder: f.system ? f.name.toLowerCase() : f.id })
+    totals[f.id] = msgs.length
+    counts[f.id] = msgs.filter(m => !d.states[user.id]?.[m.id]?.read).length
   }
-  for (const f of d.folders.filter(x => x.userId === user.id && !x.system)) {
-    counts[f.id] = unread(f.id)
-  }
-  return { counts }
+  return { counts, totals }
 })

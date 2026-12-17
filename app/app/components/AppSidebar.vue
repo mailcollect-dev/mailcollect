@@ -93,8 +93,8 @@ const viewLabel = computed(() => {
         />
         {{ f.name }}
       </span>
-      <UBadge v-if="counts[f.name.toLowerCase()]" color="neutral" variant="subtle" size="sm">
-        {{ counts[f.name.toLowerCase()] }}
+      <UBadge v-if="counts[f.id] || counts[f.name.toLowerCase()]" color="neutral" variant="subtle" size="sm">
+        {{ counts[f.id] || counts[f.name.toLowerCase()] }}
       </UBadge>
     </button>
 

@@ -1,0 +1,183 @@
+{
+  "suite": "api",
+  "base": "http://127.0.0.1:62182",
+  "perf": true,
+  "brokenStub": null,
+  "total": 43,
+  "passed": 43,
+  "failed": 0,
+  "results": [
+    {
+      "name": "GET /healthz unauthenticated 200 + ok",
+      "status": "pass"
+    },
+    {
+      "name": "messages without token -> 401 AUTH_REQUIRED (stub) or 200 ListResult (zero-config anonymous)",
+      "status": "pass"
+    },
+    {
+      "name": "anonymous cannot reach admin rules -> 401 AUTH_REQUIRED envelope",
+      "status": "pass"
+    },
+    {
+      "name": "messages with bad token -> 401 AUTH_INVALID envelope",
+      "status": "pass"
+    },
+    {
+      "name": "messages with expired/unknown token -> 401 envelope (AUTH_INVALID or AUTH_TOKEN_EXPIRED)",
+      "status": "pass"
+    },
+    {
+      "name": "user token can list messages",
+      "status": "pass"
+    },
+    {
+      "name": "admin token can list messages",
+      "status": "pass"
+    },
+    {
+      "name": "user token on admin route -> 403 FORBIDDEN envelope",
+      "status": "pass"
+    },
+    {
+      "name": "admin token on admin rules -> VisibilityRule[]",
+      "status": "pass"
+    },
+    {
+      "name": "login happy path -> SessionResponse",
+      "status": "pass"
+    },
+    {
+      "name": "login wrong password -> 401 AUTH_INVALID envelope",
+      "status": "pass"
+    },
+    {
+      "name": "login malformed body -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "GET /messages -> ListResult with fixtures",
+      "status": "pass"
+    },
+    {
+      "name": "list limit=5 respected + cursor paging works",
+      "status": "pass"
+    },
+    {
+      "name": "list bad limit -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "list filter from= narrows results",
+      "status": "pass"
+    },
+    {
+      "name": "GET /messages/:id -> MessageDetail contract",
+      "status": "pass"
+    },
+    {
+      "name": "GET unknown message id -> 404 NOT_FOUND envelope",
+      "status": "pass"
+    },
+    {
+      "name": "GET /messages/:id/raw returns MIME-ish source",
+      "status": "pass"
+    },
+    {
+      "name": "attachment list + bytes download + unknown att 404",
+      "status": "pass"
+    },
+    {
+      "name": "unicode/RTL fixture subjects round-trip",
+      "status": "pass"
+    },
+    {
+      "name": "duplicate Message-ID pair stored separately",
+      "status": "pass"
+    },
+    {
+      "name": "threaded chain exposes In-Reply-To/References",
+      "status": "pass"
+    },
+    {
+      "name": "PATCH state marks read + returns updated state",
+      "status": "pass"
+    },
+    {
+      "name": "PATCH state malformed body -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "DELETE soft-deletes for caller; GET then 404",
+      "status": "pass"
+    },
+    {
+      "name": "release requires admin; user token -> 403 envelope",
+      "status": "pass"
+    },
+    {
+      "name": "release admin replay ok; malformed mode -> VALIDATION",
+      "status": "pass"
+    },
+    {
+      "name": "GET /search?q= -> ListResult",
+      "status": "pass"
+    },
+    {
+      "name": "GET /search without q -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "GET /threads groups threaded messages",
+      "status": "pass"
+    },
+    {
+      "name": "GET /folders -> Folder[] with system folders",
+      "status": "pass"
+    },
+    {
+      "name": "POST /folders create -> Folder, appears in GET",
+      "status": "pass"
+    },
+    {
+      "name": "PATCH folder rename; DELETE -> ok; system delete -> CONFLICT/FORBIDDEN",
+      "status": "pass"
+    },
+    {
+      "name": "POST /folders name too long -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "GET /filters -> MessageFilter[]",
+      "status": "pass"
+    },
+    {
+      "name": "POST /filters create + list + patch + delete",
+      "status": "pass"
+    },
+    {
+      "name": "POST /filters malformed (empty actions) -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "POST /filters/run -> {applied:number}",
+      "status": "pass"
+    },
+    {
+      "name": "admin rules CRUD round-trip",
+      "status": "pass"
+    },
+    {
+      "name": "POST rule with no targets -> VALIDATION envelope",
+      "status": "pass"
+    },
+    {
+      "name": "perf: 10000 messages seeded (endpoint or pre-seeded)",
+      "status": "pass"
+    },
+    {
+      "name": "perf: list/search p95 < 150ms with 10k+ messages",
+      "status": "pass"
+    }
+  ]
+}

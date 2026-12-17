@@ -15,11 +15,11 @@ async function load() {
   error.value = ''
   try {
     const [g, u] = await Promise.all([
-      apiFetch<AdminGroup[]>('/api/v1/admin/groups'),
-      apiFetch<MockUserRef[]>('/api/v1/admin/users'),
+      apiFetch('/api/v1/admin/groups'),
+      apiFetch('/api/v1/admin/users'),
     ])
-    groups.value = g
-    users.value = u
+    groups.value = asItems<AdminGroup>(g)
+    users.value = asItems<MockUserRef>(u)
   } catch (e) {
     error.value = errMessage(e)
   } finally {

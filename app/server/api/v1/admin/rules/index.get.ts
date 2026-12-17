@@ -5,5 +5,5 @@ import { db } from '../../../../utils/store'
 export default defineEventHandler(async (event) => {
   if (await proxyToBackend(event)) return
   requireAdmin(event)
-  return db().rules
+  return { items: db().rules }
 })

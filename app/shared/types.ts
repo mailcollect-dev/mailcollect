@@ -113,7 +113,12 @@ export interface ThreadSummary {
 export interface LiveEvent { seq: number; event: WsEvent }
 
 // ---------- misc list responses ----------
-export interface FolderUnreadCounts { counts: Record<string, number> }
+export interface FolderUnreadCounts {
+  /** unread per folder id (system folders included) */
+  counts: Record<string, number>
+  /** total per folder id */
+  totals?: Record<string, number>
+}
 export interface FiltersRunResult { applied: number }
 export interface SetupStatus { needsSetup: boolean }
 

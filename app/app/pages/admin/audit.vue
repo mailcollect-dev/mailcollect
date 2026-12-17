@@ -10,7 +10,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    entries.value = await apiFetch<AuditEntry[]>('/api/v1/admin/audit-log')
+    entries.value = asItems<AuditEntry>(await apiFetch('/api/v1/admin/audit-log'))
   } catch (e) {
     error.value = errMessage(e)
   } finally {

@@ -20,8 +20,9 @@ export default defineEventHandler(async (event) => {
   const user = currentUser(event)
   const patch = await parseBody(event, PrefsPatch)
   const d = db()
-  const current = { ...DEFAULT_PREFS, ...(d.prefs[user.id] ?? {}) }
-  const next = { ...current, ...patch }
+  // backend parity: merge into the stored record only (no defaults baked in),
+  // respond { preferences: next }
+  const next = { ...(d.prefs[user.id] ?? {}), ...patch } as Prefs
   d.prefs[user.id] = next
-  return next
+  return { preferences: next }
 })

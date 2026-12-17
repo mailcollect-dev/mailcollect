@@ -5,7 +5,9 @@ import { db } from '../../../utils/store'
 export default defineEventHandler(async (event) => {
   if (await proxyToBackend(event)) return
   const user = currentUser(event)
-  return db()
-    .filters.filter(f => f.userId === user.id)
-    .sort((a, b) => a.order - b.order)
+  return {
+    items: db()
+      .filters.filter(f => f.userId === user.id)
+      .sort((a, b) => a.order - b.order),
+  }
 })

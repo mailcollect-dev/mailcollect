@@ -9,8 +9,10 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
   const d = db()
   if (!d.webhooks.some(w => w.id === id)) fail('NOT_FOUND', 'Webhook not found')
-  return d.deliveries
-    .filter(x => x.webhookId === id)
-    .sort((a, b) => b.attemptedAt.localeCompare(a.attemptedAt))
-    .slice(0, 100)
+  return {
+    items: d.deliveries
+      .filter(x => x.webhookId === id)
+      .sort((a, b) => b.attemptedAt.localeCompare(a.attemptedAt))
+      .slice(0, 100),
+  }
 })

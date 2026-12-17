@@ -1,8 +1,12 @@
 import type { ListResult, MessageSummary } from '@mailcollect/shared'
 import type { ThreadSummary } from '#shared/types'
-import { apiFetch, errMessage } from './useApi'
+import { apiFetch, asItems, errMessage } from './useApi'
 import { usePrefs } from './usePrefs'
 import { useFolders } from './useFolders'
+
+// Real backend thread row (parity items 1/4): ids only, summaries resolved
+// client-side from the folder page — so both mock and backend feed the same wire.
+interface ThreadRowWire { id: string; subject: string; messageIds: string[]; count: number; receivedAt: string }
 
 export function useMessages() {
   const folder = useState<string>('view-folder', () => 'inbox')
@@ -30,9 +34,36 @@ export function useMessages() {
         threads.value = []
         total.value = res.total
       } else if (threading.value) {
-        threads.value = await apiFetch<ThreadSummary[]>('/api/v1/threads', {
-          query: { folder: folder.value, limit: 100 },
-        })
+        // GET /threads is the contract path (item 9); the envelope is
+        // { items: [{id, subject, messageIds, count, receivedAt}], total } —
+        // resolve message summaries from the flat folder page (one extra
+        // list call, bounded per-thread individual fetches for cross-folder
+        // members). Mock handlers emit the identical wire shape (item 2).
+        const [rawRows, page] = await Promise.all([
+          apiFetch('/api/v1/threads', { query: { folder: folder.value, limit: 100 } }),
+          apiFetch<ListResult>('/api/v1/messages', { query: { folder: folder.value, limit: 200 } }),
+        ])
+        const rows = asItems<ThreadRowWire>(rawRows)
+        const byId = new Map(page.items.map(m => [m.id, m]))
+        const missing = [...new Set(rows.flatMap(r => r.messageIds))].filter(id => !byId.has(id)).slice(0, 60)
+        await Promise.all(missing.map(async (id) => {
+          try {
+            const d = await apiFetch<MessageSummary>(`/api/v1/messages/${id}`)
+            byId.set(id, d)
+          } catch { /* deleted/vanished; thread row renders the rest */ }
+        }))
+        threads.value = rows
+          .map(r => {
+            const msgs = r.messageIds.map(id => byId.get(id)).filter(Boolean) as MessageSummary[]
+            msgs.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
+            return {
+              id: r.id,
+              subject: r.subject,
+              messages: msgs,
+              unreadCount: msgs.filter(m => !m.read).length,
+            } satisfies ThreadSummary
+          })
+          .filter(t => t.messages.length > 0)
         items.value = []
         total.value = threads.value.reduce((n, t) => n + t.messages.length, 0)
       } else {

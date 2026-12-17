@@ -58,3 +58,14 @@ export async function apiFetch<T>(url: string, init: ApiInit = {}): Promise<T> {
 export function errMessage(e: unknown): string {
   return e instanceof ApiError ? e.message : (e as Error)?.message ?? 'Unexpected error'
 }
+
+/**
+ * Unwrap a list response: the real backend wraps collections as { items: [...] }
+ * (ARCHITECTURE §3); the CLI tolerates both, so we do too. Bare arrays still work
+ * against older/mis-shaped servers; anything else yields an empty list.
+ */
+export function asItems<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[]
+  const items = (res as { items?: unknown } | null | undefined)?.items
+  return Array.isArray(items) ? (items as T[]) : []
+}

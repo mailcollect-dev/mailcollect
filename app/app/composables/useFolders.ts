@@ -1,14 +1,17 @@
 import type { Folder } from '@mailcollect/shared'
 import type { FolderUnreadCounts } from '#shared/types'
-import { apiFetch, errMessage } from './useApi'
+import { apiFetch, asItems, errMessage } from './useApi'
 
 export function useFolders() {
   const folders = useState<Folder[]>('folders', () => [])
   const counts = useState<Record<string, number>>('folder-counts', () => ({}))
 
   async function refresh() {
-    folders.value = await apiFetch<Folder[]>('/api/v1/folders')
-    counts.value = (await apiFetch<FolderUnreadCounts>('/api/v1/folders/counts')).counts
+    // real backend: { items: [...] } envelope (parity item 1); tolerate bare arrays
+    folders.value = asItems<Folder>(await apiFetch('/api/v1/folders'))
+    // { counts, totals } keyed by FOLDER ID (parity item 3); `counts` = unread
+    const c = await apiFetch<FolderUnreadCounts>('/api/v1/folders/counts')
+    counts.value = c?.counts ?? {}
   }
 
   async function create(name: string) {

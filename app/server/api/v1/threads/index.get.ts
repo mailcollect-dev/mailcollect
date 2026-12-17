@@ -1,9 +1,6 @@
-import type { ThreadSummary } from '#shared/types'
 import { currentUser } from '../../../utils/auth'
 import { parseListQuery } from '../../../utils/http'
 import { scopedMessages } from '../../../utils/query'
-import { toSummary } from '../../../utils/mappers'
-import { db } from '../../../utils/store'
 
 // Server-assisted grouping (ARCHITECTURE assumption #4): union-find over
 // Message-ID / In-Reply-To / References chains, subject fallback otherwise.
@@ -12,7 +9,6 @@ export default defineEventHandler(async (event) => {
   const user = currentUser(event)
   const q = parseListQuery(event)
   const msgs = scopedMessages(user, { ...q, limit: 200 }).reverse() // oldest first for assembly
-  const d = db()
 
   const keyOf = new Map<string, string>() // messageId -> canonical node key
   const parent = new Map<string, string>()
@@ -53,7 +49,11 @@ export default defineEventHandler(async (event) => {
     groups.set(root, arr)
   }
 
-  const threads: ThreadSummary[] = []
+  // Contract shape (real backend parity, items 1/2): { items, total } where each
+  // row carries messageIds — the client resolves summaries.
+  interface ThreadRow { id: string; subject: string; messageIds: string[]; count: number; receivedAt: string }
+  const threads: ThreadRow[] = []
+  const newest = new Map<string, string>()
   for (const arr of groups.values()) {
     arr.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
     const first = arr[0]
@@ -62,14 +62,13 @@ export default defineEventHandler(async (event) => {
     threads.push({
       id: first.id,
       subject: last.subject,
-      messages: arr.map(m => toSummary(m, user.id)),
-      unreadCount: arr.filter(m => !d.states[user.id]?.[m.id]?.read).length,
+      messageIds: arr.map(m => m.id),
+      count: arr.length,
+      receivedAt: first.receivedAt,
     })
+    newest.set(first.id, last.receivedAt)
   }
-  threads.sort((a, b) => {
-    const la = a.messages[a.messages.length - 1]
-    const lb = b.messages[b.messages.length - 1]
-    return (lb?.receivedAt ?? '').localeCompare(la?.receivedAt ?? '')
-  })
-  return threads
+  // newest activity first, like the backend thread page
+  threads.sort((a, b) => (newest.get(b.id) ?? b.receivedAt).localeCompare(newest.get(a.id) ?? a.receivedAt))
+  return { items: threads.slice(0, q.limit ?? 100), total: threads.length }
 })
