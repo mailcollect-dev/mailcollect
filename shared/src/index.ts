@@ -6,7 +6,7 @@ import { z } from 'zod'
 export const ERROR_CODES = [
   'AUTH_REQUIRED', 'AUTH_INVALID', 'AUTH_TOKEN_EXPIRED', 'FORBIDDEN',
   'NOT_FOUND', 'CONFLICT', 'VALIDATION', 'RATE_LIMITED',
-  'RULE_DENY', 'INTERNAL', 'UPSTREAM_UNAVAILABLE',
+  'RULE_DENY', 'INTERNAL', 'UPSTREAM_UNAVAILABLE', 'UNSUPPORTED_MEDIA_TYPE',
 ] as const
 export const ErrorEnvelope = z.object({
   error: z.object({
