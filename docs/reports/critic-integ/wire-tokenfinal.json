@@ -1,0 +1,37 @@
+[
+ {
+  "name": "Bearer mc_ via app proxy -> 200 as the token owner (e1@mc.test)",
+  "ok": true,
+  "evidence": "200 email=e1@mc.test"
+ },
+ {
+  "name": "lastUsedAt updated in UI list after bearer use",
+  "ok": true,
+  "evidence": "{\"lastUsedAt\":\"2026-12-17T17:40:45.902Z\"}"
+ },
+ {
+  "name": "token revoke via wire (tokens UI Delete button exists) -> ok",
+  "ok": true,
+  "evidence": "200"
+ },
+ {
+  "name": "revoked mc_ token -> 401 AUTH_INVALID",
+  "ok": true,
+  "evidence": "401 {\"error\":{\"code\":\"AUTH_INVALID\",\"message\":\"unknown, revoked or expired API token\"}}"
+ },
+ {
+  "name": "u3 login works before deactivate",
+  "ok": true,
+  "evidence": "200"
+ },
+ {
+  "name": "deactivated u3 cannot login through proxy",
+  "ok": true,
+  "evidence": "403 {\"error\":{\"code\":\"FORBIDDEN\",\"message\":\"account disabled\"}}"
+ },
+ {
+  "name": "u3 re-enabled (state restored for reruns)",
+  "ok": true,
+  "evidence": ""
+ }
+]

@@ -1,0 +1,144 @@
+{
+ "results": [
+  {
+   "name": "admin login",
+   "ok": true,
+   "evidence": "http://127.0.0.1:3118/inbox"
+  },
+  {
+   "name": "anonymous allow-rule present",
+   "ok": true,
+   "evidence": "201"
+  },
+  {
+   "name": "admin wire lists all 5 seeds",
+   "ok": true,
+   "evidence": "public notice for anonymous | topsecret operation notes | team bulletin weekly digest | u3-only memo for beta | u2-only memo for alpha"
+  },
+  {
+   "name": "admin UI inbox shows 5 seeds",
+   "ok": true,
+   "evidence": ""
+  },
+  {
+   "name": "u2 login via app form",
+   "ok": true,
+   "evidence": "http://127.0.0.1:3118/inbox"
+  },
+  {
+   "name": "u2 sees ONLY u2+team (wire)",
+   "ok": true,
+   "evidence": "[\"team bulletin weekly digest\",\"u2-only memo for alpha\"]"
+  },
+  {
+   "name": "u2 UI inbox shows its 2, not others",
+   "ok": true,
+   "evidence": "Inbox | Threaded | Split on | team bulletin weekly digest | 1 new | 1 | 17:12 | u2-only memo for alpha | 1 new | 1 | 17:12 | 2 messages | Select a message | Pick a message to preview it here, or press j / k to move through the list."
+  },
+  {
+   "name": "u2 fetch of u3 message id -> 404 (no existence leak)",
+   "ok": true,
+   "evidence": "404 {\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"no visible message: msg_mxrth9fg000575b8ebe\"}}"
+  },
+  {
+   "name": "u2 direct /messages/<u3id> UI shows not-found, not content",
+   "ok": true,
+   "evidence": "back | msg_mxrth9fg000575b8ebe | message unavailable | no visible message: msg_mxrth9fg000575b8ebe"
+  },
+  {
+   "name": "u2 GET /messages/<u3id>/raw -> 404",
+   "ok": true,
+   "evidence": "404"
+  },
+  {
+   "name": "u2 search topsecret -> 0 hits",
+   "ok": true,
+   "evidence": "{\"items\":[],\"total\":0,\"q\":\"topsecret\",\"nextCursor\":null}"
+  },
+  {
+   "name": "u2 search memo -> 1 hit (own only)",
+   "ok": true,
+   "evidence": "[\"u2-only memo for alpha\"]"
+  },
+  {
+   "name": "u2 search UI for topsecret shows empty state",
+   "ok": true,
+   "evidence": "inbox | threaded | split on | team bulletin weekly digest | 1 new | 1 | 17:12 | u2-only memo for alpha | 1 new | 1 | 17:12 | 2 messages | select a message | pick a message to preview it here, or press j / k to move through the"
+  },
+  {
+   "name": "u2 threads scoped to own 2",
+   "ok": true,
+   "evidence": "[{\"id\":\"msg_mxrth9ii00059010293\",\"subject\":\"team bulletin weekly digest\",\"messageIds\":[\"msg_mxrth9ii00059010293\"],\"count\":1,\"receivedAt\":\"2026-12-17T17:12:08.301Z\"},{\"id\":\"msg_mxrth9c1000556ba05a\",\"subject\":\"u2-only memo"
+  },
+  {
+   "name": "u2 folders/counts = 2 total",
+   "ok": true,
+   "evidence": "{\"counts\":{\"fld_mxrt8y7j0000of1b4bc\":2},\"totals\":{\"fld_mxrt8y7j0000of1b4bc\":2}}"
+  },
+  {
+   "name": "u2 /live/events contains only visible ingests",
+   "ok": true,
+   "evidence": "[\"u2-only memo for alpha\",\"team bulletin weekly digest\"]"
+  },
+  {
+   "name": "cursor paging stays within u2 visibility",
+   "ok": true,
+   "evidence": "[\"team bulletin weekly digest\",\"u2-only memo for alpha\"]"
+  },
+  {
+   "name": "bogus cursor -> 400 VALIDATION envelope",
+   "ok": true,
+   "evidence": "400"
+  },
+  {
+   "name": "far cursor -> empty items (no leak)",
+   "ok": true,
+   "evidence": "{\"items\":[],\"nextCursor\":null,\"total\":2}"
+  },
+  {
+   "name": "u3 login via app form",
+   "ok": true,
+   "evidence": "http://127.0.0.1:3118/inbox"
+  },
+  {
+   "name": "u3 sees ONLY u3+team",
+   "ok": true,
+   "evidence": "[\"team bulletin weekly digest\",\"u3-only memo for beta\"]"
+  },
+  {
+   "name": "u3 UI never shows u2 memo",
+   "ok": true,
+   "evidence": ""
+  },
+  {
+   "name": "u3 fetch of u2 message -> 404",
+   "ok": true,
+   "evidence": "404"
+  },
+  {
+   "name": "anonymous (restricted seed + one allow rule) sees ONLY public notice",
+   "ok": true,
+   "evidence": "[\"public notice for anonymous\"]"
+  },
+  {
+   "name": "anonymous /live/events filtered to its rule",
+   "ok": true,
+   "evidence": "[\"public notice for anonymous\"]"
+  }
+ ],
+ "pageErrors": [],
+ "failedReqs": [
+  [
+   "u2",
+   "GET",
+   "/api/v1/auth/me/preferences",
+   401
+  ],
+  [
+   "u2",
+   "GET",
+   "/api/v1/messages/msg_mxrth9fg000575b8ebe",
+   404
+  ]
+ ]
+}

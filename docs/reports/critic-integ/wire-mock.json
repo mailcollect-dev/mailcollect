@@ -1,0 +1,40 @@
+{
+ "results": [
+  {
+   "name": "mock quick-button login reaches inbox",
+   "ok": true,
+   "evidence": "http://127.0.0.1:3117/inbox"
+  },
+  {
+   "name": "mock live badge = ws (or live)",
+   "ok": true,
+   "evidence": "live"
+  },
+  {
+   "name": "mock threaded inbox shows seeded threads",
+   "ok": false,
+   "evidence": "Inbox | Threaded | Split on | Payment succeeded: $1,249.00 | 1 new | 1 | Dec 14 | 🧪 Test e-mail: naïve café — Ω “smart quotes” ∑ | 1 | Dec 14 | Workflow failed: acme/web — main | 1 | "
+  },
+  {
+   "name": "mock POST /filters/run -> {applied:N} (client expects this; backend sends messagesProcessed)",
+   "ok": true,
+   "evidence": "{\"applied\":0}"
+  },
+  {
+   "name": "mock /admin/rules renders (contrast with proxy-mode break)",
+   "ok": true,
+   "evidence": "Visibility rules | New rule | Deny always wins | If any matching deny rule covers a target, the message is hidden for it — reg"
+  },
+  {
+   "name": "mock webhooks rows render with Deliveries buttons (shape matches mock contract)",
+   "ok": true,
+   "evidence": "buttons=2"
+  },
+  {
+   "name": "mock flat view toggles and lists rows",
+   "ok": true,
+   "evidence": "Inbox | Threaded | Split on | Payment succeeded: $1,249.00 | 1 new | 1 | Dec 14 | 🧪 Test e-mail: naïve café — Ω “"
+  }
+ ],
+ "pageErrors": []
+}

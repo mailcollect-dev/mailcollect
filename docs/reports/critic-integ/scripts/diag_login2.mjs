@@ -1,0 +1,20 @@
+// Diagnose login: log all requests + login response body.
+import { createRequire } from 'node:module'
+import { APP, ADMIN_EMAIL, ADMIN_PW } from './secrets.mjs'
+const require = createRequire('C:/Users/mauro/projects/mailcollect/harness/package.json')
+const { chromium } = require('playwright')
+const browser = await chromium.launch()
+const page = await (await browser.newContext()).newPage()
+page.setDefaultTimeout(8000)
+page.on('request', r => { if (r.method() !== 'GET') console.log('REQ', r.method(), r.url().replace(APP, ''), (r.postData() ?? '').slice(0, 160)) })
+page.on('response', async r => { if (r.url().includes('login') && r.request().method() === 'POST') console.log('LOGIN-RESP', r.status(), (await r.text()).slice(0, 200)) })
+await page.goto(`${APP}/login`, { waitUntil: 'domcontentloaded' })
+await page.fill('input[type="email"]', ADMIN_EMAIL)
+await page.fill('input[type="password"]', ADMIN_PW)
+const vals = await page.evaluate(() => [...document.querySelectorAll('input')].map(i => ({ t: i.type, v: i.value })))
+console.log('input values:', JSON.stringify(vals))
+await page.click('button:has-text("Sign in")')
+await page.waitForTimeout(3500)
+console.log('url now:', page.url())
+await page.screenshot({ path: 'diag-login.png' })
+await browser.close()

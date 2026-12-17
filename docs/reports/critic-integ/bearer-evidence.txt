@@ -1,0 +1,4 @@
+create: 201 len=46 prefix=mc_ head=mc_L6ns924
+header value len: 53
+http://127.0.0.1:18089 /auth/me -> 200 {"id":"usr_mxrt8tmu000046322ff","email":"e1@mc.test","name":"Critic Admin","role":"admin","anonymous":false,"firstLoginWarning":fa
+http://127.0.0.1:3118 /auth/me -> 200 {"id":"usr_mxrt8tmu000046322ff","email":"e1@mc.test","name":"Critic Admin","role":"admin","anonymous":false,"firstLoginWarning":fa

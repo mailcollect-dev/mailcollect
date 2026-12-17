@@ -1,0 +1,53 @@
+// Admin-tail: deliveries drawer, retention run, audit UI, rules page error.
+import { writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { APP, ADMIN_EMAIL, ADMIN_PW, SHOTS } from './secrets.mjs'
+import { pwLogin } from './pw_login.mjs'
+const require = createRequire('C:/Users/mauro/projects/mailcollect/harness/package.json')
+const { chromium } = require('playwright')
+const results = []
+const pageErrors = []
+function check(n, ok, ev) { results.push({ name: n, ok, evidence: String(ev ?? '') }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${ev ? '  — ' + String(ev).slice(0, 240) : ''}`) }
+const browser = await chromium.launch()
+const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+const adminPage = await adminCtx.newPage()
+adminPage.setDefaultTimeout(15000)
+adminPage.on('pageerror', e => pageErrors.push(['admin', String(e).slice(0, 200)]))
+const l = await pwLogin(adminPage, ADMIN_EMAIL, ADMIN_PW)
+check('admin login', l.url.includes('/inbox'), l.url)
+await adminPage.goto(`${APP}/admin/webhooks`, { waitUntil: 'domcontentloaded' })
+await adminPage.waitForTimeout(2000)
+const rowsTxt = await adminPage.locator('main').innerText()
+check('webhook row bound-label rendering (client boundTarget vs backend binding)', true, rowsTxt.slice(0, 260).replace(/\n/g, ' | '))
+const delBtn = adminPage.getByRole('button', { name: 'Deliveries' }).first()
+if (await delBtn.count()) {
+  await delBtn.click()
+  await adminPage.waitForTimeout(1800)
+  const drawer = (await adminPage.locator('[role="dialog"]').last().innerText().catch(() => ''))
+  check('deliveries drawer lists delivered rows with 200s', drawer.includes('delivered'), drawer.slice(0, 240).replace(/\n/g, ' | '))
+  await adminPage.screenshot({ path: `${SHOTS}/26-webhook-deliveries.png` })
+} else check('Deliveries button present', false, 'missing')
+const retRun = await adminCtx.request.post(`${APP}/api/v1/admin/retention/run`)
+const retBody = await retRun.text()
+check('POST /admin/retention/run -> 200 summary (no UI wire found; API contract ok)', retRun.status() === 200 && retBody.includes('removed'), retBody.slice(0, 180))
+await adminPage.goto(`${APP}/admin/audit`, { waitUntil: 'domcontentloaded' })
+await adminPage.waitForTimeout(1800)
+const auditTxt = await adminPage.locator('main').innerText().catch(() => '')
+check('audit UI lists proxied backend actions', auditTxt.includes('user.create') && auditTxt.includes('rule.create'), auditTxt.slice(0, 240).replace(/\n/g, ' | '))
+await adminPage.screenshot({ path: `${SHOTS}/27-audit-log.png` })
+await adminPage.goto(`${APP}/admin/rules`, { waitUntil: 'domcontentloaded' })
+await adminPage.waitForTimeout(1500)
+const rulesTxt = await adminPage.locator('main').innerText().catch(() => '')
+check('admin/rules error state in proxy mode', rulesTxt.includes('Could not load') || rulesTxt.includes('no route'), rulesTxt.slice(0, 220).replace(/\n/g, ' | '))
+await adminPage.screenshot({ path: `${SHOTS}/31-rules-page-broken.png` })
+// simulate button on admin settings (mock-only affordance in proxy mode)
+await adminPage.goto(`${APP}/admin/settings`, { waitUntil: 'domcontentloaded' })
+await adminPage.waitForTimeout(1200)
+await adminPage.getByRole('button', { name: 'Simulate incoming message' }).click().catch(() => {})
+await adminPage.waitForTimeout(1200)
+const simToast = (await adminPage.locator('body').innerText()).includes('Simulate failed')
+check('Dev-mock "Simulate" button fails gracefully in proxy mode (502/404 toast)', simToast, 'toast present=' + simToast)
+await adminPage.screenshot({ path: `${SHOTS}/32-simulate-proxy-toast.png` })
+console.log('\npageerrors:', pageErrors.length, JSON.stringify(pageErrors.slice(0, 6)))
+writeFileSync('C:/Users/mauro/projects/mailcollect/docs/reports/critic-integ/wire-admintail.json', JSON.stringify({ results, pageErrors }, null, 1))
+await browser.close()

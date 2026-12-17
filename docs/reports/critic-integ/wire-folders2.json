@@ -1,0 +1,25 @@
+{
+ "results": [
+  {
+   "name": "sidebar folder action buttons visible on hover",
+   "ok": true,
+   "evidence": "[\"New folder\",\"Rename Critic Folder\",\"Delete Critic Folder\"]"
+  },
+  {
+   "name": "folder rename persists on backend",
+   "ok": true,
+   "evidence": "[\"Archive\",\"Inbox\",\"Starred\",\"Critic Folder Renamed\"]"
+  },
+  {
+   "name": "folder delete persists on backend",
+   "ok": true,
+   "evidence": "[\"Archive\",\"Inbox\",\"Starred\"]"
+  },
+  {
+   "name": "message move via wire (backend route) works; NOTE: no move UI exists in app (mock parity)",
+   "ok": false,
+   "evidence": "404 {\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Page not found: /api/v1/messages/msg_mxrul7jk0004h1c12b5/move\"\n "
+  }
+ ],
+ "pageErrors": []
+}

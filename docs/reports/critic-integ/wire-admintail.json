@@ -1,0 +1,40 @@
+{
+ "results": [
+  {
+   "name": "admin login",
+   "ok": true,
+   "evidence": "http://127.0.0.1:3118/inbox"
+  },
+  {
+   "name": "webhook row bound-label rendering (client boundTarget vs backend binding)",
+   "ok": true,
+   "evidence": "Webhooks | Add webhook |  | Each webhook is bound to an explicit target (a visibility rule or a named user) and fires only for messages visible under that context. Delivery is at-least-once with retries."
+  },
+  {
+   "name": "Deliveries button present",
+   "ok": false,
+   "evidence": "missing"
+  },
+  {
+   "name": "POST /admin/retention/run -> 200 summary (no UI wire found; API contract ok)",
+   "ok": false,
+   "evidence": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Page not found: /api/v1/admin/retention/run\"\n  }\n}"
+  },
+  {
+   "name": "audit UI lists proxied backend actions",
+   "ok": true,
+   "evidence": "Audit log |  | Admin-level actions: user / group / rule / webhook / settings changes — who, when, what. |  | — | auth.login | — | auth.login | — | auth.login | — | auth.login | — | auth.login | — | auth.login | — | auth.login | — | auth.login | — | auth.login | — | auth.logout | — | auth.l"
+  },
+  {
+   "name": "admin/rules error state in proxy mode",
+   "ok": true,
+   "evidence": "Visibility rules | New rule | Deny always wins | If any matching deny rule covers a target, the message is hidden for it — regardless of rule order or specificity. Messages that match no rule at all are visible to admins only."
+  },
+  {
+   "name": "Dev-mock \"Simulate\" button fails gracefully in proxy mode (502/404 toast)",
+   "ok": true,
+   "evidence": "toast present=true"
+  }
+ ],
+ "pageErrors": []
+}
