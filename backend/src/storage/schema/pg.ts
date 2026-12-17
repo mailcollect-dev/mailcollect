@@ -41,8 +41,12 @@ export const refreshSessions = pgTable('refresh_sessions', {
   createdAt: text('created_at').notNull(),
   expiresAt: text('expires_at').notNull(),
   revokedAt: text('revoked_at'),
+  // integ-fix2 M2: per-chain rotation (see sqlite.ts comment).
+  family: text('family').notNull().default(''),
+  rotatedTo: text('rotated_to'),
 }, (t) => [
   index('refresh_sessions_user_idx').on(t.userId),
+  index('refresh_sessions_family_idx').on(t.family),
 ])
 
 export const apiTokens = pgTable('api_tokens', {

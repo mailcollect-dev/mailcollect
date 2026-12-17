@@ -322,4 +322,57 @@ describe('admin routes', () => {
     expect(body(anonList2).total).toBe(0) // no messages stored in this instance
     expectEnvelope(await call(a.app, 'POST', '/api/v1/admin/onboarding/anonymous-visibility', { token: tok, body: { decision: 'shrug' } }), 422, 'VALIDATION')
   })
+
+  it('H1 settings PATCH is strict: flat/unknown keys 422, contract keys persist (no silent no-op)', async () => {
+    const { a, tok } = await adminApi()
+    api = a
+    // the exact payload the old UI used to toast "saved" over — must now fail loudly
+    const flat = await call(a.app, 'PATCH', '/api/v1/admin/settings', {
+      token: tok,
+      body: { retentionDays: 30, maxMessageCount: 100, maxStoreSizeMb: 50, anonymousEnabled: false, seededAllowAllActive: true, linkCheckEnabled: false },
+    })
+    expectEnvelope(flat, 422, 'VALIDATION')
+    // and nothing changed
+    const after = await call(a.app, 'GET', '/api/v1/admin/settings', { token: tok })
+    expect(body(after)).toMatchObject({ anonymousVisibility: 'allow_all', retention: null })
+    // contract shape persists exactly
+    const ok = await call(a.app, 'PATCH', '/api/v1/admin/settings', {
+      token: tok,
+      body: { anonymousVisibility: 'restricted', retention: { ttlSeconds: 2592000, maxCount: 5000, maxSizeBytes: 104857600 } },
+    })
+    expect(ok.statusCode).toBe(200)
+    expect(body(ok).retention).toEqual({ ttlSeconds: 2592000, maxCount: 5000, maxSizeBytes: 104857600 })
+    expect(body(ok).anonymousVisibility).toBe('restricted')
+    // nested unknown retention key is rejected too
+    expectEnvelope(await call(a.app, 'PATCH', '/api/v1/admin/settings', {
+      token: tok, body: { retention: { retentionDays: 3 } },
+    }), 422, 'VALIDATION')
+    const reread = await call(a.app, 'GET', '/api/v1/admin/settings', { token: tok })
+    expect(body(reread).retention).toEqual({ ttlSeconds: 2592000, maxCount: 5000, maxSizeBytes: 104857600 })
+  })
+
+  it('H2 GET /admin/rules/unmatched: counts messages matching no enabled rule', async () => {
+    const { a, tok } = await adminApi()
+    api = a
+    const { addRule, makeUser } = await import('./helpers.js')
+    await seedMessage(a, { id: 'un1', from: 'a@x.test', subject: 'alpha', body: 'a' })
+    await seedMessage(a, { id: 'un2', from: 'b@x.test', subject: 'beta matched', body: 'b' })
+    // no non-admin users yet -> shown=false; the seed allow-all rule matches everything -> count=0
+    const u0 = await call(a.app, 'GET', '/api/v1/admin/rules/unmatched', { token: tok })
+    expect(u0.statusCode).toBe(200)
+    expect(body(u0)).toEqual({ count: 0, shown: false })
+    // restrict the seed, add an allow rule covering only un2 -> un1 unmatched
+    await call(a.app, 'POST', '/api/v1/admin/onboarding/anonymous-visibility', { token: tok, body: { decision: 'restrict' } })
+    await addRule(a, {
+      kind: 'allow', targets: [{ kind: 'anonymous' }],
+      match: { logic: 'ALL', conditions: [{ field: { kind: 'subject' }, op: 'contains', value: 'matched' }] },
+    })
+    await makeUser(a, 'erin@api.test')
+    const u1 = await call(a.app, 'GET', '/api/v1/admin/rules/unmatched', { token: tok })
+    expect(body(u1)).toEqual({ count: 1, shown: true })
+    // guards
+    expectEnvelope(await call(a.app, 'GET', '/api/v1/admin/rules/unmatched'), 401, 'AUTH_REQUIRED')
+    const userTok = await issueToken(a, (await makeUser(a, 'erin2@api.test')).id)
+    expectEnvelope(await call(a.app, 'GET', '/api/v1/admin/rules/unmatched', { token: userTok }), 403, 'FORBIDDEN')
+  })
 })

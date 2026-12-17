@@ -84,24 +84,24 @@ export class SqlUserStore implements UserStore {
     }
   }
 
-  async createRefreshSession(userId: string): Promise<{ tokenId: string; secret: string }> {
+  async createRefreshSession(userId: string, family?: string): Promise<{ tokenId: string; secret: string }> {
     const rs = this.schema.refreshSessions
     const tokenId = newId('rs')
     const secret = randomSecret(32)
     const created = nowIso()
     const expires = new Date(Date.now() + REFRESH_SESSION_TTL_MS).toISOString()
     await this.db.run(
-      sql`insert into ${rs} (${bare(rs.tokenId)}, ${bare(rs.userId)}, ${bare(rs.secretHash)}, ${bare(rs.createdAt)}, ${bare(rs.expiresAt)})
-          values (${tokenId}, ${userId}, ${sha256Hex(secret)}, ${created}, ${expires})`,
+      sql`insert into ${rs} (${bare(rs.tokenId)}, ${bare(rs.userId)}, ${bare(rs.secretHash)}, ${bare(rs.createdAt)}, ${bare(rs.expiresAt)}, ${bare(rs.family)})
+          values (${tokenId}, ${userId}, ${sha256Hex(secret)}, ${created}, ${expires}, ${family ?? newId('fam')})`,
     )
     return { tokenId, secret }
   }
 
-  async validateRefreshSession(tokenId: string, secret: string): Promise<{ userId: string } | null> {
+  async validateRefreshSession(tokenId: string, secret: string): Promise<{ userId: string; family: string } | null> {
     const rs = this.schema.refreshSessions
     const row = await this.db.get(
       sql`select ${rs.userId} as user_id, ${rs.secretHash} as secret_hash, ${rs.expiresAt} as expires_at,
-                ${rs.revokedAt} as revoked_at
+                ${rs.revokedAt} as revoked_at, ${rs.family} as family
           from ${rs} where ${rs.tokenId} = ${tokenId}`,
     )
     if (!row || row.revoked_at !== null) return null
@@ -111,7 +111,62 @@ export class SqlUserStore implements UserStore {
     // A revoked/disabled account cannot refresh.
     const user = await this.getUserById(userId)
     if (!user || !user.enabled) return null
-    return { userId }
+    return { userId, family: toStr(row.family) }
+  }
+
+  /**
+   * Rotate ONE refresh session chain (integ-fix2 M2).
+   * - live token + correct secret: mark the presented row consumed
+   *   (revoked_at + rotated_to) and issue its successor in the SAME family.
+   * - replay of an ALREADY-ROTATED token: the chain (family) is revoked
+   *   entirely — that chain + descendants only, never the user's other
+   *   concurrent login chains — and the caller must answer 401.
+   * Other outcomes map to plain 401s with no revocation.
+   */
+  async rotateRefreshSession(
+    tokenId: string,
+    secret: string,
+  ): Promise<
+    | { kind: 'ok'; userId: string; session: { tokenId: string; secret: string } }
+    | { kind: 'reused'; userId: string }
+    | { kind: 'revoked' | 'expired' | 'unknown' | 'bad_secret' | 'disabled'; userId?: string }
+  > {
+    const rs = this.schema.refreshSessions
+    const row = await this.db.get(
+      sql`select ${rs.userId} as user_id, ${rs.secretHash} as secret_hash, ${rs.expiresAt} as expires_at,
+                ${rs.revokedAt} as revoked_at, ${rs.rotatedTo} as rotated_to, ${rs.family} as family
+          from ${rs} where ${rs.tokenId} = ${tokenId}`,
+    )
+    if (!row) return { kind: 'unknown' }
+    const userId = toStr(row.user_id)
+    if (row.revoked_at !== null) {
+      if (row.rotated_to !== null) {
+        // Replay of a token rotation already consumed -> kill this chain only.
+        await this.revokeFamily(toStr(row.family))
+        return { kind: 'reused', userId }
+      }
+      return { kind: 'revoked', userId }
+    }
+    if (toStr(row.expires_at) <= nowIso()) return { kind: 'expired', userId }
+    if (!constantTimeEqual(sha256Hex(secret), toStr(row.secret_hash))) return { kind: 'bad_secret', userId }
+    const user = await this.getUserById(userId)
+    if (!user || !user.enabled) return { kind: 'disabled', userId }
+    const family = toStr(row.family)
+    const session = await this.createRefreshSession(userId, family)
+    await this.db.run(
+      sql`update ${rs} set ${bare(rs.revokedAt)} = ${nowIso()}, ${bare(rs.rotatedTo)} = ${session.tokenId}
+          where ${rs.tokenId} = ${tokenId}`,
+    )
+    return { kind: 'ok', userId, session }
+  }
+
+  /** Revoke every live session of one login chain (family). */
+  async revokeFamily(family: string): Promise<void> {
+    const rs = this.schema.refreshSessions
+    const at = nowIso()
+    await this.db.run(
+      sql`update ${rs} set ${bare(rs.revokedAt)} = ${at} where ${rs.family} = ${family} and ${rs.revokedAt} is null`,
+    )
   }
 
   async revokeAllSessions(userId: string): Promise<void> {

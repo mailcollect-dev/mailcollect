@@ -373,17 +373,24 @@ const server = http.createServer(async (req, res) => {
       return send(res, 201, created)
     }
     if (p === '/api/v1/filters/run' && method === 'POST') {
-      let applied = 0
-      for (const f of filters.filter(x => x.userId === user.id)) {
-        for (const s of listItems(user)) {
-          const d = byId.get(s.id)
+      // integ-fix2 L1: canonical FiltersRunResult (same as the real backend and
+      // the nitro mock) — {applied} is gone from every implementation.
+      let messagesProcessed = 0
+      let messagesChanged = 0
+      let filtersApplied = 0
+      for (const s of listItems(user)) {
+        messagesProcessed++
+        const d = byId.get(s.id)
+        let fired = 0
+        for (const f of filters.filter(x => x.userId === user.id)) {
           const hit = f.match.conditions.some(c =>
             (c.field.kind === 'from' && d.from.includes(c.value)) ||
             (c.field.kind === 'subject' && d.subject.includes(c.value)))
-          if (hit) { applied++; stateFor(user.id, s.id).read = true }
+          if (hit) { fired++; stateFor(user.id, s.id).read = true }
         }
+        if (fired > 0) { messagesChanged++; filtersApplied += fired }
       }
-      return send(res, 200, { applied })
+      return send(res, 200, { messagesProcessed, messagesChanged, filtersApplied })
     }
     m = /^\/api\/v1\/filters\/([^/]+)$/.exec(p)
     if (m) {

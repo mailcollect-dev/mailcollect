@@ -26,7 +26,13 @@ export interface TestApi {
 }
 
 export async function makeApi(
-  opts: { noAdmin?: boolean; releaser?: Releaser; retentionRunner?: RetentionRunner; logger?: FastifyBaseLogger } = {},
+  opts: {
+    noAdmin?: boolean
+    releaser?: Releaser
+    retentionRunner?: RetentionRunner
+    logger?: FastifyBaseLogger
+    envOptions?: Partial<AppEnv>
+  } = {},
 ): Promise<TestApi> {
   const dir = await mkdtemp(path.join(tmpdir(), 'mc-api-test-'))
   const storage = await openStorage(
@@ -46,6 +52,7 @@ export async function makeApi(
     MAX_MESSAGE_SIZE: 10_485_760,
     SMTP_AUTH: false,
     TZ: 'UTC',
+    ...opts.envOptions,
   }
   const bundle = await buildApp({
     env,

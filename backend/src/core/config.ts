@@ -31,6 +31,17 @@ const EnvSchema = z.object({
   MAX_MESSAGE_SIZE: z.coerce.number().int().min(1024).default(10 * 1024 * 1024), // 10 MiB
   SMTP_AUTH: booleanish.default(false),
   TZ: z.string().min(1).default('UTC'),
+  // integ-fix2 M1: access-token TTL is env-overridable for testability
+  // (live 60s-expiry refresh flows). Formats: '600' (seconds) or '<n>s|m|h|d'.
+  // Cookie Max-Age always stays >= this so an EXPIRED mc_at is still sent and
+  // surfaces as 401 (the SPA's silent-refresh trigger) instead of vanishing.
+  JWT_ACCESS_TTL: z.string().regex(/^\d+([smhd])?$/).default('10m'),
+  // integ-fix2 M3: honor X-Forwarded-For for the login/create-admin limiter
+  // ONLY when explicitly set. Safe when the backend is reachable only from the
+  // single-hop app server (the app appends the real client IP). Leaving it off
+  // (default) keeps socket-IP bucketing so a direct client cannot split the
+  // limiter by spoofing XFF.
+  MC_TRUST_PROXY: booleanish.default(false),
 })
 
 export class ConfigError extends Error {
@@ -40,6 +51,15 @@ export class ConfigError extends Error {
     this.name = 'ConfigError'
     this.issues = issues
   }
+}
+
+/** Parse a JWT_ACCESS_TTL value ('600', '90s', '10m', '2h', '1d') -> seconds. */
+export function ttlSeconds(ttl: string): number {
+  const m = /^(\d+)([smhd])?$/.exec(ttl.trim())
+  if (!m) return 600
+  const n = Number(m[1])
+  const unit = m[2] ?? 's'
+  return n * { s: 1, m: 60, h: 3600, d: 86400 }[unit]!
 }
 
 export function parseEnv(env: Record<string, string | undefined>): AppEnv {
@@ -75,6 +95,8 @@ export function parseEnv(env: Record<string, string | undefined>): AppEnv {
     MAX_MESSAGE_SIZE: e.MAX_MESSAGE_SIZE,
     SMTP_AUTH: e.SMTP_AUTH,
     TZ: e.TZ,
+    JWT_ACCESS_TTL: e.JWT_ACCESS_TTL,
+    MC_TRUST_PROXY: e.MC_TRUST_PROXY,
   }
 }
 

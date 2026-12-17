@@ -9,6 +9,7 @@ import { timingSafeEqual } from 'node:crypto'
 import jwt from '@fastify/jwt'
 import cookie from '@fastify/cookie'
 import type { UserStore } from '../contracts.js'
+import { ttlSeconds } from '../core/config.js'
 import { ANONYMOUS_USER_ID } from '../storage/index.js'
 import { ApiError } from './errors.js'
 
@@ -70,18 +71,33 @@ export function registerAuth(
   app: FastifyInstance,
   users: UserStore,
   jwtSecret: string,
-  options: { bearerPassthrough?: string } = {},
+  options: { bearerPassthrough?: string; accessTtl?: string } = {},
 ): void {
   void app.register(cookie)
   void app.register(jwt, { secret: jwtSecret })
+  app.$mcAccessTtl = options.accessTtl ?? ACCESS_TTL
 
   app.addHook('preHandler', async (req: FastifyRequest, _reply: FastifyReply) => {
-    req.viewer = await resolveViewer(app, users, req, options)
+    // integ-fix2 M1: /auth/refresh and /auth/logout authenticate from mc_rt (or
+    // the body refreshToken) THEMSELVES. A dead-but-present mc_at cookie must
+    // not 401 those routes before their handlers run — otherwise an expired
+    // access token makes even a perfectly valid refresh chain unrecoverable.
+    // On these routes a failed credential check degrades to anonymous (the
+    // route logic then does the real authentication).
+    const path = req.url.split('?')[0]
+    const softAuth = path === '/api/v1/auth/refresh' || path === '/api/v1/auth/logout'
+    req.viewer = await resolveViewer(app, users, req, options, softAuth)
     // CSRF guard (PROJECT_NOTES Security Baseline): cookie-authenticated
     // state-changing requests must not come from a foreign origin. Bearer
     // routes are exempt; a missing Origin (curl/harness inject) is same-origin.
     const method = req.method.toUpperCase()
-    if (req.viewer.via === 'cookie_jwt' && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const cookies = (req as FastifyRequest & { cookies?: Record<string, string> }).cookies
+    const cookieIntent =
+      req.viewer.via === 'cookie_jwt' ||
+      // soft-auth paths that authenticate from cookies (refresh/logout): the
+      // origin guard still applies while any session cookie is present.
+      (softAuth && method !== 'GET' && (cookies?.[ACCESS_COOKIE] !== undefined || cookies?.[REFRESH_COOKIE] !== undefined))
+    if (cookieIntent && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
       const origin = req.headers.origin
       if (origin) {
         let originHost: string | null = null
@@ -100,6 +116,13 @@ export function registerAuth(
   })
 }
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** effective access-token TTL (registerAuth options; consumed by signAccessToken) */
+    $mcAccessTtl?: string
+  }
+}
+
 /** Host with default port stripped: 'localhost:80' -> 'localhost', 'h:8443' stays. */
 function normalizeHost(host: string): string {
   try {
@@ -114,6 +137,7 @@ async function resolveViewer(
   users: UserStore,
   req: FastifyRequest,
   options: { bearerPassthrough?: string } = {},
+  softFail = false,
 ): Promise<ViewerContext> {
   const { bearer, cookieToken, queryToken } = extractCredentials(req)
 
@@ -153,6 +177,11 @@ async function resolveViewer(
   if (bearer || cookieToken || queryToken) {
     // Credentials were presented but nothing verified: distinguish expired from
     // invalid via the jwt decode (no signature check) error name.
+    // softFail (refresh/logout routes, integ-fix2 M1): a dead mc_at must not
+    // pre-empt the route's own mc_rt/body authentication -> degrade to anon.
+    if (softFail) {
+      return { kind: 'anonymous', userId: ANONYMOUS_USER_ID, role: 'user', via: 'none' }
+    }
     throw new ApiError(401, 'AUTH_INVALID', 'invalid or expired access token')
   }
 
@@ -181,5 +210,9 @@ export function signAccessToken(
   app: FastifyInstance,
   payload: JwtPayload,
 ): string {
-  return app.jwt.sign(payload, { expiresIn: ACCESS_TTL })
+  // TTL is env-overridable (JWT_ACCESS_TTL, integ-fix2 M1) via registerAuth;
+  // falls back to the 10m architecture default. Pass SECONDS as a number:
+  // @fastify/jwt parses string spans with ms(), so the bare-digits form
+  // ("60" = 60 seconds per our env contract) would otherwise mean 60ms.
+  return app.jwt.sign(payload, { expiresIn: ttlSeconds(app.$mcAccessTtl ?? ACCESS_TTL) })
 }

@@ -347,12 +347,13 @@ async function main() {
       body: { order: 0, match: { logic: 'ALL', conditions: [{ field: { kind: 'from' }, op: 'contains', value: 'x' }] }, actions: [] },
     }), 422, 'VALIDATION')
   })
-  await check('POST /filters/run -> {applied:number}', async () => {
+  await check('POST /filters/run -> {messagesProcessed,messagesChanged,filtersApplied}', async () => {
     const r = await req('POST', '/api/v1/filters/run', { token: USER_TOKEN })
     assert(r.res.status === 200, `status ${r.res.status}`)
-    // real API: {messagesProcessed, messagesChanged, filtersApplied}; stub: {applied}
-    const applied = r.json?.applied ?? r.json?.filtersApplied
-    assert(Number.isInteger(applied), `applied/filtersApplied must be an integer: ${JSON.stringify(r.json)}`)
+    // integ-fix2 L1: canonical shared FiltersRunResult (mock and backend agree)
+    assert(Number.isInteger(r.json?.messagesProcessed), `messagesProcessed: ${JSON.stringify(r.json)}`)
+    assert(Number.isInteger(r.json?.messagesChanged), `messagesChanged: ${JSON.stringify(r.json)}`)
+    assert(Number.isInteger(r.json?.filtersApplied), `filtersApplied: ${JSON.stringify(r.json)}`)
   })
 
   // ---------- admin rules CRUD ----------

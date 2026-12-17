@@ -32,6 +32,10 @@ export interface RefreshSessionsCols {
   createdAt: Column
   expiresAt: Column
   revokedAt: Column
+  /** login chain id: rotation replaces only rows of one family (integ-fix2 M2) */
+  family: Column
+  /** tokenId this (rotated) session was replaced by — set when consumed by rotation */
+  rotatedTo: Column
 }
 
 export interface ApiTokensCols {

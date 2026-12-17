@@ -54,6 +54,8 @@ describe('config overrides + coercion', () => {
       MAX_MESSAGE_SIZE: 524288,
       SMTP_AUTH: true,
       TZ: 'Europe/Rome',
+      JWT_ACCESS_TTL: '10m',
+      MC_TRUST_PROXY: false,
     })
   })
   it.each(['1', 'yes', 'on', 'TRUE'])('SMTP_AUTH truthy for %s', (v) => {

@@ -1,17 +1,28 @@
 // Auth routes: session login/refresh/logout, /me, API tokens, and the
 // create-admin bootstrap endpoint (setup wizard / first-admin path,
-// PROJECT_NOTES: User Management). Cookie session = mc_at (10 min JWT) +
-// mc_rt (DB-backed refresh, httpOnly, scoped to /api/v1/auth).
+// PROJECT_NOTES: User Management). Cookie session = mc_at (JWT, TTL
+// JWT_ACCESS_TTL default 10m) + mc_rt (DB-backed refresh, httpOnly, scoped to
+// /api/v1/auth).
 //
-// Decision (noted in report): refresh rotation revokes the user's whole
-// refresh chain then issues a new session (the UserStore seam only exposes
-// revokeAllSessions). Single-chain-per-user matches the shared model's
-// "Session { refreshChain }" and guarantees "a kicked user is really gone".
-import type { FastifyInstance } from 'fastify'
+// Decision (integ-fix2 M2): refresh rotation is PER LOGIN CHAIN (family).
+// Rotating replaces only the presented session and issues its successor in the
+// same family; REPLAYING an already-rotated token revokes that whole chain
+// (replay = the chain is compromised) while the user's other concurrent login
+// chains keep working. Password rotation / account disable / explicit logout
+// still revoke every session of the user (a kicked user is really gone).
+//
+// Decision (integ-fix2 M3): the login and create-admin limiters key on the
+// client IP. Behind the single-hop app deployment (MC_TRUST_PROXY=1) the app
+// appends the real client IP to X-Forwarded-For and the limiter uses its first
+// entry; without MC_TRUST_PROXY the socket IP stays authoritative, so a direct
+// client cannot split buckets by spoofing XFF. Only these two limiters consult
+// XFF — everything else keeps socket semantics.
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { LoginRequest, CreateAdminRequest, ApiTokenCreateRequest, z } from '@mailcollect/shared'
 import { ANONYMOUS_EMAIL, SETTINGS_KEYS } from '../../storage/index.js'
 import { verifyPassword } from '../../storage/user.store.js'
 import { REFRESH_SESSION_TTL_MS } from '../../storage/constants.js'
+import { ttlSeconds } from '../../core/config.js'
 import type { ApiContext } from '../context.js'
 import { ApiError } from '../errors.js'
 import { ACCESS_COOKIE, REFRESH_COOKIE, requireUser, signAccessToken, viewerOf } from '../auth.js'
@@ -25,14 +36,38 @@ function parseRefreshCookie(value: string): { tokenId: string; secret: string } 
   return { tokenId: value.slice(0, at), secret: value.slice(at + 1) }
 }
 
+/**
+ * Rate-limit bucket key (login / create-admin). With MC_TRUST_PROXY the app
+ * server is the only reachable hop and appends the real client IP to
+ * X-Forwarded-For; its FIRST entry is the client. Without it, socket IP only.
+ */
+function limiterKeyOf(ctx: ApiContext) {
+  const trustProxy = ctx.env.MC_TRUST_PROXY === true
+  return (req: FastifyRequest): string => {
+    if (trustProxy) {
+      const xff = req.headers['x-forwarded-for']
+      const first = typeof xff === 'string' ? xff.split(',')[0]?.trim() : ''
+      if (first) return first
+    }
+    return req.ip
+  }
+}
+
 export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void {
   const { storage } = ctx
+  const accessTtl = ctx.env.JWT_ACCESS_TTL ?? '10m'
+  // Cookie lifetime must COVER the token lifetime: an expired-but-present
+  // mc_at is the SPA's 401 signal that triggers the silent refresh. Keep a
+  // small grace past the token expiry even for short test TTLs.
+  const accessCookieMaxAge = Math.max(600, ttlSeconds(accessTtl) + 120)
+  const loginLimiter = { max: 20, timeWindow: '1 minute' as const, keyGenerator: limiterKeyOf(ctx) }
+  const createAdminLimiter = { max: 10, timeWindow: '1 minute' as const, keyGenerator: limiterKeyOf(ctx) }
 
   // ---------------- login / refresh / logout ----------------
 
   app.post(
     '/auth/login',
-    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    { config: { rateLimit: loginLimiter } },
     async (req, reply) => {
       const body = parseInput(LoginRequest, req.body, 'login request')
       const user = await storage.users.getUserByEmail(body.email)
@@ -47,7 +82,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void 
 
       const session = await storage.users.createRefreshSession(user.id)
       const accessToken = signAccessToken(app, { sub: user.id, role: user.role })
-      setSessionCookies(reply, accessToken, `${session.tokenId}.${session.secret}`)
+      setSessionCookies(reply, accessToken, `${session.tokenId}.${session.secret}`, accessCookieMaxAge)
       await storage.admin.logAudit({ actorUserId: user.id, action: 'auth.login', targetType: 'user', targetId: user.id })
       return {
         accessToken,
@@ -62,17 +97,26 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void 
     if (!raw) throw new ApiError(401, 'AUTH_REQUIRED', 'missing refresh token')
     const parsed = parseRefreshCookie(raw)
     if (!parsed) throw new ApiError(401, 'AUTH_INVALID', 'malformed refresh token')
-    const validated = await storage.users.validateRefreshSession(parsed.tokenId, parsed.secret)
-    if (!validated) {
-      throw new ApiError(401, 'AUTH_TOKEN_EXPIRED', 'refresh session revoked, expired or unknown')
+    // Per-chain rotation (integ-fix2 M2): only the presented session is
+    // replaced; a replay of an already-consumed token kills that chain only.
+    const outcome = await storage.users.rotateRefreshSession(parsed.tokenId, parsed.secret)
+    switch (outcome.kind) {
+      case 'ok': break
+      case 'unknown':
+      case 'revoked':
+      case 'expired':
+      case 'reused':
+        throw new ApiError(401, 'AUTH_TOKEN_EXPIRED', 'refresh session revoked, expired or unknown')
+      case 'bad_secret':
+        throw new ApiError(401, 'AUTH_INVALID', 'refresh token mismatch')
+      case 'disabled':
+        throw new ApiError(403, 'FORBIDDEN', 'account disabled')
     }
-    // Rotate: the old chain dies, one fresh session is issued.
-    await storage.users.revokeAllSessions(validated.userId)
-    const session = await storage.users.createRefreshSession(validated.userId)
-    const user = await storage.users.getUserById(validated.userId)
+    if (outcome.kind !== 'ok') throw new ApiError(401, 'AUTH_TOKEN_EXPIRED', 'refresh session revoked, expired or unknown')
+    const user = await storage.users.getUserById(outcome.userId)
     if (!user || !user.enabled) throw new ApiError(403, 'FORBIDDEN', 'account disabled')
     const accessToken = signAccessToken(app, { sub: user.id, role: user.role })
-    setSessionCookies(reply, accessToken, `${session.tokenId}.${session.secret}`)
+    setSessionCookies(reply, accessToken, `${outcome.session.tokenId}.${outcome.session.secret}`, accessCookieMaxAge)
     return {
       accessToken,
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
@@ -86,6 +130,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void 
     if (parsed) {
       const validated = await storage.users.validateRefreshSession(parsed.tokenId, parsed.secret)
       if (validated) {
+        // Explicit logout stays user-wide on purpose: "signed out everywhere"
+        // is the safe reading; per-chain semantics apply to rotation only.
         await storage.users.revokeAllSessions(validated.userId)
         await storage.admin.logAudit({ actorUserId: validated.userId, action: 'auth.logout', targetType: 'user', targetId: validated.userId })
       }
@@ -160,7 +206,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void 
   // disabled once any admin exists (PROJECT_NOTES: three bootstrap methods).
   app.post(
     '/auth/create-admin',
-    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    { config: { rateLimit: createAdminLimiter } },
     async (req, reply) => {
       const body = parseInput(CreateAdminRequest, req.body, 'create-admin request')
       if (await storage.users.hasAnyAdmin()) {
@@ -227,13 +273,18 @@ function parseStringField(body: unknown, field: string): string | undefined {
   return undefined
 }
 
-function setSessionCookies(reply: import('fastify').FastifyReply, accessToken: string, refreshValue: string): void {
+function setSessionCookies(
+  reply: import('fastify').FastifyReply,
+  accessToken: string,
+  refreshValue: string,
+  accessCookieMaxAge: number,
+): void {
   reply
     .setCookie(ACCESS_COOKIE, accessToken, {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
-      maxAge: 600,
+      maxAge: accessCookieMaxAge,
     })
     .setCookie(REFRESH_COOKIE, refreshValue, {
       path: '/api/v1/auth',

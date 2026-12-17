@@ -166,7 +166,13 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
     // The METRICS_TOKEN bearer is a route-scoped credential (checked in
     // routes/system.ts); the auth layer must not reject it as a bad JWT, so it
     // gets a passthrough here and authenticates nothing beyond /metrics.
-    ctx.metricsToken ? { bearerPassthrough: ctx.metricsToken } : {},
+    // accessTtl (integ-fix2 M1): JWT_ACCESS_TTL env override for the access
+    // token lifetime — configurable so token-expiry/refresh flows are testable
+    // against a live server (e.g. JWT_ACCESS_TTL=60).
+    {
+      ...(ctx.metricsToken ? { bearerPassthrough: ctx.metricsToken } : {}),
+      ...(env.JWT_ACCESS_TTL ? { accessTtl: env.JWT_ACCESS_TTL } : {}),
+    },
   )
 
   // /api/v1 surface (ARCHITECTURE §3). system routes self-mount both prefixes.

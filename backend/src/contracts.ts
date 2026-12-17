@@ -4,7 +4,12 @@ import type { ConditionGroup, ErrorEnvelope, FilterAction, ListQuery,
 
 export interface AppEnv { NODE_ENV: string; DATA_DIR: string; DB_URL: string; SMTP_HOST: string; SMTP_PORT: number;
   HTTP_PORT: number; JWT_SECRET: string; ADMIN_EMAIL?: string; ADMIN_PASSWORD?: string;
-  MAX_MESSAGE_SIZE: number; SMTP_AUTH: boolean; TZ: string }
+  MAX_MESSAGE_SIZE: number; SMTP_AUTH: boolean; TZ: string;
+  // integ-fix2 additions (optional so older construction sites stay valid):
+  /** access-token TTL, '<n>' seconds or '<n>s|m|h|d'; default 10m (JWT_ACCESS_TTL) */
+  JWT_ACCESS_TTL?: string;
+  /** honor X-Forwarded-For for the login/create-admin limiter (MC_TRUST_PROXY) */
+  MC_TRUST_PROXY?: boolean; }
 
 // ---- storage ----
 export interface StoredMessageMeta {

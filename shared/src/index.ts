@@ -226,6 +226,49 @@ export const WebhookUpdateRequest = z.object({
 })
 export type WebhookUpdateRequest = z.infer<typeof WebhookUpdateRequest>
 
+// Canonical webhook RECORD as served by GET/POST/PATCH /admin/webhooks
+// (integ-fix2 H3: one field name everywhere — the response field is
+// `binding`; the create/update REQUEST field stays `boundTarget`).
+// The secret itself is never served — only hasSecret.
+export const WebhookView = z.object({
+  id: z.string(),
+  url: z.string(),
+  binding: WebhookBoundTarget,
+  hasSecret: z.boolean(),
+  maxAttempts: z.number().int().min(1).max(20),
+  enabled: z.boolean(),
+  status: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string().optional(),
+})
+export type WebhookView = z.infer<typeof WebhookView>
+
+// Canonical POST /filters/run result (integ-fix2 L1: backend wins; mock +
+// client read these counts, never an invented `applied`).
+export const FiltersRunResult = z.object({
+  messagesProcessed: z.number().int().nonnegative(),
+  messagesChanged: z.number().int().nonnegative(),
+  filtersApplied: z.number().int().nonnegative(),
+})
+export type FiltersRunResult = z.infer<typeof FiltersRunResult>
+
+// Canonical GET /admin/rules/unmatched (integ-fix2 H2).
+export const UnmatchedMessagesView = z.object({
+  count: z.number().int().nonnegative(),
+  shown: z.boolean(), // only interesting while non-admin users exist
+})
+export type UnmatchedMessagesView = z.infer<typeof UnmatchedMessagesView>
+
+// Canonical GET /auth/setup-status. `proxyMode` is app-server metadata:
+// true when the Nuxt nitro layer forwards to a real backend (MC_BACKEND_URL);
+// the client hides mock-only affordances (login quick-fill, simulate) when set.
+export const SetupStatusView = z.object({
+  needsSetup: z.boolean(),
+  seedAnonymousAllowEnabled: z.boolean().optional(),
+  proxyMode: z.boolean().optional(),
+})
+export type SetupStatusView = z.infer<typeof SetupStatusView>
+
 // ---------- API token create ----------
 export const ApiTokenCreateRequest = z.object({
   label: z.string().min(1).max(100).optional(),
@@ -242,18 +285,35 @@ export const MessageReleaseRequest = z.discriminatedUnion('mode', [
 export type MessageReleaseRequest = z.infer<typeof MessageReleaseRequest>
 
 // ---------- admin settings (anonymous visibility + retention) ----------
-export const RetentionPolicy = z.object({
+// STRICT on purpose (integ-fix2 H1): an unknown/flat key (e.g. retentionDays)
+// must 422 at the backend instead of being silently ignored — the whole
+// "UI toasts success while nothing persists" class of bugs dies here.
+export const RetentionPolicy = z.strictObject({
   ttlSeconds: z.number().int().positive().nullable().optional(), // null/absent = keep forever
   maxCount: z.number().int().positive().nullable().optional(),   // oldest evicted first
   maxSizeBytes: z.number().int().positive().nullable().optional(),
 })
 export type RetentionPolicy = z.infer<typeof RetentionPolicy>
 
-export const AdminSettingsPatch = z.object({
+export const AdminSettingsPatch = z.strictObject({
   anonymousVisibility: z.enum(['allow_all', 'restricted']).optional(),
   retention: RetentionPolicy.optional(),
 })
 export type AdminSettingsPatch = z.infer<typeof AdminSettingsPatch>
+
+// Canonical GET /admin/settings response (backend wins; mock must mirror it).
+export const AdminSettingsView = z.object({
+  anonymousVisibility: z.enum(['allow_all', 'restricted']),
+  onboardingDone: z.boolean(),
+  retention: z
+    .object({
+      ttlSeconds: z.number().int().nullable(),
+      maxCount: z.number().int().nullable(),
+      maxSizeBytes: z.number().int().nullable(),
+    })
+    .nullable(),
+})
+export type AdminSettingsView = z.infer<typeof AdminSettingsView>
 
 // ---------- bootstrap: setup wizard (/setup) + create-admin (env var + CLI) ----------
 export const CreateAdminRequest = z.object({

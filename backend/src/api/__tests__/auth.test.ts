@@ -43,7 +43,7 @@ describe('auth routes', () => {
     expect(LoginRequest.safeParse({ email: ADMIN_EMAIL, password: 'x' }).success).toBe(true)
   })
 
-  it('refresh rotates the chain: new token works, old dies with AUTH_TOKEN_EXPIRED', async () => {
+  it('refresh rotates the chain: new token works, replaying the old one kills the chain', async () => {
     api = await makeApi()
     const session = await api.storage.users.createRefreshSession(api.adminId)
     const refreshToken = `${session.tokenId}.${session.secret}`
@@ -51,8 +51,8 @@ describe('auth routes', () => {
     expect(r1.statusCode).toBe(200)
     const data = body(r1) as { accessToken: string; user: { role: string } }
     expect(data.user.role).toBe('admin')
-    // old refresh is dead (rotation revokes the chain)
-    expectEnvelope(await call(api.app, 'POST', '/api/v1/auth/refresh', { body: { refreshToken } }), 401, 'AUTH_TOKEN_EXPIRED')
+    // NOTE: the old token must not be re-presented before r2 — a replay
+    // of a consumed token is the chain-kill trigger (tested below).
     // new access token authenticates
     const me = await call(api.app, 'GET', '/api/v1/auth/me', { token: data.accessToken })
     expect(me.statusCode).toBe(200)
@@ -62,6 +62,101 @@ describe('auth routes', () => {
     expect(m?.[1]).toBeTruthy()
     const r2 = await call(api.app, 'POST', '/api/v1/auth/refresh', { headers: { cookie: `mc_rt=${m?.[1]}` } })
     expect(r2.statusCode).toBe(200)
+    // replaying the ALREADY-CONSUMED first token after rotation revokes the
+    // whole chain (replay = compromised chain): the newest successor is dead too.
+    const rot2 = String(r2.headers['set-cookie'] as unknown as string[]).match(/mc_rt=([^;]+)/)?.[1]
+    expectEnvelope(await call(api.app, 'POST', '/api/v1/auth/refresh', { body: { refreshToken } }), 401, 'AUTH_TOKEN_EXPIRED')
+    expectEnvelope(await call(api.app, 'POST', '/api/v1/auth/refresh', { headers: { cookie: `mc_rt=${rot2}` } }), 401, 'AUTH_TOKEN_EXPIRED')
+  })
+
+  it('per-chain rotation (M2): refreshing one login does not kill another', async () => {
+    api = await makeApi()
+    const sessA = await api.storage.users.createRefreshSession(api.adminId)
+    const sessB = await api.storage.users.createRefreshSession(api.adminId)
+    const rA = await call(api.app, 'POST', '/api/v1/auth/refresh', {
+      body: { refreshToken: `${sessA.tokenId}.${sessA.secret}` },
+    })
+    expect(rA.statusCode).toBe(200)
+    // the other concurrent session's refresh chain still works
+    const rB = await call(api.app, 'POST', '/api/v1/auth/refresh', {
+      body: { refreshToken: `${sessB.tokenId}.${sessB.secret}` },
+    })
+    expect(rB.statusCode).toBe(200)
+    // and the replay defense is scoped to chain A only: B's successor survives
+    const rotB = String(rB.headers['set-cookie'] as unknown as string[]).match(/mc_rt=([^;]+)/)?.[1]
+    expectEnvelope(await call(api.app, 'POST', '/api/v1/auth/refresh', {
+      body: { refreshToken: `${sessA.tokenId}.${sessA.secret}` },
+    }), 401, 'AUTH_TOKEN_EXPIRED')
+    const rB2 = await call(api.app, 'POST', '/api/v1/auth/refresh', { headers: { cookie: `mc_rt=${rotB}` } })
+    expect(rB2.statusCode).toBe(200)
+  })
+
+  it('refresh + logout authenticate from mc_rt even with an EXPIRED mc_at cookie present (M1)', async () => {
+    api = await makeApi()
+    const session = await api.storage.users.createRefreshSession(api.adminId)
+    const expiredAt = api.app.jwt.sign({ sub: api.adminId, role: 'admin', exp: Math.floor(Date.now() / 1000) - 30 })
+    const deadCookie = `mc_at=${expiredAt}; mc_rt=${session.tokenId}.${session.secret}`
+    const res = await call(api.app, 'POST', '/api/v1/auth/refresh', { headers: { cookie: deadCookie } })
+    expect(res.statusCode).toBe(200)
+    const fresh = String(res.headers['set-cookie'] as unknown as string[])
+    const rt = fresh.match(/mc_rt=([^;]+)/)?.[1]
+    // logout is likewise not pre-empted by the dead access cookie
+    const out = await call(api.app, 'POST', '/api/v1/auth/logout', { headers: { cookie: deadCookie } })
+    expect(out.statusCode).toBe(200)
+  })
+
+  it('M1: JWT_ACCESS_TTL reaches signed tokens (seconds, not ms)', async () => {
+    api = await makeApi({ envOptions: { JWT_ACCESS_TTL: '2s' } })
+    const res = await call(api.app, 'POST', '/api/v1/auth/login', {
+      body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+    })
+    expect(res.statusCode).toBe(200)
+    const tok = (body(res) as { accessToken: string }).accessToken
+    const claims = JSON.parse(Buffer.from(tok.split('.')[1] ?? '', 'base64url').toString()) as { iat: number; exp: number }
+    expect(claims.exp - claims.iat).toBe(2)
+  })
+
+  it('M3 login limiter: one bucket by default; per-client buckets only when MC_TRUST_PROXY', async () => {
+    // (a) default (MC_TRUST_PROXY off): rotating XFF headers cannot split the
+    // bucket — spoofed forwardings share the single socket-IP bucket (critic
+    // hardening regression stays true).
+    api = await makeApi()
+    let firstBlock = 0
+    for (let i = 1; i <= 22; i++) {
+      const res = await call(api.app, 'POST', '/api/v1/auth/login', {
+        body: { email: ADMIN_EMAIL, password: 'wrong' },
+        headers: { 'x-forwarded-for': `203.0.113.${String(i)}` },
+      })
+      if (res.statusCode === 429) { firstBlock = i; break }
+    }
+    expect(firstBlock).toBe(21)
+    await api.close()
+    api = null
+
+    // (b) MC_TRUST_PROXY=1 (single-hop behind the app, which appends the real
+    // client IP): the limiter keys on the FIRST XFF entry — distinct clients get
+    // distinct buckets; one scripted client cannot lock out the others.
+    const trusted = await makeApi({ envOptions: { MC_TRUST_PROXY: true } })
+    try {
+      let blockedA = 0
+      for (let i = 1; i <= 22; i++) {
+        const res = await call(trusted.app, 'POST', '/api/v1/auth/login', {
+          body: { email: ADMIN_EMAIL, password: 'wrong' },
+          headers: { 'x-forwarded-for': '198.51.100.7' },
+        })
+        if (res.statusCode === 429) { blockedA = i; break }
+      }
+      expect(blockedA).toBe(21) // client A exhausted ITS bucket
+      // client B (different forwarded IP) is untouched
+      const resB = await call(trusted.app, 'POST', '/api/v1/auth/login', {
+        body: { email: ADMIN_EMAIL, password: 'wrong' },
+        headers: { 'x-forwarded-for': '198.51.100.9, 10.0.0.1' },
+      })
+      expect(resB.statusCode).toBe(401)
+      expectEnvelope(resB, 401, 'AUTH_INVALID')
+    } finally {
+      await trusted.close()
+    }
   })
 
   it('refresh garbage -> AUTH_INVALID, unknown session -> AUTH_TOKEN_EXPIRED, none -> AUTH_REQUIRED', async () => {

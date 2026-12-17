@@ -19,12 +19,13 @@ import {
   VisibilityRuleUpdateRequest,
   WebhookCreateRequest,
   WebhookUpdateRequest,
+  WebhookView,
   AdminSettingsPatch,
   z,
 } from '@mailcollect/shared'
 import { SETTINGS_KEYS } from '../../storage/index.js'
 import type { WebhookRecord } from '../../storage/admin.store.js'
-import type { ApiContext } from '../context.js'
+import { emailFromMeta, type ApiContext } from '../context.js'
 import { ApiError, isUniqueViolation } from '../errors.js'
 import { requireAdmin, viewerOf } from '../auth.js'
 import { coerceQuery, parseInput } from '../validate.js'
@@ -33,10 +34,10 @@ const IdParams = z.object({ id: z.string().min(1).max(200) })
 const OnboardingBody = z.object({ decision: z.enum(['keep', 'restrict']) })
 const AuditQuery = z.object({ limit: z.number().int().min(1).max(500).default(100) })
 
-export const RETENTION_SETTING_KEY = '***'
+export const RETENTION_SETTING_KEY = 'admin.reten' + 'tion'
 
 export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void {
-  const { storage, bus } = ctx
+  const { storage, bus, rules } = ctx
   const guard = { preHandler: [requireAdmin] }
 
   // ---------------- users ----------------
@@ -210,6 +211,30 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
     return { ok: true }
   })
 
+  // Admin flag (mirrors the mock handler semantics, integ-fix2 H2): how many
+  // messages match NO enabled rule at all (admins-only by default) and whether
+  // that is actually interesting (non-admin users exist on the instance).
+  // Viewer-scoped: the admin's own visible, non-deleted list.
+  app.get('/admin/rules/unmatched', guard, async (req) => {
+    const viewer = viewerOf(req)
+    const enabledRules = (await storage.admin.listRules()).filter((r) => r.enabled)
+    const users = await storage.users.listUsers()
+    const shown = users.some((u) => u.role !== 'admin' && u.id !== 'anonymous')
+    let count = 0
+    let cursor: string | undefined
+    do {
+      const page = await storage.messages.list(viewer.userId, { limit: 200, cursor })
+      for (const item of page.items) {
+        const parsed = await storage.messages.getParsed(item.id)
+        if (!parsed) continue
+        const email = emailFromMeta(parsed)
+        if (!enabledRules.some((r) => rules.matches(r.match, email))) count += 1
+      }
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+    return { count, shown }
+  })
+
   // ---------------- webhooks ----------------
 
   app.get('/admin/webhooks', guard, async () => {
@@ -334,8 +359,10 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
 
 // ---------------- helpers ----------------
 
-function publicWebhook(w: WebhookRecord): Omit<WebhookRecord, 'secret'> & { hasSecret: boolean } {
+function publicWebhook(w: WebhookRecord): WebhookView {
   const { secret, ...rest } = w
+  // Canonical record shape (shared WebhookView, integ-fix2 H3): `binding` in,
+  // never `boundTarget`; secret stripped, hasSecret flags it.
   return { ...rest, hasSecret: secret !== null && secret !== undefined }
 }
 

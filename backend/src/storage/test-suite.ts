@@ -110,10 +110,40 @@ export function runStorageSuite(label: string, open: () => Promise<StorageHandle
 
     it('refresh sessions rotate, reject wrong secrets and die on revoke', async () => {
       const session = await s.users.createRefreshSession(aliceId)
-      expect(await s.users.validateRefreshSession(session.tokenId, session.secret)).toEqual({ userId: aliceId })
+      expect(await s.users.validateRefreshSession(session.tokenId, session.secret))
+        .toEqual({ userId: aliceId, family: expect.any(String) })
       expect(await s.users.validateRefreshSession(session.tokenId, 'wrong-secret')).toBeNull()
       await s.users.revokeAllSessions(aliceId)
       expect(await s.users.validateRefreshSession(session.tokenId, session.secret)).toBeNull()
+    })
+
+    it('per-chain rotation (M2): replay kills only that chain, other logins survive', async () => {
+      const chainA1 = await s.users.createRefreshSession(carolId)
+      const chainB1 = await s.users.createRefreshSession(carolId)
+      const famA1 = (await s.users.validateRefreshSession(chainA1.tokenId, chainA1.secret))!.family
+
+      // rotate chain A: successor lives in the SAME family, predecessor is consumed
+      const rotA = await s.users.rotateRefreshSession(chainA1.tokenId, chainA1.secret)
+      expect(rotA.kind).toBe('ok')
+      if (rotA.kind !== 'ok') return
+      const famA = (await s.users.validateRefreshSession(rotA.session.tokenId, rotA.session.secret))!.family
+      expect(famA).toBe(famA1)
+      expect(await s.users.validateRefreshSession(chainA1.tokenId, chainA1.secret)).toBeNull()
+
+      // replay of the already-rotated token -> chain A (incl. its successor) dies
+      const replay = await s.users.rotateRefreshSession(chainA1.tokenId, chainA1.secret)
+      expect(replay.kind).toBe('reused')
+      expect(await s.users.validateRefreshSession(rotA.session.tokenId, rotA.session.secret)).toBeNull()
+
+      // chain B is untouched: its rotation still works
+      const rotB = await s.users.rotateRefreshSession(chainB1.tokenId, chainB1.secret)
+      expect(rotB.kind).toBe('ok')
+      if (rotB.kind !== 'ok') return
+      expect((await s.users.validateRefreshSession(rotB.session.tokenId, rotB.session.secret))?.userId).toBe(carolId)
+
+      // wrong secret on a live token never rotates
+      const bad = await s.users.rotateRefreshSession(rotB.session.tokenId, 'nope')
+      expect(bad.kind).toBe('bad_secret')
     })
 
     it('disabling a user kills their sessions', async () => {

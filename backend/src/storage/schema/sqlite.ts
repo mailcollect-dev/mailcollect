@@ -39,8 +39,13 @@ export const refreshSessions = sqliteTable('refresh_sessions', {
   createdAt: text('created_at').notNull(),
   expiresAt: text('expires_at').notNull(),
   revokedAt: text('revoked_at'),
+  // integ-fix2 M2: per-chain rotation. family = login-chain id; rotatedTo marks
+  // a session consumed by rotation (replay of such a token kills the chain).
+  family: text('family').notNull().default(''),
+  rotatedTo: text('rotated_to'),
 }, (t) => [
   index('refresh_sessions_user_idx').on(t.userId),
+  index('refresh_sessions_family_idx').on(t.family),
 ])
 
 export const apiTokens = sqliteTable('api_tokens', {
