@@ -2,6 +2,7 @@
 export { buildApp, type ApiBundle, type BuildAppOptions } from './app.js'
 export { WsHub, type HubClient, type HubConnection } from './hub.js'
 export { UnavailableReleaser, type Releaser } from './releaser.js'
+export { type RetentionRunner } from './retention.js'
 export { ApiError, envelope, type ApiErrorCode } from './errors.js'
 export {
   ACCESS_COOKIE,

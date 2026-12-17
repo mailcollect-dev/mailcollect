@@ -4,6 +4,7 @@ import type { StorageHandles } from '../storage/index.js'
 import type { InProcessEventBus, DefaultRulesEngine } from '../core/index.js'
 import type { WsHub } from './hub.js'
 import type { Releaser } from './releaser.js'
+import type { RetentionRunner } from './retention.js'
 import type { ApiMetrics } from './metrics.js'
 
 export interface ApiContext {
@@ -13,6 +14,10 @@ export interface ApiContext {
   rules: DefaultRulesEngine
   hub: WsHub
   releaser: Releaser
+  /** Jobs worker handle for POST /admin/retention/run; absent -> route 501s. */
+  retentionRunner?: RetentionRunner
+  /** When set (env METRICS_TOKEN), /metrics requires this bearer or an admin session. */
+  metricsToken?: string
   metrics: ApiMetrics
   /** Reload the sync group-membership snapshot (after group CRUD). */
   refreshGroups(): Promise<void>

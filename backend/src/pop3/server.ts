@@ -29,13 +29,20 @@
 //    response. Fixture/raw messages without such lines (the normal case)
 //    still come out byte-identical. A lone trailing LF is normalized to a
 //    CRLF boundary before the final dot.
-//  * LIST/STAT/RETR +OK octets report the stored raw size (pre-stuffing),
-//    like Mailpit; a dot-stuffed RETR is at most a few bytes larger.
+//  * LIST/STAT/UIDL/RSET/+OK octets report the POST-dot-stuffing size — the
+//    exact octet count a client will read back on RETR (critic F1: a trusting
+//    client must never under-read a stuffed body). The mailbox snapshot
+//    recomputes each size at login (see loadPop3Mailbox); sizes are identical
+//    to the raw size whenever no body line starts with '.'.
 //  * Resilience: every command line is handled under try/catch, unknown
 //    verbs get -ERR, command lines are capped at RFC's 512 bytes, idle
 //    connections are dropped (POP3_TIMEOUT_MIN, default 10) and concurrent
 //    sessions are capped (POP3_MAX_CONNECTIONS, default 64). Nothing a
 //    client sends may crash the process.
+//  * Auth brute-force brake (critic A1, LOW): failed USER/PASS attempts are
+//    tracked per remote IP (60s window); past AUTH_FAIL_FREE failures each
+//    further -ERR is delayed (250ms per excess, capped at 3s). No lockout,
+//    no crash — just a costlier guessing loop on top of the argon2 cost.
 
 import { createServer, type Server, type Socket } from 'node:net'
 import { verify as verifyArgon2 } from '@node-rs/argon2'
@@ -78,6 +85,17 @@ const MAX_COMMAND_BYTES = 512
 const MAX_UNFRAMED_BYTES = 8192
 const DEFAULT_TIMEOUT_MIN = 10
 const DEFAULT_MAX_CONNECTIONS = 64
+
+// A1 throttle tuning (see Pop3Listener.failLogin): 10 free failures per IP
+// per window, +250ms per excess up to 3s per -ERR. Guessing cost past the
+// budget lands between ~0.25-3s per try *on top of* the argon2 verification.
+const AUTH_FAIL_WINDOW_MS = 60_000
+const AUTH_FAIL_FREE = 10
+const AUTH_FAIL_STEP_MS = 250
+const AUTH_FAIL_MAX_MS = 3_000
+const AUTH_FAIL_TRACKED_IPS = 1_000
+
+const sleepMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 export class Pop3Listener {
   private readonly opts: Pop3ListenerOptions
@@ -128,6 +146,37 @@ export class Pop3Listener {
       this.sessions.clear()
       server.close(() => resolve())
     })
+  }
+
+  // ---------------- per-IP failed-auth throttle (critic A1) ----------------
+
+  /** Failed USER/PASS per remote IP, 60s sliding-start window. */
+  private readonly authFails = new Map<string, { hits: number; windowStart: number }>()
+
+  /** Register a failure for `ip` and return the extra delay its -ERR deserves. */
+  private authFailDelayMs(ip: string): number {
+    const now = Date.now()
+    if (this.authFails.size > AUTH_FAIL_TRACKED_IPS) {
+      for (const [key, rec] of this.authFails) {
+        if (now - rec.windowStart > AUTH_FAIL_WINDOW_MS) this.authFails.delete(key)
+      }
+    }
+    const rec = this.authFails.get(ip)
+    if (!rec || now - rec.windowStart > AUTH_FAIL_WINDOW_MS) {
+      this.authFails.set(ip, { hits: 1, windowStart: now })
+      return 0
+    }
+    rec.hits += 1
+    const over = rec.hits - AUTH_FAIL_FREE
+    return over > 0 ? Math.min(over * AUTH_FAIL_STEP_MS, AUTH_FAIL_MAX_MS) : 0
+  }
+
+  /** Common failed-login answer; past the free budget the -ERR gets slower. */
+  private async failLogin(s: Pop3Session, user: string): Promise<void> {
+    const delay = this.authFailDelayMs(s.socket.remoteAddress ?? 'unknown')
+    this.opts.logger.warn({ user, remote: s.socket.remoteAddress, throttledMs: delay }, 'pop3 auth failed')
+    if (delay > 0) await sleepMs(delay)
+    this.send(s, '-ERR login authentication failed')
   }
 
   // ---------------- connection plumbing ----------------
@@ -266,23 +315,21 @@ export class Pop3Listener {
   private async cmdPass(s: Pop3Session, arg: string): Promise<void> {
     if (s.state !== 'auth') return this.send(s, '-ERR already authenticated')
     if (!s.pendingUser) return this.send(s, "-ERR send a user name first (USER)")
-    const fail = '-ERR login authentication failed'
-    if (!arg) return this.send(s, fail)
+    if (!arg) return this.failLogin(s, '(empty pass)')
     try {
       const user = await this.opts.storage.users.getUserByEmail(s.pendingUser.trim())
       if (!user || !user.enabled) {
-        this.opts.logger.warn({ user: s.pendingUser.trim(), remote: s.socket.remoteAddress }, 'pop3 auth failed')
-        return this.send(s, fail)
+        return this.failLogin(s, s.pendingUser.trim())
       }
       // verifyArgon2 rejects on the non-argon2 sentinel hashes (locked system
       // users), which .catch() folds into a clean false.
       const ok = await verifyArgon2(user.passwordHash, arg).catch(() => false)
       if (!ok) {
-        this.opts.logger.warn({ user: s.pendingUser.trim(), remote: s.socket.remoteAddress }, 'pop3 auth failed')
-        return this.send(s, fail)
+        return this.failLogin(s, s.pendingUser.trim())
       }
       s.mailbox = await loadPop3Mailbox(
         this.opts.storage.messages,
+        this.opts.storage.files,
         user.id,
         this.deletions.hiddenFor(user.id),
       )
@@ -338,7 +385,9 @@ export class Pop3Listener {
     const raw = await this.readRaw(s, entry.id)
     if (!raw) return // readRaw already answered -ERR
     const stuffed = dotStuff(raw)
-    this.send(s, `+OK ${entry.octets} octets`)
+    // F1 (critic): announce exactly what the client is about to read — the
+    // dot-stuffed byte count, matching the LIST/STAT size from the snapshot.
+    this.send(s, `+OK ${stuffed.length} octets`)
     s.socket.write(stuffed)
     // <CRLF>.<CRLF> terminator: emit the dot on its own line, normalizing a
     // bare trailing LF to CRLF (raw bytes before it are untouched).

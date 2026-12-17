@@ -5,6 +5,7 @@
 // preHandler: unauthenticated requests resolve to the anonymous identity;
 // `requireUser`/`requireAdmin` gate the routes that need more.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { timingSafeEqual } from 'node:crypto'
 import jwt from '@fastify/jwt'
 import cookie from '@fastify/cookie'
 import type { UserStore } from '../contracts.js'
@@ -57,12 +58,25 @@ function extractCredentials(req: FastifyRequest): {
   return { bearer, cookieToken, queryToken }
 }
 
-export function registerAuth(app: FastifyInstance, users: UserStore, jwtSecret: string): void {
+/** Constant-time string compare for shared secrets (metrics bearer, …). */
+export function constantTimeEquals(a: string, b: string): boolean {
+  const ab = Buffer.from(a, 'utf8')
+  const bb = Buffer.from(b, 'utf8')
+  if (ab.length !== bb.length) return false
+  return timingSafeEqual(ab, bb)
+}
+
+export function registerAuth(
+  app: FastifyInstance,
+  users: UserStore,
+  jwtSecret: string,
+  options: { bearerPassthrough?: string } = {},
+): void {
   void app.register(cookie)
   void app.register(jwt, { secret: jwtSecret })
 
   app.addHook('preHandler', async (req: FastifyRequest, _reply: FastifyReply) => {
-    req.viewer = await resolveViewer(app, users, req)
+    req.viewer = await resolveViewer(app, users, req, options)
     // CSRF guard (PROJECT_NOTES Security Baseline): cookie-authenticated
     // state-changing requests must not come from a foreign origin. Bearer
     // routes are exempt; a missing Origin (curl/harness inject) is same-origin.
@@ -99,6 +113,7 @@ async function resolveViewer(
   app: FastifyInstance,
   users: UserStore,
   req: FastifyRequest,
+  options: { bearerPassthrough?: string } = {},
 ): Promise<ViewerContext> {
   const { bearer, cookieToken, queryToken } = extractCredentials(req)
 
@@ -106,6 +121,13 @@ async function resolveViewer(
     const verified = await users.verifyApiToken(bearer)
     if (!verified) throw new ApiError(401, 'AUTH_INVALID', 'unknown, revoked or expired API token')
     return { kind: 'user', userId: verified.userId, role: verified.role, via: 'api_token' }
+  }
+
+  if (bearer && options.bearerPassthrough && constantTimeEquals(bearer, options.bearerPassthrough)) {
+    // METRICS_TOKEN (routes/system.ts) is a route-scoped scraping credential:
+    // the auth layer must neither reject it nor treat it as an identity, so it
+    // resolves to anonymous and the metrics preHandler does the real gate.
+    return { kind: 'anonymous', userId: ANONYMOUS_USER_ID, role: 'user', via: 'none' }
   }
 
   const candidates: Array<{ token: string; via: ViewerContext['via'] }> = []

@@ -1,8 +1,10 @@
 // System routes and error-envelope plumbing: healthz/metrics on both prefixes,
-// unknown-route envelope, Fastify content-type failures surfaced as VALIDATION,
-// rate-limit headers, metrics counters fed by the bus.
+// unknown-route envelope, Fastify content-type failures (415
+// UNSUPPORTED_MEDIA_TYPE for wrong media type, 400 VALIDATION for malformed
+// JSON), rate-limit headers, metrics counters fed by the bus, and the
+// METRICS_TOKEN gate in both open and gated modes (L2 + L4 backlog).
 import { describe, it, expect, afterEach } from 'vitest'
-import { makeApi, seedMessage, call, body, expectEnvelope, type TestApi } from './helpers.js'
+import { makeApi, seedMessage, makeUser, issueToken, call, body, expectEnvelope, type TestApi } from './helpers.js'
 
 describe('system + error envelope', () => {
   let api: TestApi | null = null
@@ -61,24 +63,31 @@ describe('system + error envelope', () => {
     expectEnvelope(res, 400, 'VALIDATION')
   })
 
-  it('unsupported media type -> 415 VALIDATION envelope', async () => {
+  it('unsupported media type -> 415 UNSUPPORTED_MEDIA_TYPE envelope', async () => {
     api = await makeApi()
-    // text/plain has a built-in Fastify v5 parser, so use a genuinely
-    // unregistered type for the 415 path.
     const res = await call(api.app, 'POST', '/api/v1/auth/login', {
       body: '<x/>',
       headers: { 'content-type': 'application/xml' },
     })
-    expectEnvelope(res, 415, 'VALIDATION')
+    expectEnvelope(res, 415, 'UNSUPPORTED_MEDIA_TYPE')
   })
 
-  it('text/plain body on a JSON route fails validation, not a 5xx', async () => {
+  it('text/plain body on a JSON route -> 415 UNSUPPORTED_MEDIA_TYPE (not 422)', async () => {
+    // L2 backlog: text/plain used to ride Fastify's built-in text parser into
+    // the zod layer and fail as 422 VALIDATION. The parser is removed in
+    // app.ts, so the contract error is raised at the content-type stage.
     api = await makeApi()
     const res = await call(api.app, 'POST', '/api/v1/auth/login', {
       body: 'email=admin@api.test',
       headers: { 'content-type': 'text/plain' },
     })
-    expectEnvelope(res, 422, 'VALIDATION')
+    expectEnvelope(res, 415, 'UNSUPPORTED_MEDIA_TYPE')
+    const patch = await call(api.app, 'PATCH', '/api/v1/admin/settings', {
+      token: await issueToken(api, api.adminId, 'admin'),
+      body: 'retention=1',
+      headers: { 'content-type': 'text/plain' },
+    })
+    expectEnvelope(patch, 415, 'UNSUPPORTED_MEDIA_TYPE')
   })
 
   it('rate limiting is on: x-ratelimit headers present, healthz/metrics exempt', async () => {
@@ -96,5 +105,75 @@ describe('system + error envelope', () => {
     expect(res.statusCode).toBeLessThan(500)
     const parsed = res.json() as { error?: { code?: string } }
     expect(parsed.error?.code).toBeTruthy()
+  })
+})
+
+// L4 backlog: /metrics is open by default (zero-config, PROJECT_NOTES parity)
+// and gated by METRICS_TOKEN when set: Bearer <token> OR an admin session.
+describe('metrics token gate (METRICS_TOKEN)', () => {
+  let api: TestApi | null = null
+  afterEach(async () => {
+    if (api) await api.close()
+    api = null
+    delete process.env.METRICS_TOKEN
+  })
+
+  it('unset -> /metrics stays open on both prefixes', async () => {
+    api = await makeApi()
+    for (const url of ['/metrics', '/api/v1/metrics']) {
+      const res = await call(api.app, 'GET', url)
+      expect(res.statusCode, url).toBe(200)
+      expect(res.body).toContain('mailcollect_ws_connections')
+    }
+  })
+
+  it('empty -> treated as unset (open default preserved)', async () => {
+    process.env.METRICS_TOKEN = ''
+    api = await makeApi()
+    expect((await call(api.app, 'GET', '/metrics')).statusCode).toBe(200)
+  })
+
+  it('set -> bearer and admin-session modes on both prefixes; anonymous/user refused', async () => {
+    process.env.METRICS_TOKEN = 'scrape-secret-42'
+    api = await makeApi()
+
+    // anonymous scrapers now need the token
+    expectEnvelope(await call(api.app, 'GET', '/metrics'), 401, 'AUTH_REQUIRED')
+    expectEnvelope(await call(api.app, 'GET', '/api/v1/metrics'), 401, 'AUTH_REQUIRED')
+    // wrong bearer -> the auth layer refuses it as a bad credential
+    expectEnvelope(
+      await call(api.app, 'GET', '/metrics', { headers: { authorization: 'Bearer not-my-token' } }),
+      401,
+      'AUTH_INVALID',
+    )
+
+    // scraper mode: exact METRICS_TOKEN bearer
+    for (const url of ['/metrics', '/api/v1/metrics']) {
+      const res = await call(api.app, 'GET', url, {
+        headers: { authorization: 'Bearer scrape-secret-42' },
+      })
+      expect(res.statusCode, url).toBe(200)
+      expect(res.body).toContain('mailcollect_messages_received_total')
+    }
+
+    // admin-session mode: admin API token also unlocks
+    const adminTok = await issueToken(api, api.adminId, 'admin')
+    expect((await call(api.app, 'GET', '/metrics', { token: adminTok })).statusCode).toBe(200)
+
+    // non-admin authenticated user -> 403
+    const userTok = await issueToken(api, (await makeUser(api, 'viewer@api.test')).id)
+    expectEnvelope(await call(api.app, 'GET', '/metrics', { token: userTok }), 403, 'FORBIDDEN')
+
+    // the metrics token grants nothing beyond /metrics (admin route stays 401)
+    expectEnvelope(
+      await call(api.app, 'GET', '/api/v1/admin/users', {
+        headers: { authorization: 'Bearer scrape-secret-42' },
+      }),
+      401,
+      'AUTH_REQUIRED',
+    )
+
+    // healthz stays unauthenticated regardless
+    expect((await call(api.app, 'GET', '/healthz')).statusCode).toBe(200)
   })
 })

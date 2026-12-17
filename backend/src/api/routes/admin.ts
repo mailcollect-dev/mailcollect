@@ -25,7 +25,7 @@ import {
 import { SETTINGS_KEYS } from '../../storage/index.js'
 import type { WebhookRecord } from '../../storage/admin.store.js'
 import type { ApiContext } from '../context.js'
-import { ApiError } from '../errors.js'
+import { ApiError, isUniqueViolation } from '../errors.js'
 import { requireAdmin, viewerOf } from '../auth.js'
 import { coerceQuery, parseInput } from '../validate.js'
 
@@ -124,19 +124,33 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
     const existing = (await storage.admin.listGroups()).find((g) => g.id === id)
     if (!existing) throw new ApiError(404, 'NOT_FOUND', `no such group: ${id}`)
     if (body.memberIds) await assertMembersExist(storage, body.memberIds)
-    const name = body.name ?? existing.name
-    // createGroup-like update: rename + full member replace (GroupUpdateRequest semantics).
-    await storage.admin.setGroupMembers(id, body.memberIds ?? existing.memberIds)
-    // Rename through a fresh row update isn't exposed; recreate name via updateGroup
-    // is not in the seam either — rename by delete-and-recreate is destructive, so
-    // the name stays when unchanged and admins rename via delete+create. NOTE.
-    if (body.name && body.name !== existing.name) {
-      throw new ApiError(501, 'INTERNAL', 'group rename is not supported by the storage seam this wave; delete and recreate the group')
+    // createGroup-like update: rename + full member replace (GroupUpdateRequest
+    // semantics). L1 backlog: rename is implemented via storage.admin.renameGroup
+    // (in-place row update added to admin.store); the old delete-and-recreate
+    // workaround (501 INTERNAL) is gone — group id and rule/webhook bindings to it
+    // survive the rename.
+    if (body.name && body.name.trim() !== existing.name) {
+      try {
+        if (!(await storage.admin.renameGroup(id, body.name))) {
+          throw new ApiError(404, 'NOT_FOUND', `no such group: ${id}`)
+        }
+      } catch (err) {
+        // user_groups has a unique index on lower(name) — a rename clash is a 409.
+        // NB: drizzle hides the driver's constraint text behind "Failed query:",
+        // the real code is in err.cause (isUniqueViolation walks the chain).
+        if (isUniqueViolation(err)) {
+          throw new ApiError(409, 'CONFLICT', `a group named '${body.name.trim()}' already exists`)
+        }
+        throw err
+      }
     }
+    await storage.admin.setGroupMembers(id, body.memberIds ?? existing.memberIds)
     await ctx.refreshGroups()
     bus.emit('rule_changed', {})
-    await storage.admin.logAudit({ actorUserId: viewer.userId, action: 'group.update', targetType: 'group', targetId: id, detail: { members: body.memberIds?.length ?? existing.memberIds.length } })
-    return { id, name, memberIds: body.memberIds ?? existing.memberIds }
+    await storage.admin.logAudit({ actorUserId: viewer.userId, action: 'group.update', targetType: 'group', targetId: id, detail: { name: body.name?.trim() ?? existing.name, members: body.memberIds?.length ?? existing.memberIds.length } })
+    const updated = (await storage.admin.listGroups()).find((g) => g.id === id)
+    if (!updated) throw new ApiError(404, 'NOT_FOUND', `no such group: ${id}`)
+    return updated
   })
 
   app.delete('/admin/groups/:id', guard, async (req) => {
@@ -258,6 +272,30 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
       'audit query',
     )
     return { items: await storage.admin.listAudit(q.limit) }
+  })
+
+  // ---------------- retention trigger (L3 backlog) ----------------
+
+  // On-demand purge, mirroring the jobs RetentionWorker.runNow. The *worker* is
+  // jobs-owned; the api only sees the RetentionRunner seam (see api/retention.ts
+  // — same injection shape as the Releaser). startBackend wires it; a bare
+  // buildApp without the dep answers 501 honestly instead of pretending.
+  app.post('/admin/retention/run', guard, async (req) => {
+    const viewer = viewerOf(req)
+    if (!ctx.retentionRunner) {
+      throw new ApiError(501, 'INTERNAL', 'retention runner not wired into this api build (the jobs worker is injected by startBackend)')
+    }
+    const report = await ctx.retentionRunner.runNow()
+    const summary = {
+      removed: report.byAge + report.byCount + report.bySize,
+      byAge: report.byAge,
+      byCount: report.byCount,
+      bySize: report.bySize,
+      filesRemoved: report.filesRemoved.length,
+      policy: report.policy, // caps snapshot the pass actually applied
+    }
+    await storage.admin.logAudit({ actorUserId: viewer.userId, action: 'retention.run', targetType: 'settings', detail: summary })
+    return summary
   })
 
   // ---------------- settings + first-login onboarding ----------------

@@ -11,6 +11,7 @@ import type { AppEnv, StoredMessageMeta } from '../../contracts.js'
 import { openStorage, type StorageHandles } from '../../storage/index.js'
 import { buildApp, type ApiBundle } from '../app.js'
 import type { Releaser } from '../releaser.js'
+import type { RetentionRunner } from '../retention.js'
 
 export const ADMIN_EMAIL = 'admin@api.test'
 export const ADMIN_PASSWORD = 'admin-pass-123'
@@ -24,7 +25,9 @@ export interface TestApi {
   close(): Promise<void>
 }
 
-export async function makeApi(opts: { noAdmin?: boolean; releaser?: Releaser; logger?: FastifyBaseLogger } = {}): Promise<TestApi> {
+export async function makeApi(
+  opts: { noAdmin?: boolean; releaser?: Releaser; retentionRunner?: RetentionRunner; logger?: FastifyBaseLogger } = {},
+): Promise<TestApi> {
   const dir = await mkdtemp(path.join(tmpdir(), 'mc-api-test-'))
   const storage = await openStorage(
     { dbUrl: 'test.db', dataDir: dir },
@@ -48,6 +51,7 @@ export async function makeApi(opts: { noAdmin?: boolean; releaser?: Releaser; lo
     env,
     storage,
     ...(opts.releaser ? { releaser: opts.releaser } : {}),
+    ...(opts.retentionRunner ? { retentionRunner: opts.retentionRunner } : {}),
     ...(opts.logger ? { logger: opts.logger } : {}),
   })
   let adminId = ''

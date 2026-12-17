@@ -2,8 +2,9 @@
 // CRUD, audit logging of every mutation, settings + first-login onboarding.
 import { describe, it, expect, afterEach } from 'vitest'
 import { VisibilityRule } from '@mailcollect/shared'
+import { runRetentionNow } from '../../jobs/retention.js'
 import {
-  makeApi, makeUser, issueToken, call, body, expectEnvelope, type TestApi,
+  makeApi, makeUser, issueToken, call, body, expectEnvelope, seedMessage, type TestApi,
 } from './helpers.js'
 
 describe('admin routes', () => {
@@ -129,6 +130,111 @@ describe('admin routes', () => {
     const del = await call(a.app, 'DELETE', `/api/v1/admin/groups/${group.id}`, { token: tok })
     expect(del.statusCode).toBe(200)
     expectEnvelope(await call(a.app, 'DELETE', `/api/v1/admin/groups/${group.id}`, { token: tok }), 404, 'NOT_FOUND')
+  })
+
+  it('L1 group rename via PATCH: id stable, rule bindings survive, clash 409', async () => {
+    const { a, tok } = await adminApi()
+    api = a
+    const bob = await makeUser(a, 'bob@api.test')
+    const created = await call(a.app, 'POST', '/api/v1/admin/groups', { token: tok, body: { name: 'ops', memberIds: [bob.id] } })
+    expect(created.statusCode).toBe(201)
+    const group = created.json() as { id: string; name: string; memberIds: string[] }
+
+    // a visibility rule bound to the group id — rename must not orphan it
+    const rule = await call(a.app, 'POST', '/api/v1/admin/rules', {
+      token: tok,
+      body: {
+        kind: 'allow', targets: [{ kind: 'group', groupId: group.id }],
+        match: { logic: 'ALL', conditions: [{ field: { kind: 'subject' }, op: 'contains', value: 'x' }] },
+      },
+    })
+    expect(rule.statusCode).toBe(201)
+
+    const renamed = await call(a.app, 'PATCH', `/api/v1/admin/groups/${group.id}`, { token: tok, body: { name: 'ops-team' } })
+    expect(renamed.statusCode, JSON.stringify(renamed.json())).toBe(200)
+    expect(body(renamed)).toMatchObject({ id: group.id, name: 'ops-team', memberIds: [bob.id] })
+
+    const list = await call(a.app, 'GET', '/api/v1/admin/groups', { token: tok })
+    const row = body(list).items.find((g: { id: string }) => g.id === group.id)
+    expect(row?.name).toBe('ops-team')
+
+    const rules = await call(a.app, 'GET', '/api/v1/admin/rules', { token: tok })
+    expect(JSON.stringify(body(rules).items)).toContain(group.id)
+
+    // rules targeting the group still admit its member after the rename
+    await seedMessage(a, { id: 'rn1', from: 'r@x.test', subject: 'x ray', body: 'x' })
+    const bobTok = await issueToken(a, bob.id)
+    const seen = await call(a.app, 'GET', '/api/v1/messages', { token: bobTok })
+    expect(body(seen).items.some((m: { id: string }) => m.id === 'rn1')).toBe(true)
+
+    // rename + member replace in one patch
+    const both = await call(a.app, 'PATCH', `/api/v1/admin/groups/${group.id}`, { token: tok, body: { name: 'ops-2', memberIds: [] } })
+    expect(body(both)).toMatchObject({ name: 'ops-2', memberIds: [] })
+
+    // case-insensitive name clash against another group -> 409 CONFLICT
+    const other = await call(a.app, 'POST', '/api/v1/admin/groups', { token: tok, body: { name: 'alpha' } })
+    expect(other.statusCode).toBe(201)
+    const clash = await call(a.app, 'PATCH', `/api/v1/admin/groups/${group.id}`, { token: tok, body: { name: 'ALPHA' } })
+    expectEnvelope(clash, 409, 'CONFLICT')
+
+    // unknown group -> 404; guards unchanged (user token -> 403)
+    expectEnvelope(await call(a.app, 'PATCH', '/api/v1/admin/groups/no-such-group', { token: tok, body: { name: 'x' } }), 404, 'NOT_FOUND')
+    const userTok = await issueToken(a, bob.id)
+    expectEnvelope(await call(a.app, 'PATCH', `/api/v1/admin/groups/${group.id}`, { token: userTok, body: { name: 'x' } }), 403, 'FORBIDDEN')
+
+    const audit = await call(a.app, 'GET', '/api/v1/admin/audit-log', { token: tok })
+    const updateEntry = body(audit).items.find((e: { action: string; targetId: string | null }) => e.action === 'group.update' && e.targetId === group.id)
+    expect(updateEntry?.detail).toMatchObject({ name: 'ops-2' })
+  })
+
+  it('L3 POST /admin/retention/run: 501 without a runner; purge + summary with the real jobs code', async () => {
+    // (a) bare buildApp: the RetentionRunner seam is optional -> honest 501
+    const bare = await makeApi()
+    try {
+      const bareTok = await issueToken(bare, bare.adminId, 'admin')
+      expectEnvelope(await call(bare.app, 'POST', '/api/v1/admin/retention/run', { token: bareTok }), 501, 'INTERNAL')
+      // guards run before the seam check
+      expectEnvelope(await call(bare.app, 'POST', '/api/v1/admin/retention/run'), 401, 'AUTH_REQUIRED')
+    } finally {
+      await bare.close()
+    }
+
+    // (b) wired build: the runner delegates to the jobs module's real purge
+    const wiredRef: { api?: TestApi } = {}
+    api = await makeApi({ retentionRunner: { runNow: () => runRetentionNow(wiredRef.api!.storage) } })
+    wiredRef.api = api
+    const tok = await issueToken(api, api.adminId, 'admin')
+
+    for (let i = 1; i <= 5; i++) {
+      await seedMessage(api, {
+        id: `ret${String(i)}`, from: 'purge@x.test', subject: `purge ${String(i)}`, body: 'p',
+        receivedAt: `2026-01-0${String(i)}T00:00:00Z`,
+      })
+    }
+    const set = await call(api.app, 'PATCH', '/api/v1/admin/settings', { token: tok, body: { retention: { maxCount: 2 } } })
+    expect(set.statusCode).toBe(200)
+
+    const run = await call(api.app, 'POST', '/api/v1/admin/retention/run', { token: tok })
+    expect(run.statusCode, JSON.stringify(run.json())).toBe(200)
+    expect(body(run)).toMatchObject({
+      removed: 3, byAge: 0, byCount: 3, bySize: 0, filesRemoved: 3,
+      policy: { maxCount: 2 }, // the caps snapshot the pass applied
+    })
+
+    // effect is real: only the newest two survive
+    const msgs = await call(api.app, 'GET', '/api/v1/messages', { token: tok })
+    const ids = body(msgs).items.map((m: { id: string }) => m.id)
+    expect(ids.sort()).toEqual(['ret4', 'ret5'])
+    expect(await api.storage.messages.getDetail('ret1')).toBeNull()
+
+    // idempotent: a second pass under the same caps removes nothing
+    const again = await call(api.app, 'POST', '/api/v1/admin/retention/run', { token: tok })
+    expect(body(again).removed).toBe(0)
+    expect(body(again).policy).toEqual({ maxCount: 2 })
+
+    // every trigger is audit-logged
+    const audit = await call(api.app, 'GET', '/api/v1/admin/audit-log', { token: tok })
+    expect(JSON.stringify(body(audit).items)).toContain('retention.run')
   })
 
   it('group membership feeds visibility: rule targeting a group admits its members', async () => {

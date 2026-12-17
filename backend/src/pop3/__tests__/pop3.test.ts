@@ -10,6 +10,7 @@ import { openStorage, type StorageHandles } from '../../storage/index.js'
 import { newId } from '../../storage/ids.js'
 import type { StoredMessageMeta } from '../../contracts.js'
 import { Pop3Listener, readPop3Settings } from '../index.js'
+import { dotStuff } from '../wire.js'
 import { Pop3TestClient } from './helpers/pop3-client.js'
 
 const quietLogger = {
@@ -145,8 +146,12 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 }, 30_000)
 
-const sizes = (): number[] => fixtures.map((f) => f.raw.length)
-const total = (): number => fixtures.reduce((acc, f) => acc + f.raw.length, 0)
+// F1 (critic-pop3): +OK/LIST/STAT/UIDL/RSET octets are the POST-dot-stuffing
+// sizes — exactly what RETR emits — so the expected numbers here go through
+// dotStuff too (identical to raw.length for fixtures without dot-leading
+// lines; fix3 gains +1 octet for its stuffed body line).
+const sizes = (): number[] => fixtures.map((f) => dotStuff(f.raw).length)
+const total = (): number => fixtures.reduce((acc, f) => acc + dotStuff(f.raw).length, 0)
 
 async function adminSession(): Promise<Pop3TestClient> {
   const c = await Pop3TestClient.connect(port)
@@ -202,6 +207,47 @@ describe('pop3 authentication', () => {
     await c.login('POPPer@Example.com', ADMIN_PASSWORD)
     expect((await c.cmd('NOOP')).ok).toBe(true)
     c.quit()
+  })
+
+  it('A1: >10 failed logins per IP make further -ERR slow; no lockout, no crash', async () => {
+    // Dedicated listener: its throttle counter starts clean, independent of the
+    // failed logins other tests fire at the shared one.
+    const guarded = new Pop3Listener({ host: '127.0.0.1', port: 0, storage, logger: quietLogger })
+    const guardedPort = (await guarded.start()).port
+    try {
+      const c = await Pop3TestClient.connect(guardedPort)
+      for (let i = 0; i < 10; i++) {
+        await c.cmd(`USER ${ADMIN_EMAIL}`)
+        expect((await c.cmd(`PASS wrong-${String(i)}`)).ok).toBe(false)
+      }
+      // 11th failure in the window: throttled (+250ms budget) but still a
+      // plain -ERR on the same session.
+      await c.cmd(`USER ${ADMIN_EMAIL}`)
+      const t11 = Date.now()
+      const r11 = await c.cmd('PASS wrong-11', 10_000)
+      const dt11 = Date.now() - t11
+      expect(r11.ok).toBe(false)
+      expect(r11.firstLine).toContain('login authentication failed')
+      expect(dt11, '11th failure inside the window must be slowed').toBeGreaterThanOrEqual(180)
+
+      // the delay grows with the next failure (+500ms budget)
+      await c.cmd(`USER ${ADMIN_EMAIL}`)
+      const t12 = Date.now()
+      expect((await c.cmd('PASS wrong-12', 10_000)).ok).toBe(false)
+      expect(Date.now() - t12, '12th failure must be slowed further').toBeGreaterThanOrEqual(430)
+
+      // slows only failures: a valid login still succeeds and works
+      await c.login(ADMIN_EMAIL, ADMIN_PASSWORD)
+      expect((await c.cmd('STAT')).ok).toBe(true)
+      c.quit()
+
+      // server is healthy for new connections too
+      const d = await Pop3TestClient.connect(guardedPort)
+      expect((await d.cmd('NOOP')).ok).toBe(true)
+      d.quit()
+    } finally {
+      await guarded.stop()
+    }
   })
 })
 
@@ -285,6 +331,25 @@ describe('pop3 RETR', () => {
     expect((await c.cmd('RETR 0')).ok).toBe(false)
     expect((await c.cmd('RETR 99')).ok).toBe(false)
     expect((await c.cmd('RETR x')).ok).toBe(false)
+    c.quit()
+  })
+
+  it('F1: +OK/LIST/STAT announce the post-stuffing bytes the client actually reads', async () => {
+    const c = await adminSession()
+    const retr = await c.cmdMulti('RETR 3') // the dot-leading-line fixture
+    const announced = Number(/(\d+) octets/.exec(retr.firstLine)?.[1])
+    const stuffed = dotStuff(fixtures[2]!.raw)
+    expect(announced, '+OK must announce the post-stuffing size').toBe(stuffed.length)
+    expect(announced, 'announced octets must equal the bytes read before the terminating dot').toBe(retr.payload.length)
+    expect(announced, 'exactly one extra octet for the one dot-leading line').toBe(fixtures[2]!.raw.length + 1)
+
+    // LIST rows and the STAT total use the same post-stuffing sizes
+    const list = await c.cmdMulti('LIST')
+    const perMsg = list.lines.map((l) => Number(l.split(' ')[1]))
+    const listTotal = Number(/\+OK \d+ (\d+)/.exec(list.firstLine)?.[1])
+    expect(perMsg).toEqual(sizes())
+    expect(perMsg.reduce((a, b) => a + b, 0)).toBe(listTotal)
+    expect((await c.cmd('STAT')).firstLine).toBe(`+OK ${perMsg.length} ${listTotal}`)
     c.quit()
   })
 })

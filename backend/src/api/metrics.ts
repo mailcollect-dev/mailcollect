@@ -1,5 +1,6 @@
-// Prometheus metrics (prom-client). /metrics stays always-on here — the
-// harness asserts healthz/metrics; a serving flag can gate exposure later.
+// Prometheus metrics (prom-client). Exposure is always registered; access to
+// GET /metrics is open by default (zero-config) and gated by the METRICS_TOKEN
+// bearer / admin session when that env var is set — see routes/system.ts (L4).
 import { Counter, Gauge, Registry, collectDefaultMetrics } from 'prom-client'
 
 export interface ApiMetrics {

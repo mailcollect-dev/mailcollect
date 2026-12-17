@@ -16,6 +16,7 @@ import { InProcessEventBus, DefaultRulesEngine, type GroupMembershipResolver } f
 import { emailFromMeta, type ApiContext } from './context.js'
 import { WsHub } from './hub.js'
 import { UnavailableReleaser, type Releaser } from './releaser.js'
+import type { RetentionRunner } from './retention.js'
 import { createMetrics } from './metrics.js'
 import { registerAuth, viewerOf } from './auth.js'
 import { setErrorHandlers } from './errors.js'
@@ -35,6 +36,8 @@ export interface BuildAppOptions {
   rules?: DefaultRulesEngine
   hub?: WsHub
   releaser?: Releaser
+  /** Jobs RetentionWorker handle (POST /admin/retention/run); optional, see api/retention.ts. */
+  retentionRunner?: RetentionRunner
   logger?: FastifyBaseLogger
 }
 
@@ -78,7 +81,18 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
 
   await refreshGroups()
 
-  const ctx: ApiContext = { env, storage, bus, rules, hub, releaser, metrics, refreshGroups, groupIdsFor }
+  const ctx: ApiContext = { env, storage, bus, rules, hub, releaser, metrics, refreshGroups, groupIdsFor,
+    ...(options.retentionRunner ? { retentionRunner: options.retentionRunner } : {}),
+    // L4 backlog: /metrics bearer gate. METRICS_TOKEN is read from process.env
+    // (AppEnv is the frozen contracts seam — same fallback the POP3/SMTP waves
+    // used for POP3_*/SMTP_TLS_*). PROJECT_NOTES Operations keeps the endpoint
+    // "Optional ... (`/metrics`): messages received, store size, webhook queue
+    // depth — off by default" and ARCHITECTURE §3 lists `GET /metrics (optional,
+    // Prometheus text)` beside the explicitly-unauth `GET /healthz` — the spec
+    // never requires scrape-time auth, so an unset/empty token keeps /metrics
+    // open: zero-config stays zero-config. Setting the token gates it.
+    metricsToken: (process.env.METRICS_TOKEN ?? '').trim() || undefined,
+  }
 
   const app = Fastify({
     // Fastify v5: a pre-built logger goes in `loggerInstance`; `logger` only
@@ -111,6 +125,16 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
 
   setErrorHandlers(app, logger ?? { error: () => undefined })
 
+  // L2 backlog (content-type contract): the JSON API accepts application/json
+  // bodies only. Fastify v5's built-in text/plain parser would let a
+  // text/plain body reach the zod layer as a raw string (critic observed a
+  // misleading 422 VALIDATION on POST /auth/login). Removing the parser makes
+  // unknown media types fail in the content-type stage with Fastify's native
+  // FST_ERR_CTP_INVALID_MEDIA_TYPE (415), which errors.ts maps to the
+  // UNSUPPORTED_MEDIA_TYPE envelope. JSON parse errors (FST_ERR_CTP_INVALID_
+  // JSON_BODY, 400) keep flowing to the VALIDATION envelope untouched.
+  app.removeContentTypeParser('text/plain')
+
   // healthz/metrics/ws exemptions: set route config before the rate-limit
   // plugin's own onRoute hook sees the route (hooks run in add order).
   app.addHook('onRoute', (routeOptions) => {
@@ -132,7 +156,15 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
     timeWindow: '1 minute',
   })
   await app.register(websocket)
-  registerAuth(app, storage.users, env.JWT_SECRET)
+  registerAuth(
+    app,
+    storage.users,
+    env.JWT_SECRET,
+    // The METRICS_TOKEN bearer is a route-scoped credential (checked in
+    // routes/system.ts); the auth layer must not reject it as a bad JWT, so it
+    // gets a passthrough here and authenticates nothing beyond /metrics.
+    ctx.metricsToken ? { bearerPassthrough: ctx.metricsToken } : {},
+  )
 
   // /api/v1 surface (ARCHITECTURE §3). system routes self-mount both prefixes.
   registerSystemRoutes(app, ctx)

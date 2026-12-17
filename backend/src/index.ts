@@ -73,7 +73,15 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
       logger,
     })
 
-  const bundle = await buildApp({ env, storage, bus, rules, hub, releaser, logger })
+  // L3 backlog: the retention worker is constructed before buildApp so the api
+  // can reach its runNow() through the RetentionRunner seam (same injection
+  // shape as the Releaser); POST /admin/retention/run triggers the same
+  // singleton the periodic tick uses — no second purge can run concurrently
+  // (RetentionWorker coalesces overlapping runNow calls).
+  const retention = new RetentionWorker({ storage, logger })
+  const webhookDeliveries = new WebhookDeliveryWorker({ storage, bus, rules, logger })
+
+  const bundle = await buildApp({ env, storage, bus, rules, hub, releaser, retentionRunner: retention, logger })
 
   const onShutdown: Array<() => Promise<void> | void> = []
   const httpHost = process.env.HTTP_HOST ?? '127.0.0.1'
@@ -82,8 +90,6 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
   // crashing worker is contained by the bus / its own try-catch). Their hooks
   // are pushed before the SMTP hook, so shutdown drains SMTP first (in-flight
   // ingests land + emit), then the workers drain, then storage closes.
-  const retention = new RetentionWorker({ storage, logger })
-  const webhookDeliveries = new WebhookDeliveryWorker({ storage, bus, rules, logger })
   retention.start()
   webhookDeliveries.start()
   onShutdown.push(() => retention.stop())

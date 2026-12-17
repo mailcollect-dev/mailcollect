@@ -305,6 +305,20 @@ export class SqlAdminStore {
     return { id, name: name.trim(), memberIds }
   }
 
+  /**
+   * Rename a group in place (members untouched). False = no such group.
+   * Added for the critic L1 backlog: PATCH /admin/groups/:id rename previously
+   * 501'd because only create/delete existed. A name that clashes on the
+   * lower(name) unique index throws at the DB layer; the route maps it to 409.
+   */
+  async renameGroup(groupId: string, name: string): Promise<boolean> {
+    const g = this.schema.userGroups
+    const res = await this.db.run(
+      sql`update ${g} set ${bare(g.name)} = ${name.trim()} where ${g.id} = ${groupId}`,
+    )
+    return res.changes > 0
+  }
+
   async setGroupMembers(groupId: string, memberIds: string[]): Promise<void> {
     const gm = this.schema.groupMembers
     await this.db.transaction(async (tx) => {
