@@ -2,7 +2,8 @@ import type { MessageFilter } from '@mailcollect/shared'
 import { currentUser } from '../../../utils/auth'
 import { db } from '../../../utils/store'
 
-export default defineEventHandler((event): MessageFilter[] => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   return db()
     .filters.filter(f => f.userId === user.id)

@@ -5,7 +5,8 @@ import { db } from '../../../utils/store'
 import { applyFiltersForUser } from '../../../utils/visibility'
 
 // "Run filters on existing messages" (notes: retroactive application).
-export default defineEventHandler((event): FiltersRunResult => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const d = db()
   let applied = 0

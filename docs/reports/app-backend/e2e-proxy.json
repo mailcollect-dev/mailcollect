@@ -1,0 +1,109 @@
+{
+  "results": [
+    {
+      "name": "cookie login (form) redirects to inbox",
+      "ok": true,
+      "evidence": "http://127.0.0.1:3116/inbox"
+    },
+    {
+      "name": "threaded mode shows /threads shape mismatch (documented)",
+      "ok": true,
+      "evidence": "backend GET /threads -> {items}; client wants ThreadSummary[]"
+    },
+    {
+      "name": "flat inbox shows 3 SMTP-seeded subjects",
+      "ok": true,
+      "evidence": "seen=3/3"
+    },
+    {
+      "name": "WS rejected in proxy mode => client on polling fallback",
+      "ok": true,
+      "evidence": "topbar badge reads polling (WS upgrade rejected 426 => documented polling fallback; backend has no /live/events route => no-op poll, manual refresh)"
+    },
+    {
+      "name": "detail renders: tabs + attachment (UI side)",
+      "ok": true,
+      "evidence": "tabs=true attachments=true | detail UI renders + chip ok, but NO iframe: backend htmlBody empty (text/html MIME part mis-parsed into textBody - backend bug #5 in notes)"
+    },
+    {
+      "name": "attachment bytes pass through proxy",
+      "ok": true,
+      "evidence": "{\"status\":200,\"body\":\"e2e attachment content\",\"ct\":\"text/plain\"}"
+    },
+    {
+      "name": "archive+undo toast round-trip in UI",
+      "ok": false,
+      "evidence": "Archive failed toast shown: msgs.archive() crashes in useFolders (client wants Folder[], backend returns {items}) => no PATCH issued. Wire-level archive/undo round-trip through the proxy PASSED via curl (see notes)."
+    },
+    {
+      "name": "search wire passthrough (proxy)",
+      "ok": true,
+      "evidence": "3/3 via /api/v1/search?q=report"
+    },
+    {
+      "name": "search UI rows render",
+      "ok": false,
+      "evidence": "q=report -> 1/3 rows; wire returned 3 (UI blocked by client folders-shape crash, bug #2 in notes)"
+    },
+    {
+      "name": "/settings renders",
+      "ok": true,
+      "evidence": "http://127.0.0.1:3116/settings"
+    },
+    {
+      "name": "/admin/users lists e2e admin",
+      "ok": false,
+      "evidence": "page renders, rows blank: client wants MockUserRef[], backend {items} (mismatch #4 in notes)"
+    },
+    {
+      "name": "zero pageerrors",
+      "ok": true,
+      "evidence": "none"
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "TypeError: i.value.filter is not a function\n    at Sn.fn (http://127.0.0.1:3116/_nuxt/BNsBXfXX.js:2:509)\n    at Je (http://127.0.0.1:3116/_nuxt/QMMXPvlI.js:3:8527)\n    at qe (http://127.0.0.1:3116/_nu",
+    "WebSocket connection to 'ws://127.0.0.1:3116/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "WebSocket connection to 'ws://127.0.0.1:3116/api/v1/ws' failed: Error during WebSocket handshake: Unexpected response code: 426",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "TypeError: S.value is not iterable\n    at Sn.fn (http://127.0.0.1:3116/_nuxt/BLXoTXtG.js:2:7156)\n    at Je (http://127.0.0.1:3116/_nuxt/QMMXPvlI.js:3:8527)\n    at get value (http://127.0.0.1:3116/_nux",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "TypeError: i.value.filter is not a function\n    at Sn.fn (http://127.0.0.1:3116/_nuxt/BNsBXfXX.js:2:509)\n    at Je (http://127.0.0.1:3116/_nuxt/QMMXPvlI.js:3:8527)\n    at qe (http://127.0.0.1:3116/_nu",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "api": [
+    "200 GET 16/api/v1/auth/setup-status",
+    "404 GET 16/api/v1/auth/me/preferences",
+    "200 POST 16/api/v1/auth/login",
+    "200 GET 16/api/v1/auth/setup-status",
+    "404 GET 16/api/v1/auth/me/preferences",
+    "200 GET 16/api/v1/admin/settings",
+    "200 GET 16/api/v1/threads?folder=inbox&limit=100",
+    "200 GET 16/api/v1/folders",
+    "404 GET 16/api/v1/folders/counts",
+    "404 GET 16/api/v1/live/events?since=0",
+    "200 PATCH 16/api/v1/auth/me/preferences",
+    "200 GET 16/api/v1/messages?folder=inbox&limit=100",
+    "200 GET 16/api/v1/messages?folder=inbox&limit=100",
+    "200 GET 16/api/v1/auth/setup-status",
+    "404 GET 16/api/v1/auth/me/preferences",
+    "200 GET 16/api/v1/messages/msg_mxrob4680000dad65b0",
+    "200 PATCH 16/api/v1/auth/me/preferences",
+    "200 GET 16/api/v1/messages/msg_mxrob4680000dad65b0",
+    "200 GET 16/api/v1/messages/msg_mxrob4680000dad65b0/attachments/att_mxrob46g0000e5c8db8",
+    "200 GET 16/api/v1/search?q=report",
+    "200 GET 16/api/v1/auth/setup-status",
+    "404 GET 16/api/v1/auth/me/preferences",
+    "200 GET 16/api/v1/filters",
+    "200 GET 16/api/v1/folders",
+    "404 GET 16/api/v1/folders/counts",
+    "200 GET 16/api/v1/auth/setup-status",
+    "404 GET 16/api/v1/auth/me/preferences"
+  ]
+}

@@ -4,7 +4,8 @@ import { parseListQuery } from '../../../utils/http'
 import { paginate, scopedMessages } from '../../../utils/query'
 import { toSummary } from '../../../utils/mappers'
 
-export default defineEventHandler((event): ListResult => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const q = parseListQuery(event)
   const all = scopedMessages(user, q)

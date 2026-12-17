@@ -1,0 +1,31 @@
+{
+  "results": [
+    {
+      "name": "mock quick-fill populates form",
+      "ok": true,
+      "evidence": "admin@mailcollect.dev"
+    },
+    {
+      "name": "mock quick-button login redirects",
+      "ok": true,
+      "evidence": "http://127.0.0.1:3117/inbox"
+    },
+    {
+      "name": "mock inbox renders seeded messages",
+      "ok": true,
+      "evidence": "49 row cells"
+    },
+    {
+      "name": "mock detail opens (iframe html available in mock)",
+      "ok": true,
+      "evidence": "iframes=0"
+    },
+    {
+      "name": "mock mode zero pageerrors",
+      "ok": true,
+      "evidence": "none"
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": []
+}

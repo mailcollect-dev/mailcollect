@@ -6,7 +6,8 @@ import { db, nextId } from '../../../../utils/store'
 
 // Shared contract (WebhookCreateRequest): url restricted to http(s), boundTarget
 // is the union object { kind: rule|anonymous|user|group, ... }, attempts 1..20.
-export default defineEventHandler(async (event): Promise<Webhook> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const body = await parseBody(event, WebhookCreateRequest)
   const d = db()

@@ -3,7 +3,8 @@ import { currentUser } from '../../../utils/auth'
 import { db } from '../../../utils/store'
 import { scopedMessages } from '../../../utils/query'
 
-export default defineEventHandler((event): FolderUnreadCounts => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const d = db()
   const unread = (folder: string) =>

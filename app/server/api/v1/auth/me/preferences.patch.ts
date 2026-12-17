@@ -15,7 +15,8 @@ const PrefsPatch = z.object({
 })
 
 // Canonical path (real-backend contract): PATCH /auth/me/preferences.
-export default defineEventHandler(async (event): Promise<Prefs> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const patch = await parseBody(event, PrefsPatch)
   const d = db()

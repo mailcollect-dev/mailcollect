@@ -7,7 +7,8 @@ import { db } from '../../../utils/store'
 
 // Server-assisted grouping (ARCHITECTURE assumption #4): union-find over
 // Message-ID / In-Reply-To / References chains, subject fallback otherwise.
-export default defineEventHandler((event): ThreadSummary[] => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const q = parseListQuery(event)
   const msgs = scopedMessages(user, { ...q, limit: 200 }).reverse() // oldest first for assembly

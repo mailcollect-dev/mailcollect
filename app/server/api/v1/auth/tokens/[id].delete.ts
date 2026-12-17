@@ -4,7 +4,8 @@ import { db } from '../../../../utils/store'
 
 // Canonical path (real-backend contract): DELETE /auth/tokens/:id —
 // revoke one of the caller's own tokens.
-export default defineEventHandler((event): { ok: true } => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = requireAuthed(event)
   const id = getRouterParam(event, 'id')
   const d = db()

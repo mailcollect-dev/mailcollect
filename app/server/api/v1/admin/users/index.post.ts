@@ -13,7 +13,8 @@ const CreateUser = UserCreateRequest.extend({
   role: z.enum(['admin', 'user']).default('user'),
 })
 
-export default defineEventHandler(async (event): Promise<MockUserRef> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const body = await parseBody(event, CreateUser)
   const d = db()

@@ -4,7 +4,8 @@ import { fail, parseBody } from '../../../utils/http'
 import { createSession, SESSION_COOKIE, audit } from '../../../utils/auth'
 import { sessionUser } from '../../../utils/mappers'
 
-export default defineEventHandler(async (event): Promise<SessionResponse> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const body = await parseBody(event, LoginRequest)
   const d = db()
   const user = d.users.find(u => u.email.toLowerCase() === body.email.toLowerCase() && u.id !== 'anonymous')

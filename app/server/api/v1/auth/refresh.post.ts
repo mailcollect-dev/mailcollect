@@ -4,7 +4,8 @@ import { sessionUser } from '../../../utils/mappers'
 
 // POST /auth/refresh (ARCHITECTURE §3): rotates the revocable DB-backed session.
 // The old session token goes on the revocation list; a fresh one is issued.
-export default defineEventHandler(async (event): Promise<SessionResponse> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = requireAuthed(event)
   destroySession(event)
   const token = createSession(user.id)

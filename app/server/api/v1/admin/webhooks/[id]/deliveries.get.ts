@@ -3,7 +3,8 @@ import { requireAdmin } from '../../../../../utils/auth'
 import { fail } from '../../../../../utils/http'
 import { db } from '../../../../../utils/store'
 
-export default defineEventHandler((event): WebhookDelivery[] => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   requireAdmin(event)
   const id = getRouterParam(event, 'id')
   const d = db()

@@ -3,7 +3,8 @@ import { fail } from '../../../../../utils/http'
 import { db } from '../../../../../utils/store'
 import { emitLive } from '../../../../../utils/live'
 
-export default defineEventHandler((event): { ok: true } => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const id = getRouterParam(event, 'id')
   const d = db()

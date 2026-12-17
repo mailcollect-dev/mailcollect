@@ -3,7 +3,8 @@ import { requireAdmin } from '../../../../utils/auth'
 import { db } from '../../../../utils/store'
 import { toUserRef } from '../../../../utils/mappers'
 
-export default defineEventHandler((event): MockUserRef[] => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   requireAdmin(event)
   return db().users.filter(u => u.id !== 'anonymous').map(toUserRef)
 })

@@ -2,7 +2,8 @@ import { audit, requireAdmin } from '../../../../../utils/auth'
 import { fail } from '../../../../../utils/http'
 import { db } from '../../../../../utils/store'
 
-export default defineEventHandler((event): { ok: true } => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const id = getRouterParam(event, 'id')
   if (!id) fail('NOT_FOUND', 'User not found')

@@ -21,7 +21,8 @@ const SettingsPatch = z.intersection(
   }),
 )
 
-export default defineEventHandler(async (event): Promise<AdminSettings> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const patch = await parseBody(event, SettingsPatch)
   const d = db()

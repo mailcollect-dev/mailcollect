@@ -6,7 +6,8 @@ import { isVisibleTo } from '../../../../utils/visibility'
 
 // Not in the REST contract itself (detail already embeds attachments) — kept as a
 // convenience mirror of MessageDetail.attachments for direct linking.
-export default defineEventHandler((event): z.infer<typeof AttachmentMeta>[] => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const id = getRouterParam(event, 'id')
   const msg = db().messages.find(m => m.id === id)

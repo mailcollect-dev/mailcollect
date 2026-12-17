@@ -6,7 +6,8 @@ import { db, nextId } from '../../../utils/store'
 
 const CreateFolder = z.object({ name: z.string().min(1).max(100) })
 
-export default defineEventHandler(async (event): Promise<Folder> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const body = await parseBody(event, CreateFolder)
   const d = db()

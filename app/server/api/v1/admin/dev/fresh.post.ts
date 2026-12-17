@@ -3,7 +3,8 @@
 import { requireAdmin, audit } from '../../../../utils/auth'
 import { reseed, db } from '../../../../utils/store'
 
-export default defineEventHandler((event): { ok: true } => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   audit(admin.email, 'dev.reset-fresh', 'mock instance wiped to first-run state')
   reseed()

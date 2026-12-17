@@ -4,7 +4,8 @@ import { matchGroup } from '../../../../utils/visibility'
 
 // Admin flag: messages matching NO enabled rule (admins-only by default).
 // Shown only when non-admin users exist (PROJECT_NOTES resolution).
-export default defineEventHandler((event): { count: number; shown: boolean } => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   requireAdmin(event)
   const d = db()
   const shown = d.users.some(u => u.role !== 'admin' && u.id !== 'anonymous')

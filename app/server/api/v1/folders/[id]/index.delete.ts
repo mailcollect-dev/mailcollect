@@ -2,7 +2,8 @@ import { currentUser } from '../../../../utils/auth'
 import { fail } from '../../../../utils/http'
 import { db } from '../../../../utils/store'
 
-export default defineEventHandler((event): { ok: true } => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const id = getRouterParam(event, 'id')
   const d = db()

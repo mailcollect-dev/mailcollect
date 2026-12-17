@@ -25,7 +25,8 @@ function validateTargets(d: ReturnType<typeof db>, targets: z.infer<typeof RuleT
   }
 }
 
-export default defineEventHandler(async (event): Promise<VisibilityRule> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const body = await parseBody(event, RuleInput)
   const d = db()

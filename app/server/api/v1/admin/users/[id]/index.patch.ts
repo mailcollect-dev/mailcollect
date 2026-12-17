@@ -12,7 +12,8 @@ const PatchUser = z.object({
   password: z.string().min(8).max(500).optional(),
 })
 
-export default defineEventHandler(async (event): Promise<MockUserRef> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const id = getRouterParam(event, 'id')
   const d = db()

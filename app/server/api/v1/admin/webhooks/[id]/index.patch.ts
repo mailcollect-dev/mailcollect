@@ -4,7 +4,8 @@ import { audit, requireAdmin } from '../../../../../utils/auth'
 import { fail, parseBody } from '../../../../../utils/http'
 import { db } from '../../../../../utils/store'
 
-export default defineEventHandler(async (event): Promise<Webhook> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const id = getRouterParam(event, 'id')
   const d = db()

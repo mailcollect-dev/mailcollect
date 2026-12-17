@@ -6,7 +6,8 @@ import { toSummary } from '../../../../utils/mappers'
 import { isVisibleTo } from '../../../../utils/visibility'
 import { emitLive } from '../../../../utils/live'
 
-export default defineEventHandler(async (event): Promise<MessageSummary> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const id = getRouterParam(event, 'id')
   const msg = db().messages.find(m => m.id === id)

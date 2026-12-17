@@ -10,6 +10,7 @@ import { db, nextId } from '../../../../utils/store'
 // response; the list endpoint only ever shows the display prefix.
 // (Mock stores the plaintext; the real backend argon2-hashes.)
 export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = requireAuthed(event)
   const body = await parseBody(event, ApiTokenCreateRequest)
   const d = db()

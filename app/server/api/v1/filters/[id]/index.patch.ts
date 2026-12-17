@@ -14,7 +14,8 @@ const FilterPatch = z.object({
   actions: z.array(FilterActionSchema).min(1).optional(),
 })
 
-export default defineEventHandler(async (event): Promise<MessageFilter> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const id = getRouterParam(event, 'id')
   const filter = db().filters.find(f => f.id === id && f.userId === user.id)

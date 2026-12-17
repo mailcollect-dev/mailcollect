@@ -14,7 +14,8 @@ const CreateAdmin = z.object({
 
 // One-time bootstrap (PROJECT_NOTES: first-admin via setup wizard).
 // Canonical path (real-backend contract): POST /auth/create-admin.
-export default defineEventHandler(async (event): Promise<SessionResponse> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const d = db()
   if (d.users.some(u => u.role === 'admin')) fail('CONFLICT', 'Setup already completed — an admin account exists')
   const body = await parseBody(event, CreateAdmin)

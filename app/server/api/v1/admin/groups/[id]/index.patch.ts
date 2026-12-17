@@ -9,7 +9,8 @@ const PatchGroup = z.object({
   memberIds: z.array(z.string()).optional(),
 })
 
-export default defineEventHandler(async (event): Promise<AdminGroup> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const id = getRouterParam(event, 'id')
   const d = db()

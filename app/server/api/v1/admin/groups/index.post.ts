@@ -9,7 +9,8 @@ const CreateGroup = z.object({
   memberIds: z.array(z.string()).default([]),
 })
 
-export default defineEventHandler(async (event): Promise<AdminGroup> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const body = await parseBody(event, CreateGroup)
   const d = db()

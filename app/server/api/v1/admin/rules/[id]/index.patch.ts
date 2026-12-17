@@ -14,7 +14,8 @@ const RulePatch = z.object({
   enabled: z.boolean().optional(),
 })
 
-export default defineEventHandler(async (event): Promise<VisibilityRule> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const admin = requireAdmin(event)
   const id = getRouterParam(event, 'id')
   const d = db()

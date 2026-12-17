@@ -5,7 +5,8 @@ import { paginate, scopedMessages } from '../../../utils/query'
 import { toSummary } from '../../../utils/mappers'
 
 // FTS-scoped search in the real backend; substring match here (visibility applies).
-export default defineEventHandler((event): ListResult => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const q = getQuery(event)
   const query = typeof q.q === 'string' ? q.q.trim() : ''

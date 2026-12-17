@@ -6,7 +6,8 @@ import { simulateIngest } from '../../../utils/ingest'
 import { toSummary } from '../../../utils/mappers'
 
 // Dev-only: exercise the ingest -> filter -> webhook -> live-push path from the UI.
-export default defineEventHandler((event): MessageSummary => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   if (user.id === 'anonymous') fail('AUTH_REQUIRED', 'Sign in to simulate ingest')
   const msg = simulateIngest('button')

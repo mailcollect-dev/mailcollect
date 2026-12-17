@@ -5,7 +5,8 @@ import { db } from '../../../../utils/store'
 import { toDetail } from '../../../../utils/mappers'
 import { isVisibleTo } from '../../../../utils/visibility'
 
-export default defineEventHandler((event): MessageDetail => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   const id = getRouterParam(event, 'id')
   const msg = db().messages.find(m => m.id === id)

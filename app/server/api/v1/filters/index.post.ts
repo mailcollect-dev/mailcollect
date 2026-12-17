@@ -14,7 +14,8 @@ export const FilterInput = z.object({
   actions: z.array(FilterActionSchema).min(1),
 })
 
-export default defineEventHandler(async (event): Promise<MessageFilter> => {
+export default defineEventHandler(async (event) => {
+  if (await proxyToBackend(event)) return
   const user = currentUser(event)
   if (user.id === 'anonymous') fail('AUTH_REQUIRED', 'Anonymous cannot own filters')
   const body = await parseBody(event, FilterInput)
