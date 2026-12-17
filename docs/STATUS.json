@@ -1,7 +1,7 @@
 {
   "project": "mailcollect",
   "phase": "wave-2-integration",
-  "updatedAt": "2026-12-17T14:25:26Z",
+  "updatedAt": "2026-12-17T14:59:53Z",
   "environment": {
     "node": "v26.7.0",
     "pnpm": "12.29.0",
@@ -32,9 +32,7 @@
       "path": "backend/src/api + src/index.ts",
       "score": 9.0,
       "round": 2,
-      "openIssues": [
-        "LOW backlog (remaining): MIME leniency for malformed headers"
-      ],
+      "openIssues": [],
       "state": "GATE PASS (9.0). LOW backlog L1-L4 cleared 2026-12-17: group rename+409, 415 UNSUPPORTED_MEDIA_TYPE (shared ERROR_CODES extended), POST /admin/retention/run, /metrics METRICS_TOKEN gate; 279/279 tests"
     },
     {
@@ -45,7 +43,7 @@
       "openIssues": [
         "POP3 DELE registry unify at IMAP era"
       ],
-      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets now post-stuffing exact; per-IP failed-auth throttle added (L6). 279/279 incl pop3 20->24 tests"
+      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets now post-stuffing exact; per-IP failed-auth throttle added (L6). 279/279 incl pop3 20->24 tests; MIME leniency (headers.ts salvage parser, +18 tests) closes last LOW \u2014 297/297"
     },
     {
       "id": "cli",
@@ -60,9 +58,7 @@
       "path": "app",
       "score": 8.6,
       "round": 5,
-      "openIssues": [
-        "F9 minor: 'Move to label' filter-action verb is additive semantics"
-      ],
+      "openIssues": [],
       "state": "GATE PASS (critic-app-3 8.6) + fix-round-4/5 residuals cleared live: undo toast actions[] renders (F11), all tap targets >=28px @390 (F8), MessageView mount-only load kills E1001+hydration mismatch (F10); harness web 12/12 on prod build, 0 pageerrors, 0 E1001"
     },
     {
