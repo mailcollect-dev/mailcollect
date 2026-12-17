@@ -4,6 +4,8 @@ import { matchGroup } from '../../../../utils/visibility'
 
 // Admin flag: messages matching NO enabled rule (admins-only by default).
 // Shown only when non-admin users exist (PROJECT_NOTES resolution).
+// integ-fix2 H2: same {count, shown} contract as the real backend's
+// GET /admin/rules/unmatched (which now exists there too).
 export default defineEventHandler(async (event) => {
   if (await proxyToBackend(event)) return
   requireAdmin(event)

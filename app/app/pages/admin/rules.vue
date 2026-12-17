@@ -22,7 +22,7 @@ async function load() {
       apiFetch('/api/v1/admin/rules'),
       apiFetch('/api/v1/admin/users'),
       apiFetch('/api/v1/admin/groups'),
-      apiFetch<{ count: number; shown: boolean }>('/api/v1/admin/rules/unmatched'),
+      apiFetch<{ count: number; shown: boolean }>('/api/v1/admin/rules/unmatched').catch(() => null),
     ])
     rules.value = asItems<VisibilityRule>(r)
     users.value = asItems<MockUserRef>(u)

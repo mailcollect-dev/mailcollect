@@ -52,7 +52,7 @@ export function simulateIngest(source: 'button' | 'interval'): StoredMessage {
   let n = 0
   for (const wh of d.webhooks) {
     if (!wh.enabled) continue
-    const t = wh.boundTarget
+    const t = wh.binding
     let fires = false
     if (t.kind === 'rule') {
       const rule = d.rules.find(r => r.id === t.ruleId)
@@ -77,9 +77,12 @@ export function simulateIngest(source: 'button' | 'interval'): StoredMessage {
       id: nextId('dlv'),
       webhookId: wh.id,
       messageId: msg.id,
-      status: failed ? 'failed' : 'delivered',
-      responseCode: failed ? 503 : 200,
-      attemptedAt: new Date().toISOString(),
+      attempt: failed ? wh.maxAttempts : 1,
+      statusCode: failed ? 503 : 200,
+      status: failed ? ('failed' as const) : ('ok' as const),
+      error: failed ? `mock upstream 503 after ${wh.maxAttempts} attempts` : null,
+      durationMs: failed ? 210 : 35,
+      createdAt: new Date().toISOString(),
     })
   }
 

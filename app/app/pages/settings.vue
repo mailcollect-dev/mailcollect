@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { FiltersRunResult } from '@mailcollect/shared'
 import type { MessageFilter } from '@mailcollect/shared'
 import type { ApiTokenInfo, ThemePref } from '#shared/types'
 import {
@@ -109,8 +110,14 @@ async function saveFilter(index: number) {
 
 async function runFilters() {
   try {
-    const res = await apiFetch<{ applied: number }>('/api/v1/filters/run', { method: 'POST' })
-    toast.add({ title: `Filters applied to ${res.applied} existing message(s)`, color: 'success' })
+    // integ-fix2 L1: canonical FiltersRunResult payload (backend shape) — the
+    // toast reports what the server actually did, mock or real backend alike.
+    const res = await apiFetch<FiltersRunResult>('/api/v1/filters/run', { method: 'POST' })
+    toast.add({
+      title: `Filters ran on ${res.messagesProcessed} message(s)`,
+      description: `${res.messagesChanged} message(s) changed · ${res.filtersApplied} filter action(s) applied`,
+      color: 'success',
+    })
   } catch (e) {
     toast.add({ title: 'Run failed', description: errMessage(e), color: 'error' })
   }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VisibilityRule, MessageSummary } from '@mailcollect/shared'
-import type { AdminGroup, AdminSettings, MockUserRef, Webhook, WebhookDelivery } from '#shared/types'
+import type { AdminGroup, MockUserRef, Webhook, WebhookDelivery } from '#shared/types'
+import type { WebhookBoundTarget } from '@mailcollect/shared'
 
 const toast = useToast()
 const webhooks = ref<Webhook[]>([])
@@ -55,7 +56,11 @@ function buildTarget(): Record<string, string> {
     default: return { kind: 'anonymous' }
   }
 }
-function boundLabel(t: Webhook['boundTarget']): string {
+// integ-fix2 H3: record field is `binding` (shared WebhookView — identical in
+// mock and real backend). Guarded so an unexpected undefined can never throw
+// inside v-for and blank the whole list (the old zero-rows symptom).
+function boundLabel(t?: WebhookBoundTarget): string {
+  if (!t) return 'unbound'
   switch (t.kind) {
     case 'rule': return `rule → ${t.ruleId}`
     case 'user': return `user → ${users.value.find(u => u.id === t.userId)?.email ?? t.userId}`
@@ -165,10 +170,10 @@ async function doDelete() {
         <div class="flex flex-wrap items-center gap-3">
           <div class="min-w-0 flex-1">
             <div class="text-sm font-medium truncate">{{ w.url }}</div>
-            <div class="text-xs text-dimmed mt-0.5 font-mono">{{ boundLabel(w.boundTarget) }}</div>
+            <div class="text-xs text-dimmed mt-0.5 font-mono">{{ boundLabel(w.binding ?? (w as { boundTarget?: WebhookBoundTarget }).boundTarget) }}</div>
           </div>
-          <UBadge v-if="w.secretSet" color="neutral" variant="subtle" size="sm">HMAC secret</UBadge>
-          <UBadge color="neutral" variant="subtle" size="sm" :title="`max delivery attempts: ${w.attempts}`">×{{ w.attempts }}</UBadge>
+          <UBadge v-if="w.hasSecret" color="neutral" variant="subtle" size="sm">HMAC secret</UBadge>
+          <UBadge color="neutral" variant="subtle" size="sm" :title="`max delivery attempts: ${w.maxAttempts ?? 5}`">×{{ w.maxAttempts ?? 5 }}</UBadge>
           <UBadge :color="w.enabled ? 'success' : 'neutral'" variant="subtle" size="sm">{{ w.enabled ? 'enabled' : 'paused' }}</UBadge>
           <div class="flex items-center gap-1 shrink-0">
             <UButton size="xs" variant="subtle" color="neutral" icon="i-lucide-list" label="Deliveries" @click="openDrawer(w)" />
@@ -191,13 +196,13 @@ async function doDelete() {
             class="flex items-center gap-3 text-sm p-2 rounded border border-default/60"
           >
             <UBadge
-              :color="d.status === 'delivered' ? 'success' : d.status === 'retrying' ? 'warning' : 'error'"
+              :color="d.status === 'ok' || d.status === 'delivered' ? 'success' : d.status === 'pending' || d.status === 'retrying' ? 'warning' : 'error'"
               variant="subtle" size="sm"
             >{{ d.status }}</UBadge>
-            <span class="font-mono text-xs w-12">{{ d.responseCode ?? '—' }}</span>
+            <span class="font-mono text-xs w-12">{{ d.statusCode ?? d.responseCode ?? '—' }}</span>
             <div class="flex-1 min-w-0">
-              <div class="truncate font-mono text-xs">{{ d.messageId ?? '(instance event)' }}</div>
-              <div class="text-xs text-dimmed">{{ d.attemptedAt }}</div>
+              <div class="truncate font-mono text-xs">{{ d.messageId ?? '(instance event)' }} · attempt {{ d.attempt ?? 1 }}</div>
+              <div class="text-xs text-dimmed">{{ d.createdAt ?? d.attemptedAt }}{{ d.error ? ' — ' + d.error : '' }}</div>
             </div>
           </div>
         </div>

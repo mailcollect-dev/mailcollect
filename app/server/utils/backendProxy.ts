@@ -69,6 +69,17 @@ export async function proxyToBackend(event: H3Event): Promise<boolean> {
       try { headers.referer = base + new URL(headers.referer).pathname }
       catch { headers.referer = base }
     }
+    // integ-fix2 M3: append the REAL client socket IP to X-Forwarded-For, like
+    // nginx proxy_set_header XFF $remote_addr. The backend consults XFF ONLY
+    // for the login/create-admin rate limiters and ONLY when MC_TRUST_PROXY is
+    // set (single-hop deployment = this app), so per-client login buckets work
+    // behind the proxy while every other IP-dependent behavior (and the
+    // default untrusted posture) is unchanged.
+    const socketIp = event.node.req.socket?.remoteAddress ?? ''
+    if (socketIp) {
+      const incoming = headers['x-forwarded-for']
+      headers['x-forwarded-for'] = incoming ? `${incoming}, ${socketIp}` : socketIp
+    }
 
     let body: Uint8Array | undefined
     if (method !== 'GET' && method !== 'HEAD') {
@@ -79,7 +90,8 @@ export async function proxyToBackend(event: H3Event): Promise<boolean> {
     const res = await fetch(base + event.path, {
       method,
       headers,
-      ...(body !== undefined ? { body } : {}),
+      // cast: undici's BodyInit rejects Uint8Array<ArrayBufferLike> (TS lib nuance); a BufferSource body is valid at runtime
+      ...(body !== undefined ? { body: body as unknown as BufferSource } : {}),
       redirect: 'manual',
     })
 

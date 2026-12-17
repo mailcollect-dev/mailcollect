@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isEditableTarget, resolveShortcut } from '#shared/utils/shortcuts'
+import type { WsEvent } from '@mailcollect/shared'
 
 const msgs = useMessages()
 const { prefs, patch } = usePrefs()
@@ -24,16 +25,19 @@ watch([msgs.folder, msgs.q, msgs.threading], () => {
 })
 onMounted(async () => {
   await msgs.load()
-  live.start((ev) => {
-    if (ev.type === 'message_ingested') {
-      msgs.onIngested()
-    } else if (ev.type === 'rule_changed') {
-      void msgs.load()
-      void refreshFolders()
-    }
-  })
+  live.start(liveHandler)
 })
-onBeforeUnmount(() => live.stop())
+function liveHandler(ev: WsEvent) {
+  if (ev.type === 'message_ingested') {
+    msgs.onIngested()
+  } else if (ev.type === 'rule_changed') {
+    void msgs.load()
+    void refreshFolders()
+  }
+}
+// L4: unregister ONLY this page's handler — the layout's subscription keeps
+// the transport (and the truthful topbar badge) alive on other pages.
+onBeforeUnmount(() => live.stop(liveHandler))
 
 // live refresh pill + periodic folder counts refresh
 let countsTimer: ReturnType<typeof setInterval> | null = null

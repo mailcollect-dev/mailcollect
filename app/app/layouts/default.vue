@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { WsEvent } from '@mailcollect/shared'
+
 const drawer = ref(false)
 const { folders, refresh } = useFolders()
 const { load: loadSession } = useSession()
@@ -8,6 +10,13 @@ onMounted(async () => {
     await refresh().catch(() => {})
   }
 })
+// integ-fix2 L4: app-wide live subscription (no-op handler). Keeps the WS /
+// polling transport connected on every page so the topbar badge never shows
+// "offline" merely because the current page has no live consumer.
+const live = useLiveUpdates()
+const keepAlive = (_ev: WsEvent) => {}
+onMounted(() => live.start(keepAlive))
+onBeforeUnmount(() => live.stop(keepAlive))
 </script>
 
 <template>

@@ -74,18 +74,22 @@ export function listVisibleMessages(user: UserRecord): StoredMessage[] {
   return db().messages.filter(m => isVisibleTo(m, user))
 }
 
-/** Apply one user's filters to a message (ordered, stop flag). Returns true if any filter fired. */
-export function applyFiltersForUser(msg: StoredMessage, userId: string): boolean {
+/**
+ * Apply this user's filters to one message.
+ * Returns the number of filters that fired (0 = none). integ-fix2 L1: the
+ * count feeds the canonical POST /filters/run payload (backend shape).
+ */
+export function applyFiltersForUser(msg: StoredMessage, userId: string): number {
   const d = db()
-  if (userId === 'anonymous') return false
+  if (userId === 'anonymous') return 0
   const user = d.users.find(u => u.id === userId)
-  if (!user) return false
-  if (!isVisibleTo(msg, user)) return false
+  if (!user) return 0
+  if (!isVisibleTo(msg, user)) return 0
   const mine = d.filters.filter(f => f.userId === userId).sort((a, b) => a.order - b.order)
-  let fired = false
+  let fired = 0
   for (const f of mine) {
     if (!matchGroup(msg, f.match)) continue
-    fired = true
+    fired += 1
     const st = stateFor(userId, msg.id)
     for (const action of f.actions) {
       if (action.type === 'markRead') st.read = true

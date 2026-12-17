@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   return {
     items: d.deliveries
       .filter(x => x.webhookId === id)
-      .sort((a, b) => b.attemptedAt.localeCompare(a.attemptedAt))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 100),
   }
 })

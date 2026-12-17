@@ -513,16 +513,16 @@ export function createSeedDb(): Db {
   ]
 
   const webhooks: Webhook[] = [
-    { id: 'wh_acme', url: 'https://hooks.acme.dev/mail-collect', secretSet: true, boundTarget: { kind: 'rule', ruleId: 'rule_seed_allow_all' }, attempts: 5, enabled: true, createdAt: '2026-12-02T10:00:00Z' },
-    { id: 'wh_local', url: 'http://localhost:4000/ingest', secretSet: false, boundTarget: { kind: 'user', userId: 'u_alice' }, attempts: 3, enabled: false, createdAt: '2026-12-05T14:30:00Z' },
+    { id: 'wh_acme', url: 'https://hooks.acme.dev/mail-collect', binding: { kind: 'rule', ruleId: 'rule_seed_allow_all' }, hasSecret: true, maxAttempts: 5, enabled: true, status: 'active', createdAt: '2026-12-02T10:00:00Z', updatedAt: '2026-12-10T08:00:00Z' },
+    { id: 'wh_local', url: 'http://localhost:4000/ingest', binding: { kind: 'user', userId: 'u_alice' }, hasSecret: false, maxAttempts: 3, enabled: false, status: 'active', createdAt: '2026-12-05T14:30:00Z', updatedAt: '2026-12-11T09:15:00Z' },
   ]
   const deliveries: WebhookDelivery[] = [
-    { id: 'dlv_1', webhookId: 'wh_acme', messageId: messages[0]?.id ?? null, status: 'delivered', responseCode: 200, attemptedAt: t(0, 10) },
-    { id: 'dlv_2', webhookId: 'wh_acme', messageId: messages[1]?.id ?? null, status: 'delivered', responseCode: 204, attemptedAt: t(1, 20) },
-    { id: 'dlv_3', webhookId: 'wh_acme', messageId: messages[2]?.id ?? null, status: 'retrying', responseCode: 503, attemptedAt: t(3, 15) },
-    { id: 'dlv_4', webhookId: 'wh_acme', messageId: messages[3]?.id ?? null, status: 'failed', responseCode: 503, attemptedAt: t(3, 12) },
-    { id: 'dlv_5', webhookId: 'wh_local', messageId: messages[4]?.id ?? null, status: 'failed', responseCode: null, attemptedAt: t(6, 40) },
-    { id: 'dlv_6', webhookId: 'wh_acme', messageId: messages[5]?.id ?? null, status: 'delivered', responseCode: 200, attemptedAt: t(9, 5) },
+    { id: 'dlv_1', webhookId: 'wh_acme', messageId: messages[0]?.id ?? null, attempt: 1, statusCode: 200, status: 'ok', error: null, durationMs: 38, createdAt: t(0, 10)  },
+    { id: 'dlv_2', webhookId: 'wh_acme', messageId: messages[1]?.id ?? null, attempt: 1, statusCode: 204, status: 'ok', error: null, durationMs: 38, createdAt: t(1, 20)  },
+    { id: 'dlv_3', webhookId: 'wh_acme', messageId: messages[2]?.id ?? null, attempt: 3, statusCode: 503, status: 'pending', error: null, durationMs: 91, createdAt: t(3, 15)  },
+    { id: 'dlv_4', webhookId: 'wh_acme', messageId: messages[3]?.id ?? null, attempt: 3, statusCode: 503, status: 'failed', error: 'upstream 503 after 3 attempts', durationMs: 210, createdAt: t(3, 12)  },
+    { id: 'dlv_5', webhookId: 'wh_local', messageId: messages[4]?.id ?? null, attempt: 1, statusCode: null, status: 'failed', error: 'connection refused', durationMs: 210, createdAt: t(6, 40)  },
+    { id: 'dlv_6', webhookId: 'wh_acme', messageId: messages[5]?.id ?? null, attempt: 1, statusCode: 200, status: 'ok', error: null, durationMs: 38, createdAt: t(9, 5)  },
   ]
   const audit: AuditEntry[] = [
     { id: 'aud_1', at: '2026-12-02T10:00:00Z', actorEmail: 'admin@mailcollect.dev', action: 'webhook.create', target: 'https://hooks.acme.dev/mail-collect' },

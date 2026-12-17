@@ -6,12 +6,16 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const { user, load } = useSession()
   const { load: loadPrefs } = usePrefs()
 
-  let status: { needsSetup: boolean }
+  let status: { needsSetup: boolean; proxyMode?: boolean }
   try {
     status = await $fetch('/api/v1/auth/setup-status')
   } catch {
     return // backend down — render what we can; pages surface their own errors
   }
+  // integ-fix2 L2: expose whether the nitro layer forwards to the real backend
+  // (MC_BACKEND_URL). Pages hide mock-only affordances (login quick-fill,
+  // simulate-ingest, dev-reset) when this is set — those endpoints 404 there.
+  try { useState<boolean>('proxy-mode', () => false).value = status.proxyMode === true } catch { /* aborted SSR */ }
 
   // Setup wizard: only reachable while the instance needs one (no admin yet).
   if (!status.needsSetup && to.path === '/setup') return navigateTo('/login')

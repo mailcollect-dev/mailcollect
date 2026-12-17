@@ -17,7 +17,52 @@ export interface ApiInit {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   body?: unknown
   query?: Record<string, unknown>
+  /** internal: set after one silent-refresh retry so a 401 can never loop */
+  _retried?: boolean
 }
+
+// ---------------------------------------------------------------------------
+// integ-fix2 M1: client-side silent token refresh.
+// An expired mc_at makes apiFetch throw 401 AUTH_INVALID; we then POST
+// /auth/refresh exactly once (httpOnly mc_rt authenticates it; the backend
+// accepts the rotation even with the dead mc_at attached), replay the
+// original request, and only on hard failure send the user to
+// /login?next=<path>. Anonymous 401s (AUTH_REQUIRED with no known session)
+// are left alone: public pages render their anonymous state instead.
+// ---------------------------------------------------------------------------
+const NO_REFRESH_ENDPOINTS = /\/api\/v1\/auth\/(login|refresh|logout|setup-status|create-admin)(\?|$)/
+
+let refreshInflight: Promise<boolean> | null = null
+
+export function refreshSessionOnce(): Promise<boolean> {
+  if (!refreshInflight) {
+    refreshInflight = (async () => {
+      try {
+        const res = await $fetch<SessionUserPatch>('/api/v1/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+        })
+        // Keep session state in sync so guards/isAdmin see the refreshed user.
+        try {
+          const su = useState<RefreshedUser | null>('session-user', () => null)
+          if (res?.user) su.value = res.user
+          useState<boolean>('prefs-loaded', () => false).value = false
+        } catch { /* outside a Nuxt context: cookies updated, state re-loads next nav */ }
+        return true
+      } catch {
+        return false
+      }
+    })()
+    void refreshInflight.finally(() => { refreshInflight = null })
+  }
+  return refreshInflight
+}
+
+interface SessionUserPatch {
+  accessToken?: string
+  user?: { id: string; email: string; name: string | null; role: 'admin' | 'user' }
+}
+type RefreshedUser = NonNullable<SessionUserPatch['user']>
 
 export async function apiFetch<T>(url: string, init: ApiInit = {}): Promise<T> {
   // During SSR use the request-scoped fetcher so the incoming cookie is forwarded
@@ -48,10 +93,33 @@ export async function apiFetch<T>(url: string, init: ApiInit = {}): Promise<T> {
     const envelope = (raw?.error ?? nested?.error) as
       | { code?: string, message?: string, details?: unknown }
       | undefined
+    const status = err.statusCode ?? 0
     if (envelope?.code) {
-      throw new ApiError(envelope.code, envelope.message ?? envelope.code, err.statusCode ?? 0, envelope.details)
+      const apiErr = new ApiError(envelope.code, envelope.message ?? envelope.code, status, envelope.details)
+      // --- silent refresh on an expired access token (client only; SSR has no
+      // interactive session to rescue and must not spawn cookie round-trips).
+      const isAuthEndpoint = NO_REFRESH_ENDPOINTS.test(url)
+      let knownSession = false
+      if (import.meta.client && status === 401 && !isAuthEndpoint && !init._retried) {
+        try { knownSession = useState<unknown>('session-user', () => null).value != null } catch { /* no context */ }
+        const sessionish =
+          envelope.code === 'AUTH_INVALID' || envelope.code === 'AUTH_TOKEN_EXPIRED' ||
+          (envelope.code === 'AUTH_REQUIRED' && knownSession)
+        if (sessionish) {
+          if (await refreshSessionOnce()) {
+            return apiFetch<T>(url, { ...init, _retried: true })
+          }
+          if (knownSession) {
+            const path = (globalThis.location?.pathname ?? '') + (globalThis.location?.search ?? '')
+            if (!path.startsWith('/login')) {
+              void navigateTo(`/login?next=${encodeURIComponent(path)}`, { replace: true })
+            }
+          }
+        }
+      }
+      throw apiErr
     }
-    throw new ApiError('INTERNAL', (e as Error)?.message ?? 'Network error', err?.statusCode ?? 0)
+    throw new ApiError('INTERNAL', (e as Error)?.message ?? 'Network error', status)
   }
 }
 

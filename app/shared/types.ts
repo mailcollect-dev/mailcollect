@@ -54,7 +54,10 @@ export const DEFAULT_PREFS: Prefs = {
   adminWarningSeen: false,
 }
 
-// ---------- admin settings (proposed: GET/PATCH /admin/settings) ----------
+// ---------- admin settings: MOCK-STORE-INTERNAL shape only ----------
+// integ-fix2 H1: the HTTP wire shape is the shared AdminSettingsView
+// ({anonymousVisibility, onboardingDone, retention{...}}); these flat fields are
+// an internal storage detail mapped by the admin/settings handlers.
 export interface AdminSettings {
   retentionDays: number | null
   maxMessageCount: number | null
@@ -71,20 +74,29 @@ export interface AdminGroup { id: string; name: string; memberIds: string[] }
 export interface Webhook {
   id: string
   url: string
-  secretSet: boolean
-  /** shared contract shape (WebhookBoundTarget) — never a "kind:id" string */
-  boundTarget: WebhookBoundTarget
-  attempts: number
+  /** integ-fix2 H3: the RECORD field is `binding` (shared WebhookView) —
+   *  the same name the real backend serves; never `boundTarget` on the wire. */
+  binding: WebhookBoundTarget
+  /** the secret itself is never served; this flag replaces secretSet */
+  hasSecret: boolean
+  maxAttempts: number
   enabled: boolean
+  status: string
   createdAt: string
+  updatedAt: string
 }
+/** integ-fix2 H3: mirror of the backend DeliveryRecord wire (status
+ *  ok|failed|pending, statusCode, attempt, error, durationMs, createdAt). */
 export interface WebhookDelivery {
   id: string
   webhookId: string
   messageId: string | null
-  status: 'delivered' | 'failed' | 'retrying'
-  responseCode: number | null
-  attemptedAt: string
+  attempt: number
+  statusCode: number | null
+  status: 'ok' | 'failed' | 'pending'
+  error: string | null
+  durationMs: number | null
+  createdAt: string
 }
 export interface AuditEntry {
   id: string
@@ -119,8 +131,12 @@ export interface FolderUnreadCounts {
   /** total per folder id */
   totals?: Record<string, number>
 }
-export interface FiltersRunResult { applied: number }
-export interface SetupStatus { needsSetup: boolean }
+/** integ-fix2 L1: canonical POST /filters/run payload (backend wins). */
+export interface FiltersRunResult { messagesProcessed: number; messagesChanged: number; filtersApplied: number }
+export interface SetupStatus { needsSetup: boolean; seedAnonymousAllowEnabled?: boolean;
+  /** true when the nitro layer forwards to the real backend (MC_BACKEND_URL) —
+   *  mock-only UI (quick-fill, simulate, dev-reset) hides itself when set (L2) */
+  proxyMode?: boolean }
 
 // helper reused by rules + filters editors in UI
 export interface TargetDraft {

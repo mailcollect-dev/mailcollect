@@ -4,6 +4,8 @@ const emit = defineEmits<{ (e: 'openMenu'): void }>()
 const { user, logout } = useSession()
 const { q } = useMessages()
 const mode = useLiveMode()
+// L2: /ingest/simulate exists only in the mock instance
+const proxyMode = useState<boolean>('proxy-mode', () => false)
 const toast = useToast()
 
 const searchInput = ref(q.value)
@@ -76,7 +78,7 @@ function cycleMode() {
       </span>
     </UTooltip>
 
-    <UButton v-if="user" icon="i-lucide-zap" color="neutral" variant="ghost" size="sm" aria-label="Simulate incoming mail" title="Simulate incoming mail (dev)" @click="simulate" />
+    <UButton v-if="user && !proxyMode" icon="i-lucide-zap" color="neutral" variant="ghost" size="sm" aria-label="Simulate incoming mail" title="Simulate incoming mail (dev)" @click="simulate" />
 
     <!-- colorMode.value is unknown on the server (resolved client-side by the
          @nuxtjs/color-mode inline script), so render the icon client-only to

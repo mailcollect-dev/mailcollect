@@ -2,6 +2,8 @@
 definePageMeta({ layout: 'auth' })
 
 const { login } = useSession()
+// L2: quick-fill + anonymous link are mock-instance affordances.
+const proxyMode = useState<boolean>('proxy-mode', () => false)
 const route = useRoute()
 const toast = useToast()
 
@@ -52,7 +54,9 @@ const demos = [
       <UButton type="submit" block :loading="busy" label="Sign in" />
     </form>
 
-    <div class="mt-4 pt-4 border-t border-default">
+    <!-- L2: demo quick-fill credentials exist only in the mock instance; in
+         proxy mode they would fail against the real backend, so hide them. -->
+    <div v-if="!proxyMode" class="mt-4 pt-4 border-t border-default">
       <div class="text-xs text-dimmed mb-2">Demo instance quick-fill:</div>
       <div class="flex flex-wrap gap-2">
         <UButton
