@@ -33,7 +33,7 @@
       "score": 9.0,
       "round": 2,
       "openIssues": [],
-      "state": "GATE PASS (9.0). LOW backlog L1-L4 cleared 2026-12-17: group rename+409, 415 UNSUPPORTED_MEDIA_TYPE (shared ERROR_CODES extended), POST /admin/retention/run, /metrics METRICS_TOKEN gate; 279/279 tests; parity round 7c5749f (+/folders/counts, /auth/me/preferences, /live/events, FTS multi-word, inbox-at-ingest) 331/331; integ round2: strict settings schema, /admin/rules/unmatched, WebhookView canonical, mc_rt-first refresh + JWT_ACCESS_TTL, per-chain session families, MC_TRUST_PROXY XFF limiter; 338/338"
+      "state": "GATE PASS (9.0). LOW backlog L1-L4 cleared 2026-12-17: group rename+409, 415 UNSUPPORTED_MEDIA_TYPE (shared ERROR_CODES extended), POST /admin/retention/run, /metrics METRICS_TOKEN gate; 279/279 tests; parity round 7c5749f (+/folders/counts, /auth/me/preferences, /live/events, FTS multi-word, inbox-at-ingest) 331/331; integ round2: strict settings schema, /admin/rules/unmatched, WebhookView canonical, mc_rt-first refresh + JWT_ACCESS_TTL, per-chain session families, MC_TRUST_PROXY XFF limiter; 338/338; pentest fixes 343/343; perf wave: FTS5 trigram search prefilter migration 0004, list search 22.3->3.2ms @2000 msgs; 349/349"
     },
     {
       "id": "smtp-jobs",
@@ -59,7 +59,7 @@
       "score": 9.5,
       "round": 8,
       "openIssues": [],
-      "state": "GATE PASS x2 (app critic 8.6; integration proxy-mode critic run-2 9.5 after 8.0 FAIL round: H1-H3/M1-M4/L1/L2/L4 all RESOLVER-VERIFIED; session families, strict settings contract, catch-all proxy, XFF limiter, silent refresh green; visibility 25/25, 0 pageerrors). MC_BACKEND_URL = supported deployment mode; L3 closed: 'Move to folder' UI (REPLACE semantics, optimistic + batch undo) \u2014 app tests 31/31, live mock+proxy flows, harness web 12/12"
+      "state": "GATE PASS x2 (app critic 8.6; integration proxy-mode critic run-2 9.5 after 8.0 FAIL round: H1-H3/M1-M4/L1/L2/L4 all RESOLVER-VERIFIED; session families, strict settings contract, catch-all proxy, XFF limiter, silent refresh green; visibility 25/25, 0 pageerrors). MC_BACKEND_URL = supported deployment mode; L3 closed: 'Move to folder' UI (REPLACE semantics, optimistic + batch undo) \u2014 app tests 35/35 (+4 load-lifecycle), live mock+proxy flows, harness web 12/12; perf wave: parallel folder fetch, load coalescing + supersede-abort, brotli public assets (wire -71%, throttled TTI -54%)"
     },
     {
       "id": "harness",
