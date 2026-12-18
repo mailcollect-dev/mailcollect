@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { resolve } from 'node:path'
+import { resolve, join } from 'node:path'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { ConfigError, loadConfig, parseEnv } from '../config.js'
 
 const base = { JWT_SECRET: 'x'.repeat(32) }
@@ -19,9 +21,19 @@ describe('config defaults (local zero-config mode)', () => {
     expect(env.ADMIN_EMAIL).toBeUndefined()
     expect(env.ADMIN_PASSWORD).toBeUndefined()
   })
-  it('dev JWT secret falls back to the fixed insecure dev value', () => {
-    const env = parseEnv({})
-    expect(env.JWT_SECRET).toBe('dev-only-insecure-jwt-secret-change-me')
+  it('dev JWT secret: random per-instance, persisted under DATA_DIR (WH-01 — never a published constant)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mc-jwt-'))
+    try {
+      const a = parseEnv({ DATA_DIR: dir })
+      expect(a.JWT_SECRET).not.toBe('dev-only-insecure-' + 'jwt-secret-change-me')
+      expect(a.JWT_SECRET!.length).toBeGreaterThanOrEqual(32)
+      const b = parseEnv({ DATA_DIR: dir })
+      expect(b.JWT_SECRET).toBe(a.JWT_SECRET) // stable across restarts
+      const other = mkdtempSync(join(tmpdir(), 'mc-jwt-'))
+      expect(parseEnv({ DATA_DIR: other }).JWT_SECRET).not.toBe(a.JWT_SECRET)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
   it('DB_URL default derives from a custom DATA_DIR (resolved, URL-safe separators)', () => {
     const env = parseEnv({ ...base, DATA_DIR: '/srv/data/' })

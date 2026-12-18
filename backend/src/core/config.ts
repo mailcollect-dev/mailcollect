@@ -4,8 +4,34 @@
 // NOTE: the backend package does not declare `zod` directly (pnpm strict
 // node_modules); we consume it through the additive `z` re-export in shared.
 import { z } from '@mailcollect/shared'
-import { resolve } from 'node:path'
+import { resolve, join } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AppEnv } from '../contracts.js'
+
+/**
+ * WH-01: zero-config JWT secret = random per-instance secret persisted at
+ * DATA_DIR/jwt.secret (0600 best-effort). Never a published constant. If the
+ * directory is unwritable we fall back to an ephemeral random secret — the
+ * instance still boots, tokens just reset per process, and nothing known
+ * signs auth.
+ */
+export function devInstanceSecret(dataDir: string): string {
+  const file = join(dataDir, 'jwt.secret')
+  try {
+    if (existsSync(file)) {
+      const existing = readFileSync(file, 'utf8').trim()
+      if (existing.length >= 32) return existing
+    }
+    const generated = randomBytes(32).toString('base64url')
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(file, generated + '\n', { mode: 0o600 })
+    console.warn(`[config] JWT_SECRET unset: generated per-instance secret at ${file} (zero-config mode). Set JWT_SECRET explicitly for multi-instance setups.`)
+    return generated
+  } catch {
+    return randomBytes(32).toString('base64url')
+  }
+}
 
 const booleanish = z.preprocess((v) => {
   if (typeof v === 'string') {
@@ -76,11 +102,17 @@ export function parseEnv(env: Record<string, string | undefined>): AppEnv {
   }
   const e = parsed.data
   // Team/production hard requirement: an unset JWT secret in production is a
-  // silent auth backdoor; fail fast instead. Local dev gets a fixed warning dev
-  // secret so zero-config `docker run` still boots (logged by the loader owner).
+  // silent auth backdoor; fail fast instead.
+  // White-hat round WH-01 (2026-12-18): the old fixed dev default
+  // ('dev-only-...') was a KNOWN secret — the Docker images run with
+  // NODE_ENV=development, so anyone reading the public repo could forge
+  // admin tokens on any default `docker run` deployment. Zero-config now
+  // means a random per-instance secret, generated once and persisted under
+  // DATA_DIR (next to the DB, which is already the backup unit) so tokens
+  // survive restarts and nothing secret ships in the image.
   const jwtSecret = e.JWT_SECRET ?? (e.NODE_ENV === 'production'
     ? undefined
-    : 'dev-only-insecure-jwt-secret-change-me')
+    : devInstanceSecret(e.DATA_DIR))
   if (!jwtSecret) {
     throw new ConfigError(['JWT_SECRET: required when NODE_ENV=production (min 16 chars)'])
   }
