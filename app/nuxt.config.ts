@@ -3,6 +3,17 @@ export default defineNuxtConfig({
   // Nuxt UI v3 requires an explicit Tailwind v4 entry (see assets/css/main.css).
   css: ['~/assets/css/main.css'],
   devtools: { enabled: false },
+  // Baseline security headers on UI responses (pentest PT-05; mirrors the
+  // backend API hooks). CSP/HSTS remain operator concerns behind TLS.
+  routeRules: {
+    '/**': {
+      headers: {
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'referrer-policy': 'no-referrer',
+      },
+    },
+  },
   compatibilityDate: '2026-12-14',
   nitro: {
     // server/error.ts is NOT auto-picked in Nuxt 4.7 prod builds; without this
