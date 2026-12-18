@@ -8,6 +8,23 @@ import { useFolders } from './useFolders'
 // client-side from the folder page — so both mock and backend feed the same wire.
 interface ThreadRowWire { id: string; subject: string; messageIds: string[]; count: number; receivedAt: string }
 
+// PERF: shared load lifecycle for the message view state (module singleton so
+// every useMessages() caller — inbox page, MessageList, MessageView — shares
+// one in-flight registry over the same useState-backed state).
+// - seq guard: results from a superseded load never overwrite newer state
+//   (folder/q/threading watchers could previously interleave responses).
+// - same-view in-flight dedupe: refresh storms (live rule_changed events,
+//   refresh button + timer, double watch fires) collapse into the running
+//   fetch plus ONE trailing re-run for a view that is still current.
+// - different-view supersede: the running fetch is aborted, so abandoned
+//   search queries die immediately instead of racing the new query
+//   (search-as-you-type: every debounced keystroke supersedes the last).
+let loadSeq = 0
+let loadInflight: Promise<void> | null = null
+let loadInflightKey = ''
+let loadQueued = false
+let loadAbort: AbortController | null = null
+
 export function useMessages() {
   const folder = useState<string>('view-folder', () => 'inbox')
   const q = useState<string>('view-q', () => '')
@@ -31,64 +48,101 @@ export function useMessages() {
   }
   function clearChecked() { checkedIds.value = [] }
 
-  async function load() {
-    loading.value = true
-    error.value = ''
-    try {
-      if (q.value) {
-        const res = await apiFetch<ListResult>('/api/v1/search', {
-          query: { q: q.value, ...(folder.value !== 'inbox' ? { folder: folder.value } : {}) },
+  async function fetchView(signal: AbortSignal) {
+    if (q.value) {
+      const res = await apiFetch<ListResult>('/api/v1/search', {
+        query: { q: q.value, ...(folder.value !== 'inbox' ? { folder: folder.value } : {}) },
+        signal,
+      })
+      items.value = res.items
+      threads.value = []
+      total.value = res.total
+    } else if (threading.value) {
+      // GET /threads is the contract path (item 9); the envelope is
+      // { items: [{id, subject, messageIds, count, receivedAt}], total } —
+      // resolve message summaries from the flat folder page (one extra
+      // list call, bounded per-thread individual fetches for cross-folder
+      // members). Mock handlers emit the identical wire shape (item 2).
+      const [rawRows, page] = await Promise.all([
+        apiFetch('/api/v1/threads', { query: { folder: folder.value, limit: 100 }, signal }),
+        apiFetch<ListResult>('/api/v1/messages', { query: { folder: folder.value, limit: 200 }, signal }),
+      ])
+      const rows = asItems<ThreadRowWire>(rawRows)
+      const byId = new Map(page.items.map(m => [m.id, m]))
+      const missing = [...new Set(rows.flatMap(r => r.messageIds))].filter(id => !byId.has(id)).slice(0, 60)
+      await Promise.all(missing.map(async (id) => {
+        try {
+          const d = await apiFetch<MessageSummary>(`/api/v1/messages/${id}`, { signal })
+          byId.set(id, d)
+        } catch { /* deleted/vanished; thread row renders the rest */ }
+      }))
+      threads.value = rows
+        .map(r => {
+          const msgs = r.messageIds.map(id => byId.get(id)).filter(Boolean) as MessageSummary[]
+          msgs.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
+          return {
+            id: r.id,
+            subject: r.subject,
+            messages: msgs,
+            unreadCount: msgs.filter(m => !m.read).length,
+          } satisfies ThreadSummary
         })
-        items.value = res.items
-        threads.value = []
-        total.value = res.total
-      } else if (threading.value) {
-        // GET /threads is the contract path (item 9); the envelope is
-        // { items: [{id, subject, messageIds, count, receivedAt}], total } —
-        // resolve message summaries from the flat folder page (one extra
-        // list call, bounded per-thread individual fetches for cross-folder
-        // members). Mock handlers emit the identical wire shape (item 2).
-        const [rawRows, page] = await Promise.all([
-          apiFetch('/api/v1/threads', { query: { folder: folder.value, limit: 100 } }),
-          apiFetch<ListResult>('/api/v1/messages', { query: { folder: folder.value, limit: 200 } }),
-        ])
-        const rows = asItems<ThreadRowWire>(rawRows)
-        const byId = new Map(page.items.map(m => [m.id, m]))
-        const missing = [...new Set(rows.flatMap(r => r.messageIds))].filter(id => !byId.has(id)).slice(0, 60)
-        await Promise.all(missing.map(async (id) => {
-          try {
-            const d = await apiFetch<MessageSummary>(`/api/v1/messages/${id}`)
-            byId.set(id, d)
-          } catch { /* deleted/vanished; thread row renders the rest */ }
-        }))
-        threads.value = rows
-          .map(r => {
-            const msgs = r.messageIds.map(id => byId.get(id)).filter(Boolean) as MessageSummary[]
-            msgs.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
-            return {
-              id: r.id,
-              subject: r.subject,
-              messages: msgs,
-              unreadCount: msgs.filter(m => !m.read).length,
-            } satisfies ThreadSummary
-          })
-          .filter(t => t.messages.length > 0)
-        items.value = []
-        total.value = threads.value.reduce((n, t) => n + t.messages.length, 0)
-      } else {
-        const res = await apiFetch<ListResult>('/api/v1/messages', {
-          query: { folder: folder.value, limit: 100 },
-        })
-        items.value = res.items
-        threads.value = []
-        total.value = res.total
-      }
-      newCount.value = 0
-    } catch (e) {
-      error.value = errMessage(e)
-    } finally {
-      loading.value = false
+        .filter(t => t.messages.length > 0)
+      items.value = []
+      total.value = threads.value.reduce((n, t) => n + t.messages.length, 0)
+    } else {
+      const res = await apiFetch<ListResult>('/api/v1/messages', {
+        query: { folder: folder.value, limit: 100 },
+        signal,
+      })
+      items.value = res.items
+      threads.value = []
+      total.value = res.total
     }
+    newCount.value = 0
+  }
+
+  async function load(): Promise<void> {
+    const key = folder.value + '\u0000' + q.value + '\u0000' + threading.value
+    if (loadInflight) {
+      if (loadInflightKey === key) {
+        // same view while a fetch is in flight: collapse (trailing re-run covers it)
+        loadQueued = true
+        return loadInflight
+      }
+      // a different view supersedes the running one: invalidate + abort it
+      loadSeq += 1
+      loadAbort?.abort()
+    }
+    const seq = ++loadSeq
+    const chain = (async () => {
+      try {
+        do {
+          loadQueued = false
+          const ac = new AbortController()
+          loadAbort = ac
+          loading.value = true
+          error.value = ''
+          try {
+            await fetchView(ac.signal)
+          } catch (e) {
+            // an aborted (superseded) load is not an error: the newer load owns
+            // the state and already surfaces its own failures
+            if (!ac.signal.aborted) error.value = errMessage(e)
+          }
+        } while (loadQueued && seq === loadSeq)
+      } finally {
+        if (seq === loadSeq) {
+          loadInflight = null
+          loadInflightKey = ''
+          loadAbort = null
+          loading.value = false
+        }
+      }
+    })()
+    loadInflight = chain
+    loadInflightKey = key
+    return chain
   }
 
   function allItems(): MessageSummary[] {

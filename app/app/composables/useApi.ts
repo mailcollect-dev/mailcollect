@@ -17,6 +17,8 @@ export interface ApiInit {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   body?: unknown
   query?: Record<string, unknown>
+  /** perf: allow callers (e.g. superseded search loads) to abort the request */
+  signal?: AbortSignal
   /** internal: set after one silent-refresh retry so a 401 can never loop */
   _retried?: boolean
 }
@@ -91,6 +93,7 @@ export async function apiFetch<T>(url: string, init: ApiInit = {}): Promise<T> {
       method: init.method ?? 'GET',
       ...(init.body !== undefined ? { body: init.body } : {}),
       ...(init.query ? { query: init.query } : {}),
+      ...(init.signal ? { signal: init.signal } : {}),
       credentials: 'include',
     })
   } catch (e) {

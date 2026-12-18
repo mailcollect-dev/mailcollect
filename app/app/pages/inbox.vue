@@ -25,9 +25,11 @@ watch([msgs.folder, msgs.q, msgs.threading], () => {
   moveSel.value = []
   void msgs.load()
 })
-onMounted(async () => {
-  await msgs.load()
+onMounted(() => {
+  // perf: start the live transport first (non-blocking connect) so the socket
+  // handshake overlaps the initial list fetch instead of queueing behind it
   live.start(liveHandler)
+  void msgs.load()
 })
 function liveHandler(ev: WsEvent) {
   if (ev.type === 'message_ingested') {

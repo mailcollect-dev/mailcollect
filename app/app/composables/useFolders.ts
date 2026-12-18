@@ -2,16 +2,45 @@ import type { Folder } from '@mailcollect/shared'
 import type { FolderUnreadCounts } from '#shared/types'
 import { apiFetch, asItems, errMessage } from './useApi'
 
+// PERF: refresh lifecycle shared across every useFolders() instance.
+// - /folders and /folders/counts are independent endpoints -> fetched in
+//   parallel (was a two-call waterfall).
+// - concurrent refresh() calls (10 s timer, live rule_changed events,
+//   post-action refreshes, layout boot) collapse into ONE in-flight chain;
+//   a refresh requested while one is running sets a trailing re-run flag, so
+//   a mutation that lands mid-flight is still reflected exactly once after
+//   the running fetch finishes (no stale read, no N-fold refetch storm).
+let refreshInflight: Promise<void> | null = null
+let refreshQueued = false
+
 export function useFolders() {
   const folders = useState<Folder[]>('folders', () => [])
   const counts = useState<Record<string, number>>('folder-counts', () => ({}))
 
-  async function refresh() {
-    // real backend: { items: [...] } envelope (parity item 1); tolerate bare arrays
-    folders.value = asItems<Folder>(await apiFetch('/api/v1/folders'))
-    // { counts, totals } keyed by FOLDER ID (parity item 3); `counts` = unread
-    const c = await apiFetch<FolderUnreadCounts>('/api/v1/folders/counts')
-    counts.value = c?.counts ?? {}
+  async function refresh(): Promise<void> {
+    if (refreshInflight) {
+      refreshQueued = true
+      return refreshInflight
+    }
+    const chain = (async () => {
+      try {
+        do {
+          refreshQueued = false
+          const [rawFolders, rawCounts] = await Promise.all([
+            apiFetch('/api/v1/folders'),
+            apiFetch<FolderUnreadCounts>('/api/v1/folders/counts'),
+          ])
+          // real backend: { items: [...] } envelope (parity item 1); tolerate bare arrays
+          folders.value = asItems<Folder>(rawFolders)
+          // { counts, totals } keyed by FOLDER ID (parity item 3); `counts` = unread
+          counts.value = rawCounts?.counts ?? {}
+        } while (refreshQueued)
+      } finally {
+        refreshInflight = null
+      }
+    })()
+    refreshInflight = chain
+    return chain
   }
 
   async function create(name: string) {

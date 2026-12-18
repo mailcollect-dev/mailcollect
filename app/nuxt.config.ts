@@ -20,6 +20,9 @@ export default defineNuxtConfig({
     // the prod wire format falls back to h3 debug serialization instead of the
     // shared top-level ErrorEnvelope (ARCHITECTURE §3).
     errorHandler: './server/error.ts',
+    // perf: pre-compress _nuxt static chunks (brotli + gzip) so the node
+    // server negotiates Content-Encoding instead of shipping ~800 kB raw.
+    compressPublicAssets: true,
     // Nuxt 4.7 leaves this off by default; without it the dev server never
     // routes HTTP `upgrade` events to crossws and /api/v1/ws answers 426.
     experimental: { websocket: true },
