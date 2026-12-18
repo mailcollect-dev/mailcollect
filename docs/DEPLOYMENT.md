@@ -58,3 +58,11 @@ API at 127.0.0.1:8080. Optionally also map `-p 8080:8080` for direct API/WS
 (real WS /live instead of polling) — if you do, pass `-e MC_TRUST_PROXY=0`
 since clients can then reach the backend without the XFF-appending proxy.
 /data volume semantics identical to the backend image (it IS the database).
+
+## CORS (pentest PT-01)
+
+The API sends NO cross-origin headers by default; browser access is
+same-origin through the app proxy (:3000). If you host a custom frontend on
+another origin, allowlist it explicitly: `MC_CORS_ORIGINS=https://app.example`
+(comma-separated). Never wildcard this with credentials — cookie auth +
+reflected CORS = cross-site data theft (see docs/reports/pentest/REPORT.md).
