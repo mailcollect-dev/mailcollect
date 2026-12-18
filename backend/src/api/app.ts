@@ -147,7 +147,34 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
     }
   })
 
-  await app.register(cors, { origin: true, credentials: true })
+  // CORS (pentest PT-01, 2026-12-18): `origin: true, credentials: true`
+  // reflected ANY origin with credentials — a malicious page could
+  // credentialed-fetch and READ the logged-in user's data (proven in a real
+  // browser, docs/reports/pentest/). Default is now NO cross-origin access.
+  // Nothing in the product needs it: the browser UI is same-origin via the
+  // Nitro proxy (:3000), the CLI is not a browser. Operators that host their
+  // own frontend elsewhere allowlist explicitly: MC_CORS_ORIGINS is a
+  // comma-separated origin list.
+  const allowedCorsOrigins = (process.env.MC_CORS_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  await app.register(cors, {
+    origin: allowedCorsOrigins.length ? allowedCorsOrigins : false,
+    credentials: true,
+  })
+
+  // Baseline security headers (pentest PT-05): the API returns JSON only —
+  // nosniff stops any browser from ever treating it as a document, DENY stops
+  // framing, no-referrer stops URL leakage. HSTS/CSP are TLS/frontend
+  // concerns documented in docs/DEPLOYMENT.md (terminate TLS in front).
+  app.addHook('onSend', (_req, reply, payload, done) => {
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('x-frame-options', 'DENY')
+    reply.header('referrer-policy', 'no-referrer')
+    done(null, payload)
+  })
+
   // NB: no errorResponseBuilder — @fastify/rate-limit v11 THROWS the builder's
   // return value verbatim (bare object, no statusCode/name), which would fall
   // through setErrorHandler as 500 INTERNAL. The plugin's native error carries

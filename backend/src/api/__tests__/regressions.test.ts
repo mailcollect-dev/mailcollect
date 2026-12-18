@@ -54,7 +54,7 @@ describe('request-log secret scrubbing (M2)', () => {
       })
       expect(login.statusCode).toBe(200)
       const jwt: string = body(login).accessToken
-      const res = await call(api.app, 'GET', `/api/v1/messages?access_token=${jwt})`)
+      const res = await call(api.app, 'GET', `/api/v1/messages?access_token=${jwt}`)
       expect(res.statusCode).toBe(200)
       const joined = lines.join('\n')
       expect(joined, 'token leaked verbatim into request logs').not.toContain(jwt)
@@ -85,6 +85,50 @@ describe('cursor validation (M3)', () => {
       expect(badThread.statusCode).toBe(400)
     } finally {
       await api.close()
+    }
+  })
+})
+
+// Pentest regressions (docs/reports/pentest/, PT-01/PT-05, 2026-12-18):
+// PT-01: CORS must NOT reflect arbitrary origins with credentials (a hostile
+//        page could credentialed-READ user data). Default: no CORS headers at
+//        all; MC_CORS_ORIGINS opts specific origins in.
+// PT-05: baseline security headers on every API response.
+describe('cors + security headers (pentest PT-01/PT-05)', () => {
+  it('arbitrary Origin gets NO access-control headers; response carries nosniff/DENY/no-referrer', async () => {
+    const api = await makeApi()
+    try {
+      const res = await api.app.inject({
+        method: 'GET',
+        url: '/healthz',
+        headers: { origin: 'http://evil.example' },
+      })
+      expect(res.statusCode).toBe(200)
+      expect(res.headers['access-control-allow-origin']).toBeUndefined()
+      expect(res.headers['access-control-allow-credentials']).toBeUndefined()
+      expect(res.headers['x-content-type-options']).toBe('nosniff')
+      expect(res.headers['x-frame-options']).toBe('DENY')
+      expect(res.headers['referrer-policy']).toBe('no-referrer')
+    } finally {
+      await api.close()
+    }
+  })
+
+  it('MC_CORS_ORIGINS allowlists exactly the named origin', async () => {
+    process.env.MC_CORS_ORIGINS = 'http://good.example'
+    try {
+      const api = await makeApi()
+      try {
+        const good = await api.app.inject({ method: 'GET', url: '/healthz', headers: { origin: 'http://good.example' } })
+        expect(good.headers['access-control-allow-origin']).toBe('http://good.example')
+        expect(good.headers['access-control-allow-credentials']).toBe('true')
+        const bad = await api.app.inject({ method: 'GET', url: '/healthz', headers: { origin: 'http://evil.example' } })
+        expect(bad.headers['access-control-allow-origin']).toBeUndefined()
+      } finally {
+        await api.close()
+      }
+    } finally {
+      delete process.env.MC_CORS_ORIGINS
     }
   })
 })
