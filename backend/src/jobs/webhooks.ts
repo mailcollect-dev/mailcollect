@@ -22,6 +22,7 @@
 import { createHmac } from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
+import { lookup } from 'node:dns/promises'
 import type { StoredMessageMeta, RulesEngine } from '../contracts.js'
 import type { InProcessEventBus } from '../core/index.js'
 import { emailFromMeta } from '../api/context.js'
@@ -76,6 +77,33 @@ export function webhookPayload(webhookId: string, meta: StoredMessageMeta): Reco
 /** X-MailCollect-Signature: hex HMAC-SHA256 of the body with the webhook secret. */
 export function signPayload(secret: string, body: Buffer): string {
   return createHmac('sha256', secret).update(body).digest('hex')
+}
+
+/**
+ * SSRF guard 2 helper (pentest PT-02): returns a refusal reason when the
+ * target hostname is (or resolves to) a link-local address — the cloud
+ * instance-metadata range 169.254.0.0/16, fe80::/10, or the GCE metadata
+ * name. DNS resolution failures are NOT blocked here (delivery just fails
+ * downstream). Loopback/RFC1918 are intentionally not covered — legal by
+ * design for the zero-config self-test story.
+ */
+export async function blockedLinkLocal(hostname: string): Promise<string | null> {
+  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  if (host === 'metadata.google.internal') return 'refused link-local metadata host'
+  if (/^169\.254\./.test(host)) return 'refused link-local (169.254.0.0/16) target'
+  if (/^fe80:/i.test(host)) return 'refused link-local (fe80::/10) target'
+  let addrs: { address: string }[]
+  try {
+    addrs = await lookup(host, { all: true })
+  } catch {
+    return null
+  }
+  for (const { address } of addrs) {
+    const a = address.toLowerCase()
+    if (/^169\.254\./.test(a)) return `refused: ${host} resolves to link-local ${address}`
+    if (/^fe80:/i.test(a)) return `refused: ${host} resolves to link-local ${address}`
+  }
+  return null
 }
 
 export class WebhookDeliveryWorker {
@@ -165,6 +193,17 @@ export class WebhookDeliveryWorker {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       await this.record(hook, meta, 1, null, 'failed', `refused non-http(s) scheme: ${url.protocol}`, null)
       logger?.warn({ webhookId: hook.id, url: hook.url }, 'webhook target scheme refused')
+      return
+    }
+    // SSRF guard 2 (pentest PT-02): link-local targets are always refused.
+    // Loopback/RFC1918 stay legal by design (zero-config self-test story —
+    // see file header), but 169.254.0.0/16 is the cloud IMDS metadata range
+    // and fe80::/10 its v6 cousin: dialing them can exfiltrate instance
+    // credentials on shared hosts, so we never resolve-and-connect there.
+    const blockReason = await blockedLinkLocal(url.hostname)
+    if (blockReason) {
+      await this.record(hook, meta, 1, null, 'failed', blockReason, null)
+      logger?.warn({ webhookId: hook.id, url: hook.url }, blockReason)
       return
     }
 

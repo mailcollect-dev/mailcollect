@@ -5,7 +5,7 @@ import { createServer, type Server, type IncomingMessage, type ServerResponse } 
 import { createHmac } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { afterAll, describe, expect, it } from 'vitest'
-import { WebhookDeliveryWorker } from '../webhooks.js'
+import { WebhookDeliveryWorker, blockedLinkLocal } from '../webhooks.js'
 import { billingMatch, createAllowRule, makeJobsStack, seedMessage, silentLogger, until } from './helpers.js'
 
 interface Receiver {
@@ -200,5 +200,32 @@ describe('WebhookDeliveryWorker', () => {
       await worker.stop()
       await stack.close()
     }
+  })
+
+  it('SSRF guard 2 (PT-02): link-local IMDS targets refused before any connect', async () => {
+    const stack = await makeJobsStack()
+    const worker = new WebhookDeliveryWorker({ storage: stack.storage, bus: stack.bus, rules: stack.rules, logger: silentLogger })
+    try {
+      const hook = await stack.storage.admin.createWebhook({ url: 'http://169.254.169.254/latest/meta-data/', binding: { kind: 'anonymous' }, maxAttempts: 5 })
+      const meta = await seedMessage(stack.storage, { id: 'm-imds', from: 'a@x.test', subject: 'imds guard' })
+      worker.start()
+      stack.bus.emit('message_ingested', { meta })
+      const rows = await until(() => stack.storage.admin.listDeliveries(hook.id), (r) => r.length >= 1)
+      expect(rows).toHaveLength(1) // refused once — never retried, never dialed
+      expect(rows[0]!.status).toBe('failed')
+      expect(rows[0]!.error).toMatch(/link-local/)
+    } finally {
+      await worker.stop()
+      await stack.close()
+    }
+  })
+
+  it('blockedLinkLocal: direct ranges + metadata name; loopback stays legal', async () => {
+    expect(await blockedLinkLocal('169.254.169.254')).toMatch(/link-local/)
+    expect(await blockedLinkLocal('fe80::1')).toMatch(/link-local/)
+    expect(await blockedLinkLocal('metadata.google.internal')).toMatch(/metadata/)
+    expect(await blockedLinkLocal('127.0.0.1')).toBeNull() // self-test story
+    expect(await blockedLinkLocal('10.0.0.5')).toBeNull()
+    expect(await blockedLinkLocal('no-such-host.invalid')).toBeNull()
   })
 })
