@@ -21,3 +21,22 @@ buckets (proven in `docs/reports/critic-integ/`, M3t3). That is exactly why the
 flag stays off by default: if anything other than the trusted app proxy can
 reach the backend directly, leave `MC_TRUST_PROXY` unset and accept socket-IP
 bucketing.
+
+## v1 Docker images (built on every GitHub release)
+
+The release workflow (.github/workflows/release.yml) publishes two GHCR images
+per release (tags: release semver + latest):
+
+- `ghcr.io/mailcollect-dev/mailcollect` — backend: HTTP API + WS + SMTP
+  catcher, with the `mailcollect` CLI available via `docker exec`.
+- `ghcr.io/mailcollect-dev/mailcollect-app` — the Nuxt UI, pointed at the
+  backend with `MC_BACKEND_URL` (server-side passthrough; see
+  docs/reports/app-backend/NOTES.md). Without that env it runs the in-memory
+  demo mocks (eval only — nothing persists).
+
+Recommended single-host deployment is `docker compose up`: compose builds/
+runs the pair, wires `MC_BACKEND_URL=http://mailcollect:8080`, exposes the UI
+on :3000 and the API/SMTP on :8080/:1025, mounts the `mc-data` volume (THE
+backup unit), and sets `MC_TRUST_PROXY=1` on the backend — correct only
+because the app container is the sole ingress (see N2 above). Single
+replicas only; the backend is a single-process product boundary.

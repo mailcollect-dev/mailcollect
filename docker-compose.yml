@@ -32,6 +32,13 @@ services:
       - "1025:1025"   # SMTP ingestion (STARTTLS on the same port)
     environment:
       DATA_DIR: /data
+      # This compose pairs the app container as the ONLY ingress: the app
+      # proxy appends the real client IP to X-Forwarded-For, so the backend
+      # login/create-admin limiter keys per client instead of one shared
+      # bucket. Safe ONLY because mailcollect has no other network ingress
+      # (docs/DEPLOYMENT.md; do NOT enable if the API port is directly
+      # exposed to clients too).
+      MC_TRUST_PROXY: "1"
       # --- team/production hardening (uncomment) ---------------------------
       # Production fail-fast: backend refuses to boot with NODE_ENV=production
       # and no JWT_SECRET (min 16 chars). The image keeps development mode so
@@ -52,6 +59,28 @@ services:
       # Cert mount for the SMTP_TLS_* envs above (and the future web-UI TLS
       # pair). Generate locally or bind Let's Encrypt material:
       # - ./certs:/etc/mailcollect/tls:ro
+
+  # =========================================================================
+  # mailcollect-app — the Nuxt UI (Dockerfile.app). Talks to the backend ONLY
+  # through MC_BACKEND_URL (server-side passthrough proxy: cookies replay,
+  # XFF append, polling realtime). UI listens on 3000 internally; the public
+  # host port is 3000 by default. The backend needs no UI knowledge at all —
+  # you can also run the backend image standalone headless (CLI/API only).
+  # =========================================================================
+  mailcollect-app:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    image: mailcollect-app:latest
+    restart: unless-stopped
+    depends_on:
+      - mailcollect
+    environment:
+      MC_BACKEND_URL: http://mailcollect:8080
+      HOST: 0.0.0.0
+      PORT: "3000"
+    ports:
+      - "3000:3000"   # web UI
 
   # =========================================================================
   # profile: analysis — placeholder sidecars for Mailpit-parity analysis

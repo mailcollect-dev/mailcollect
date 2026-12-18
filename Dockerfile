@@ -2,8 +2,9 @@
 # =============================================================================
 # MailCollect v1 — single-container backend image (PROJECT_NOTES: Deployment
 # Model, zero-config default). Ships: backend + CLI + shared types.
-# The Nuxt UI in app/ is deliberately NOT part of this image in v1 — the UI
-# ships separately later; this image serves API/WS/SMTP only.
+# The Nuxt UI in app/ builds as the SIBLING image Dockerfile.app
+# (mailcollect-app) — this image serves API/WS/SMTP (+CLI via docker exec);
+# docker-compose.yml wires the pair (app proxies /api/v1 to this backend).
 #
 # Quickstart contract:
 #   docker run -v mc-data:/data -p 8080:8080 -p 1025:1025 mailcollect
