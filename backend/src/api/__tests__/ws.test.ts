@@ -2,6 +2,7 @@
 // (query_jwt / bearer), per-user visibility fan-out of message_ingested,
 // targeted state_changed and broadcast rule_changed — over a REAL listen
 // socket with the Node global WebSocket client.
+import net from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WsEvent } from '@mailcollect/shared'
 import { makeApi, makeUser, seedMessage, type TestApi } from './helpers.js'
@@ -115,5 +116,42 @@ describe('ws push', () => {
     expect(hasEvent(adminProbe, 'rule_changed', (e) => e.type === 'rule_changed')).toBe(true)
     // targeted delivery check: anonymous never saw the admin's state_changed
     expect(anonProbe.events.some((e: any) => e.type === 'state_changed')).toBe(false)
+  })
+})
+
+describe('ws origin guard (WH-05)', () => {
+  const CRLF = String.fromCharCode(13, 10) // avoid escape-mangling in this file
+  const rawUpgrade = (origin?: string): Promise<string> =>
+    new Promise((done) => {
+      const addr = api!.app.server.address() as { port: number }
+      const s = net.connect(addr.port, '127.0.0.1')
+      let out = ''
+      let armed = false
+      s.on('data', (b) => {
+        out += b.toString('latin1')
+        if (out.includes(CRLF + CRLF) && !armed) {
+          armed = true
+          setTimeout(() => s.destroy(), 250) // grace for post-handshake frames (close code)
+        }
+      })
+      s.on('close', () => done(out))
+      s.on('error', () => done('ERR:' + out))
+      s.write(['GET /ws HTTP/1.1', 'Host: 127.0.0.1:' + addr.port, 'Upgrade: websocket',
+        'Connection: Upgrade', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+        'Sec-WebSocket-Version: 13', ...(origin ? ['Origin: ' + origin] : []), '', ''].join(CRLF))
+      const t = setTimeout(() => { s.destroy(); done('TIMEOUT:' + out) }, 3000)
+      s.on('close', () => { clearTimeout(t); done(out) })
+    })
+  it('cross-origin socket closes 4403 with zero events; same-origin and originless pass', async () => {
+    const cross = await rawUpgrade('http://evil.example')
+    expect(cross.startsWith('HTTP/1.1 101')).toBe(true)
+    // close frame: 0x88 (FIN+close), 0x20 (len 32, unmasked), 0x11 0x33 (code 4403)
+    expect(cross).toContain(String.fromCharCode(0x88, 0x20, 0x11, 0x33))
+    const addr = api!.app.server.address() as { port: number }
+    const same = await rawUpgrade('http://127.0.0.1:' + addr.port)
+    expect(same.startsWith('HTTP/1.1 101')).toBe(true)
+    expect(same).not.toContain(String.fromCharCode(0x11, 0x33))
+    const none = await rawUpgrade(undefined)
+    expect(none.startsWith('HTTP/1.1 101')).toBe(true)
   })
 })

@@ -11,7 +11,32 @@ import { viewerOf } from '../auth.js'
 export function registerWsRoute(app: FastifyInstance, ctx: ApiContext): void {
   const { hub } = ctx
 
+  // WH-05: cross-origin WebSocket upgrades are refused. Browsers always send
+  // Origin on a WS handshake; SameSite=Lax already keeps mc_at off cross-site
+  // upgrades in modern browsers, but an explicit check also closes the
+  // query-token-in-URL + hostile-page combination and any Lax exception.
+  // Non-browser clients (CLI, server proxies) send no Origin and pass.
+  // Enforced inside the handler (throwing from a preHandler on a websocket
+  // route strands the upgrade socket — @fastify/websocket limitation), so a
+  // hostile page gets a socket that immediately closes with 4403 and
+  // receives zero events.
+  const crossOrigin = (req: FastifyRequest): boolean => {
+    const origin = req.headers.origin
+    if (!origin) return false
+    let host: string | undefined
+    try {
+      host = new URL(origin).host
+    } catch {
+      host = undefined
+    }
+    return host !== req.headers.host
+  }
+
   const handler = (socket: WebSocket, req: FastifyRequest): void => {
+    if (crossOrigin(req)) {
+      socket.close(4403, 'cross-origin websocket refused')
+      return
+    }
     const viewer = viewerOf(req)
     const unregister = hub.register(
       {
