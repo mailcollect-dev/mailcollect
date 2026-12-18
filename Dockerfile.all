@@ -1,0 +1,107 @@
+# syntax=docker/dockerfile:1
+# =============================================================================
+# MailCollect — ALL-IN-ONE dev/test container: backend + Nuxt UI in ONE image,
+# supervised by docker/launch-all.mjs. This is the easy "add it to my project
+# for local testing" story; the split images (Dockerfile + Dockerfile.app,
+# wired by docker-compose.yml) remain the production topology.
+#
+# Quickstart (single HTTP origin — UI and API both on 3000; the UI proxy
+# forwards /api/v1 to the in-container backend, bearer mc_ tokens work
+# through it too):
+#
+#   docker run -d --name mailcollect-dev -v mc-data:/data \
+#     -p 3000:3000 -p 1025:1025 ghcr.io/mailcollect-dev/mailcollect-all
+#
+#   UI     -> http://localhost:3000
+#   API    -> http://localhost:3000/api/v1  (or :8080 if you also map it)
+#   SMTP   -> localhost:1025 (any recipient accepted — catcher)
+#   zero-config: first admin via http://localhost:3000 (setup wizard)
+#
+# Optional -p 8080:8080 exposes the backend API/WS directly (real WS /live
+# instead of the UI's polling fallback, `docker exec <ctn> mailcollect ...`
+# still talks to 127.0.0.1:8080 inside). With 8080 published to clients, set
+# MC_TRUST_PROXY=0 (the XFF split then must not be trusted — see
+# docs/DEPLOYMENT.md). Data story is identical to the backend image:
+# /data volume IS the database.
+# =============================================================================
+
+# ---- stage 1: backend + cli install & sources (mirrors Dockerfile) ---------
+FROM node:26-slim AS backend
+WORKDIR /app
+RUN npm install -g pnpm@12.15.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY shared/package.json shared/
+COPY backend/package.json backend/
+COPY cli/package.json cli/
+COPY app/package.json app/
+COPY harness/package.json harness/
+RUN pnpm install --frozen-lockfile \
+      --filter @mailcollect/backend... --filter @mailcollect/cli...
+COPY shared ./shared
+COPY cli ./cli
+COPY backend ./backend
+
+# ---- stage 2: Nuxt UI build -------------------------------------------------
+FROM node:26-slim AS ui
+WORKDIR /app
+RUN npm install -g pnpm@12.15.0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY shared/package.json shared/
+COPY backend/package.json backend/
+COPY cli/package.json cli/
+COPY app/package.json app/
+COPY harness/package.json harness/
+RUN pnpm install --frozen-lockfile --filter @mailcollect/app...
+COPY shared ./shared
+COPY app ./app
+RUN pnpm --filter @mailcollect/app exec nuxt build
+
+# ---- runtime -----------------------------------------------------------------
+FROM node:26-slim
+WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# backend side (workspace store + trees, tsx runtime) — same layout as the
+# split backend image.
+COPY --from=backend --chown=node:node /app/node_modules /app/node_modules
+COPY --from=backend --chown=node:node /app/backend/node_modules /app/backend/node_modules
+COPY --from=backend --chown=node:node /app/cli/node_modules /app/cli/node_modules
+COPY --from=backend --chown=node:node /app/shared/node_modules /app/shared/node_modules
+COPY --from=backend --chown=node:node /app/shared /app/shared
+COPY --from=backend --chown=node:node /app/backend /app/backend
+COPY --from=backend --chown=node:node /app/cli /app/cli
+
+# UI side — only the self-contained Nitro bundle.
+COPY --from=ui --chown=node:node /app/app/.output /app/ui/.output
+
+# supervisor + CLI wrapper
+COPY --chown=node:node docker/launch-all.mjs /app/launch-all.mjs
+RUN printf '#!/bin/sh\ncd /app/cli && exec node --import tsx /app/cli/src/main.ts "$@"\n' \
+      > /usr/local/bin/mailcollect && chmod +x /usr/local/bin/mailcollect
+
+ENV NODE_ENV=development \
+    DATA_DIR=/data \
+    HTTP_HOST=0.0.0.0 \
+    SMTP_HOST=0.0.0.0 \
+    HTTP_PORT=8080 \
+    SMTP_PORT=1025 \
+    HOST=0.0.0.0 \
+    PORT=3000 \
+    MC_BACKEND_URL=http://127.0.0.1:8080 \
+    MC_TRUST_PROXY=1 \
+    TZ=UTC
+
+RUN mkdir -p /data && chown node:node /data
+VOLUME ["/data"]
+EXPOSE 3000 8080 1025
+
+USER node
+
+# both processes must be healthy: UI answers /healthz (proxied to the
+# backend's DB check here) and the backend answers its own /healthz.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "Promise.all([fetch('http://127.0.0.1:8080/healthz'),fetch('http://127.0.0.1:3000/healthz')]).then(rs=>process.exit(rs.every(r=>r.ok)?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "/app/launch-all.mjs"]

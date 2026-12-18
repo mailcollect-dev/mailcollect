@@ -40,3 +40,21 @@ on :3000 and the API/SMTP on :8080/:1025, mounts the `mc-data` volume (THE
 backup unit), and sets `MC_TRUST_PROXY=1` on the backend — correct only
 because the app container is the sole ingress (see N2 above). Single
 replicas only; the backend is a single-process product boundary.
+
+## All-in-one dev container (single image, easiest local testing)
+
+`ghcr.io/mailcollect-dev/mailcollect-all` runs backend + UI in ONE container
+(supervisor: docker/launch-all.mjs — either process dying stops the
+container; SIGTERM drains both). Dev/test convenience; production stays the
+split compose pair.
+
+    docker run -d --name mailcollect-dev -v mc-data:/data \
+      -p 3000:3000 -p 1025:1025 ghcr.io/mailcollect-dev/mailcollect-all
+
+One HTTP origin: UI at :3000, API at :3000/api/v1 (bearer mc_ tokens work
+through the UI proxy too), SMTP catcher on :1025, first admin via the setup
+wizard. `docker exec mailcollect-dev mailcollect …` uses the in-container
+API at 127.0.0.1:8080. Optionally also map `-p 8080:8080` for direct API/WS
+(real WS /live instead of polling) — if you do, pass `-e MC_TRUST_PROXY=0`
+since clients can then reach the backend without the XFF-appending proxy.
+/data volume semantics identical to the backend image (it IS the database).

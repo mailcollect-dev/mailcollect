@@ -18,6 +18,7 @@ permissions:
 env:
   BACKEND_IMAGE: ghcr.io/mailcollect-dev/mailcollect
   APP_IMAGE: ghcr.io/mailcollect-dev/mailcollect-app
+  ALL_IMAGE: ghcr.io/mailcollect-dev/mailcollect-all
 
 jobs:
   images:
@@ -74,3 +75,24 @@ jobs:
           labels: ${{ steps.meta-app.outputs.labels }}
           cache-from: type=gha,scope=app
           cache-to: type=gha,scope=app,mode=max
+
+      - name: Docker metadata (all-in-one dev image)
+        id: meta-all
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.ALL_IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build & push all-in-one image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.all
+          push: true
+          tags: ${{ steps.meta-all.outputs.tags }}
+          labels: ${{ steps.meta-all.outputs.labels }}
+          cache-from: type=gha,scope=all
+          cache-to: type=gha,scope=all,mode=max
