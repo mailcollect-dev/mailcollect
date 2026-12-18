@@ -1,0 +1,111 @@
+{
+  "label": "before",
+  "startedAt": "2026-12-18T23:52:41.919Z",
+  "scenarios": {
+    "http_list_plain": {
+      "n": 15,
+      "median": 3.67,
+      "mean": 3.84,
+      "p95": 6.06,
+      "min": 3.2,
+      "max": 6.06,
+      "sanity": {
+        "items": 50,
+        "total": 2000
+      }
+    },
+    "http_list_search": {
+      "n": 15,
+      "median": 22.32,
+      "mean": 23.49,
+      "p95": 29.92,
+      "min": 21.7,
+      "max": 29.92,
+      "sanity": {
+        "items": 50,
+        "total": 50
+      }
+    },
+    "http_list_folder_work": {
+      "n": 15,
+      "median": 4.32,
+      "mean": 4.42,
+      "p95": 4.95,
+      "min": 4.26,
+      "max": 4.95,
+      "sanity": {
+        "items": 50,
+        "total": 666
+      }
+    },
+    "http_list_deep_page": {
+      "n": 15,
+      "median": 4.14,
+      "mean": 4.48,
+      "p95": 5.97,
+      "min": 4.07,
+      "max": 5.97,
+      "sanity": {
+        "items": 50,
+        "total": 2000
+      }
+    },
+    "http_folders_counts": {
+      "n": 15,
+      "median": 5.36,
+      "mean": 5.39,
+      "p95": 5.65,
+      "min": 5.31,
+      "max": 5.65,
+      "sanity": {
+        "folders": 2
+      }
+    },
+    "smtp_connect_to_250": {
+      "n": 3,
+      "median": 120.3,
+      "mean": 128.3,
+      "p95": 146.87,
+      "min": 117.75,
+      "max": 146.87
+    },
+    "smtp_data_to_250": {
+      "n": 3,
+      "median": 5.99,
+      "mean": 16.26,
+      "p95": 37.14,
+      "min": 5.65,
+      "max": 37.14
+    },
+    "smtp_ingest_to_visible": {
+      "n": 3,
+      "median": 21.58,
+      "mean": 21.93,
+      "p95": 23.03,
+      "min": 21.19,
+      "max": 23.03
+    },
+    "ws_fanout_state_changed": {
+      "total_ms": 23.74,
+      "events": 100,
+      "clients": 5
+    },
+    "ws_fanout_message_ingested": {
+      "total_ms": 64.67,
+      "events": 100,
+      "clients": 5
+    }
+  },
+  "notes": [],
+  "meta": {
+    "messages": 2003,
+    "iterations": 15,
+    "warmup": 4,
+    "wsClients": 5,
+    "wsEvents": 100,
+    "node": "v22.23.1",
+    "dialect": "sqlite",
+    "seedMs": 6844
+  },
+  "finishedAt": "2026-12-18T23:52:49.041Z"
+}

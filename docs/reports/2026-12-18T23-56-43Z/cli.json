@@ -1,0 +1,32 @@
+{
+  "suite": "cli",
+  "status": "pass",
+  "base": "http://127.0.0.1:64962",
+  "cli": "C:\\Users\\mauro\\projects\\mailcollect\\cli\\src\\main.ts",
+  "results": [
+    {
+      "name": "--help exits 0 with usage text",
+      "status": "pass"
+    },
+    {
+      "name": "--version exits 0 with a version string",
+      "status": "pass"
+    },
+    {
+      "name": "messages --json parses against ListResult",
+      "status": "pass"
+    },
+    {
+      "name": "unknown flag exits 2 (usage error)",
+      "status": "pass"
+    },
+    {
+      "name": "wait --timeout 1 with no match exits 3 (timeout)",
+      "status": "pass"
+    },
+    {
+      "name": "read <id> --json parses against MessageDetail",
+      "status": "pass"
+    }
+  ]
+}

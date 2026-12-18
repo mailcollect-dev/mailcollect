@@ -1,0 +1,212 @@
+{
+  "suite": "web",
+  "status": "pass",
+  "base": "http://127.0.0.1:3137",
+  "seededDetailId": "msg_055",
+  "shotsDir": "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots",
+  "totalIssues": 0,
+  "records": [
+    {
+      "route": "index",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "finalUrl": "http://127.0.0.1:3137/inbox",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\index-1440x900.png"
+      ]
+    },
+    {
+      "route": "inbox",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "messageRows": 47,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\inbox-1440x900.png"
+      ]
+    },
+    {
+      "route": "message-detail-msg_055",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\message-detail-msg_055-1440x900--html.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\message-detail-msg_055-1440x900--text.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\message-detail-msg_055-1440x900--raw.png"
+      ],
+      "rawTabContainsMessageId": true
+    },
+    {
+      "route": "settings",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\settings-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-users",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [
+        "GET http://127.0.0.1:3137/api/_nuxt_icon/lucide.json?icons=columns-2%2Cgit-merge%2Ckey-round%2Cmail-open%2Cmenu%2Cmonitor%2Cplus%2Crotate-cw%2Cscroll-text%2Csearch%2Csettings%2Cshield%2Cshield-alert%2Csun%2Cuser-cog%2Cusers%2Cwebhook%2Czap"
+      ],
+      "httpErrors": [],
+      "overflow": null,
+      "finalUrl": "http://127.0.0.1:3137/admin/users",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\admin-users-1440x900.png"
+      ]
+    },
+    {
+      "route": "admin-rules",
+      "viewport": "1440x900",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": null,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\admin-rules-1440x900.png"
+      ]
+    },
+    {
+      "route": "index",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "finalUrl": "http://127.0.0.1:3137/inbox",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\index-390x844.png"
+      ]
+    },
+    {
+      "route": "inbox",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "messageRows": 47,
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\inbox-390x844.png"
+      ]
+    },
+    {
+      "route": "message-detail-msg_055",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\message-detail-msg_055-390x844--html.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\message-detail-msg_055-390x844--text.png",
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\message-detail-msg_055-390x844--raw.png"
+      ],
+      "rawTabContainsMessageId": true
+    },
+    {
+      "route": "settings",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\settings-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-users",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [
+        "GET http://127.0.0.1:3137/api/v1/admin/settings",
+        "GET http://127.0.0.1:3137/api/v1/threads?folder=inbox&limit=100",
+        "GET http://127.0.0.1:3137/api/v1/messages?folder=inbox&limit=200",
+        "GET http://127.0.0.1:3137/api/v1/folders",
+        "GET http://127.0.0.1:3137/api/v1/folders/counts"
+      ],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "finalUrl": "http://127.0.0.1:3137/admin/users",
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\admin-users-390x844.png"
+      ]
+    },
+    {
+      "route": "admin-rules",
+      "viewport": "390x844",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": [
+        "GET http://127.0.0.1:3137/api/v1/auth/setup-status"
+      ],
+      "httpErrors": [],
+      "overflow": {
+        "scrollWidth": 390,
+        "innerWidth": 390,
+        "overflowing": false
+      },
+      "screenshots": [
+        "C:\\Users\\mauro\\projects\\mailcollect\\docs\\reports\\2026-12-18T23-57-30Z\\shots\\admin-rules-390x844.png"
+      ]
+    }
+  ]
+}
