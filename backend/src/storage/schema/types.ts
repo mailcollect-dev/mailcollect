@@ -85,6 +85,10 @@ export interface MessageSearchCols {
   recipients: Column
   bodyText: Column
   headersJson: Column
+  /** perf wave (migration 0004): raw sender text, un-normalized, for the trigram prefilter. */
+  senderRaw: Column
+  /** raw to/cc/bcc element texts joined by spaces (never JSON-escaped), trigram prefilter. */
+  recipientsRaw: Column
 }
 
 export interface FoldersCols {

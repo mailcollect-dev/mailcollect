@@ -104,6 +104,11 @@ export const messageSearch = sqliteTable('message_search', {
   recipients: text('recipients').notNull().default(''),
   bodyText: text('body').notNull().default(''),
   headersJson: text('headers_json').notNull().default('{}'),
+  // perf wave (migration 0004): raw texts backing the trigram substring prefilter in
+  // list()?query= — sender/recipients above are normalized (punctuation folded away)
+  // and cannot serve as a substring superset; these mirror the message values verbatim.
+  senderRaw: text('sender_raw').notNull().default(''),
+  recipientsRaw: text('recipients_raw').notNull().default(''),
 })
 
 export const folders = sqliteTable('folders', {

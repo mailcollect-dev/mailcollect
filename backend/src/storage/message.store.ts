@@ -11,7 +11,7 @@ import type { ConditionCtx } from './conditions.js'
 import { conditionSql } from './conditions.js'
 import { encodeJsonColumn, resolveVisibility, visibilityPredicate } from './visibility.js'
 import { upsertSearchRow } from './search.provider.js'
-import { andAll, bare, bareCols, excl, intLit } from './sql-dialect.js'
+import { andAll, bare, bareCols, excl, intLit, rawIdent } from './sql-dialect.js'
 import { newId, nowIso, toIsoUtc } from './ids.js'
 import { toBool, toInt, toRecord, toStr, toStrArray, toStrOrNull } from './rows.js'
 
@@ -388,6 +388,27 @@ export class SqlMessageStore implements MessageStore {
     }
   }
 
+  /**
+   * One-time probe (per store instance) for the SQLite trigram index from migration
+   * 0004. Absent (fresh test DB with migrations skipped, or an operator who dropped
+   * it) -> list() keeps the plain scan; never an error path.
+   */
+  private trigramProbe?: Promise<boolean>
+  private trigramReady(): Promise<boolean> {
+    this.trigramProbe ??= (async () => {
+      if (this.db.dialect !== 'sqlite') return false
+      try {
+        const row = await this.db.get(
+          sql`select name from sqlite_master where type = 'table' and name = 'messages_trig'`,
+        )
+        return row !== undefined
+      } catch {
+        return false
+      }
+    })()
+    return this.trigramProbe
+  }
+
   private messageSelectSql(): SQL {
     const m = this.schema.messages
     return sql`select ${m.id} as id, ${m.receivedAt} as received_at, ${m.rawPath} as raw_path,
@@ -459,7 +480,42 @@ export class SqlMessageStore implements MessageStore {
     if (q.subject) where.push(conditionSql(ctx, { field: { kind: 'subject' }, op: 'contains', value: q.subject }))
     if (q.before) where.push(sql`${m.receivedAt} < ${toIsoUtc(q.before)}`)
     if (q.after) where.push(sql`${m.receivedAt} > ${toIsoUtc(q.after)}`)
+    // Set when the free-text scan is narrowed by the trigram index (migration 0004):
+    // also flips the message_search join to inner (every message has exactly one search
+    // row — insert() writes both in one transaction; FK cascade removes both).
+    let trigramPrefilter = false
     if (q.query) {
+      // perf wave: trigram prefilter pushed BEFORE the OR group so the planner drives
+      // from the FTS rowid list (LIST SUBQUERY + bloom) instead of scanning every
+      // message with four instr() legs. Superset argument: every instr(lower(col),
+      // lower(t)) hit in the OR group below means col contains t case-insensitively;
+      // the trigram MATCH phrase t (case_sensitive 0) then matches the same text in a
+      // covering column (subject / sender_raw / recipients_raw / body mirror the exact
+      // expressions used below), so AND-ing never drops a row the OR group would keep.
+      // Terms shorter than 3 chars cannot form a trigram -> plain scan unchanged.
+      if (q.query.length >= 3 && (await this.trigramReady())) {
+        const phrase = '"' + q.query.replaceAll('"', '""') + '"'
+        // Selectivity guard: max(rowid) is an O(1) upper bound on corpus size, and the
+        // hit count is bounded by LIMIT (cost proportional to min(hits, cap)). When the
+        // term matches a large slice of the corpus the rowid-list plan costs MORE than
+        // the plain scan (bench: 2000/2003 hits -> 18.5ms vs 7.8ms), so keep the scan
+        // there. When it narrows (the common case) the prefilter wins ~10x. Zero hits
+        // keeps the predicate: an empty rowid list short-circuits the whole query.
+        const sizeRow = await this.db.get(sql`select max(rowid) as m from message_search`)
+        const cap = Math.max(64, Math.ceil(toInt(sizeRow?.m, 0) / 3))
+        const hitsRow = await this.db.get(
+          sql`select count(*) as c from (select rowid from messages_trig where messages_trig match ${phrase} limit ${intLit(cap + 1)})`,
+        )
+        const hits = toInt(hitsRow?.c, 0)
+        if (hits === 0 || hits <= cap) {
+          trigramPrefilter = true
+          // Fixed table name: unaliased in fromSql, identical in both dialect schemas.
+          const seName = rawIdent('message_search')
+          where.push(
+            sql`${seName}.rowid in (select rowid from messages_trig where messages_trig match ${phrase})`,
+          )
+        }
+      }
       // free text across subject / sender / recipients / body, on top of visibility
       where.push(
         sql`(${conditionSql(ctx, { field: { kind: 'subject' }, op: 'contains', value: q.query })}
@@ -469,9 +525,12 @@ export class SqlMessageStore implements MessageStore {
       )
     }
 
+    const searchJoin = trigramPrefilter
+      ? sql`join ${this.schema.messageSearch} on ${this.schema.messageSearch.messageId} = ${m.id}`
+      : sql`left join ${this.schema.messageSearch} on ${this.schema.messageSearch.messageId} = ${m.id}`
     const fromSql = sql`from ${m}
         left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${m.id}
-        left join ${this.schema.messageSearch} on ${this.schema.messageSearch.messageId} = ${m.id}`
+        ${searchJoin}`
     return { where, fromSql }
   }
 

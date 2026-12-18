@@ -19,15 +19,22 @@ export async function upsertSearchRow(
 ): Promise<void> {
   const s = schema.messageSearch
   const v = deriveSearchValues(meta as SearchableMeta)
+  // Raw (un-normalized) mirrors for the SQLite trigram substring prefilter (migration
+  // 0004): sender verbatim, to/cc/bcc element texts joined by single spaces. Element
+  // text (not JSON punctuation) is what the list() `to` predicate instr-matches, so
+  // this column is a provable superset of every per-element substring.
+  const recipientsRaw = [...(meta.to ?? []), ...(meta.cc ?? []), ...(meta.bcc ?? [])].join(' ')
   await db.run(
-    sql`insert into ${s} (${bare(s.messageId)}, ${bare(s.subject)}, ${bare(s.sender)}, ${bare(s.recipients)}, ${bare(s.bodyText)}, ${bare(s.headersJson)})
-        values (${meta.id}, ${v.subject}, ${v.sender}, ${v.recipients}, ${v.body}, ${encodeJsonColumn(v.headers)})
+    sql`insert into ${s} (${bare(s.messageId)}, ${bare(s.subject)}, ${bare(s.sender)}, ${bare(s.recipients)}, ${bare(s.bodyText)}, ${bare(s.headersJson)}, ${bare(s.senderRaw)}, ${bare(s.recipientsRaw)})
+        values (${meta.id}, ${v.subject}, ${v.sender}, ${v.recipients}, ${v.body}, ${encodeJsonColumn(v.headers)}, ${meta.from ?? ''}, ${recipientsRaw})
         on conflict (${bare(s.messageId)}) do update set
           ${bare(s.subject)} = ${excl(s.subject)},
           ${bare(s.sender)} = ${excl(s.sender)},
           ${bare(s.recipients)} = ${excl(s.recipients)},
           ${bare(s.bodyText)} = ${excl(s.bodyText)},
-          ${bare(s.headersJson)} = ${excl(s.headersJson)}`,
+          ${bare(s.headersJson)} = ${excl(s.headersJson)},
+          ${bare(s.senderRaw)} = ${excl(s.senderRaw)},
+          ${bare(s.recipientsRaw)} = ${excl(s.recipientsRaw)}`,
   )
 }
 

@@ -105,6 +105,10 @@ export const messageSearch = pgTable('message_search', {
   recipients: text('recipients').notNull().default(''),
   bodyText: text('body').notNull().default(''),
   headersJson: jsonb('headers_json').notNull().$type<Record<string, string>>().default(sql`'{}'::jsonb`),
+  // perf wave (migration 0004 mirror): raw texts written by upsertSearchRow; only the
+  // SQLite trigram index (sqlite/0004) consults them, pg keeps the seq-scan path.
+  senderRaw: text('sender_raw').notNull().default(''),
+  recipientsRaw: text('recipients_raw').notNull().default(''),
   /**
    * Read-only mirror of the GENERATED column created by migrations/pg/0001_init.sql
    * (`search_tsv tsvector generated always as (to_tsvector('simple', subject || sender ||
