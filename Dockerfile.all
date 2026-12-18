@@ -35,7 +35,7 @@ COPY backend/package.json backend/
 COPY cli/package.json cli/
 COPY app/package.json app/
 COPY harness/package.json harness/
-RUN pnpm install --frozen-lockfile \
+RUN pnpm install --frozen-lockfile --prod \
       --filter @mailcollect/backend... --filter @mailcollect/cli...
 COPY shared ./shared
 COPY cli ./cli
@@ -61,6 +61,7 @@ FROM node:26-slim
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
 # backend side (workspace store + trees, tsx runtime) — same layout as the
@@ -96,6 +97,10 @@ ENV NODE_ENV=development \
 RUN mkdir -p /data && chown node:node /data
 VOLUME ["/data"]
 EXPOSE 3000 8080 1025
+
+# Runtime needs ONLY the node binary: npm (and its vulnerable bundled
+# tar — 22 HIGH in trivy PT-06b) is stripped from the final stage.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 USER node
 

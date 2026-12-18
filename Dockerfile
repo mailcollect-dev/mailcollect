@@ -17,10 +17,10 @@
 # break the zero-config quickstart. Team/production deployments set
 # NODE_ENV=production + JWT_SECRET explicitly (see docker-compose.yml).
 #
-# v1 runs TypeScript directly through tsx (no compile step). Tradeoff, documented:
-# the tsx runtime is a devDependency of backend/cli, so we skip `--prod` and a
-# little dev tooling (vitest et al.) rides along in the image. Revisit when a
-# prebundle/tsc-build wave lands; see docs/reports/pkg/DECISIONS.md.
+# v1 runs TypeScript directly through tsx (no compile step). tsx is a runtime
+# DEPENDENCY (not devDependency) precisely so the image install can be
+# `--prod` — pentest PT-06: the dev toolchain (vitest/vite/tinypool) was
+# riding into shipped images and showed up in CVE scans.
 # =============================================================================
 
 FROM node:26-slim AS build
@@ -42,7 +42,7 @@ COPY backend/package.json backend/
 COPY cli/package.json cli/
 COPY app/package.json app/
 COPY harness/package.json harness/
-RUN pnpm install --frozen-lockfile \
+RUN pnpm install --frozen-lockfile --prod \
       --filter @mailcollect/backend... --filter @mailcollect/cli...
 
 # Sources last (code changes don't invalidate the dependency layer above).
@@ -53,11 +53,12 @@ COPY backend ./backend
 # ---------------------------------------------------------------------------
 FROM node:26-slim
 WORKDIR /app/backend
-# curl is installed for one thing: the HEALTHCHECK below (plus operator
+# curl-free image: HEALTHCHECK uses node's own fetch (PT-06 attack-surface trim).
 # debugging via docker exec). node:26-slim's `node` user (uid 1000) runs the
 # app — no root.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
 # pnpm workspace layout copied verbatim: the root .pnpm store plus the
@@ -95,10 +96,15 @@ RUN mkdir -p /data && chown node:node /data
 VOLUME ["/data"]
 EXPOSE 8080 1025
 
+# Runtime needs ONLY the node binary: npm (and its vulnerable bundled
+# tar, 22 HIGH in trivy PT-06b) is stripped from the final stage — image
+# tooling lives in build stages, containers run plain `node`.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 USER node
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -fsS "http://127.0.0.1:8080/healthz" || exit 1
+  CMD node -e "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # PID1 = node with its own signal handling: backend/src/index.ts installs
 # SIGTERM/SIGINT handlers that drain HTTP -> SMTP -> job workers -> storage.

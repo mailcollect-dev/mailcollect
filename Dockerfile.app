@@ -45,6 +45,7 @@ FROM node:26-slim
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build --chown=node:node /app/app/.output /app/.output
