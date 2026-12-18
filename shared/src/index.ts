@@ -17,6 +17,31 @@ export const ErrorEnvelope = z.object({
 })
 export type ErrorEnvelope = z.infer<typeof ErrorEnvelope>
 
+// The subset of ERROR_CODES that means "you are not (validly) authenticated".
+// The cli maps these onto its network/auth exit code; naming it here keeps the
+// trio from drifting apart per-package.
+export const AUTH_ERROR_CODES = ['AUTH_REQUIRED', 'AUTH_INVALID', 'AUTH_TOKEN_EXPIRED'] as const
+export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number]
+
+// Canonical error-code → HTTP status mapping (was duplicated as the app mock's
+// ERROR_HTTP_STATUS and the harness stub's STATUS table; the stub header
+// flagged this extraction for the integrator). UNSUPPORTED_MEDIA_TYPE → 415
+// is the HTTP-standard value; no implementation emitted it before this export.
+export const ERROR_HTTP_STATUS: Record<(typeof ERROR_CODES)[number], number> = {
+  AUTH_REQUIRED: 401,
+  AUTH_INVALID: 401,
+  AUTH_TOKEN_EXPIRED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  VALIDATION: 422,
+  RATE_LIMITED: 429,
+  RULE_DENY: 403,
+  INTERNAL: 500,
+  UPSTREAM_UNAVAILABLE: 502,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+}
+
 // ---------- condition groups (visibility rules AND per-user filters) ----------
 export const ConditionField = z.discriminatedUnion('kind', [
   z.object({ kind: z.enum(['from', 'to', 'cc', 'bcc', 'subject', 'body']) }),
@@ -94,8 +119,12 @@ export const MessageStatePatch = z.object({
 })
 export type MessageStatePatch = z.infer<typeof MessageStatePatch>
 
+// Single source for the text-search cap (cli mirrors it client-side for its
+// exit-2 usage gate; harness stubs enforce it through ListQuery itself).
+export const MAX_QUERY_CHARS = 300
+
 export const ListQuery = z.object({
-  query: z.string().max(300).optional(),
+  query: z.string().max(MAX_QUERY_CHARS).optional(),
   folder: z.string().optional(),
   read: z.enum(['all', 'read', 'unread']).optional(),
   starred: z.boolean().optional(),
@@ -118,6 +147,15 @@ export const Folder = z.object({
   system: z.boolean(), // Inbox/Starred/Archive are system rows
 })
 export type Folder = z.infer<typeof Folder>
+
+// GET /folders on the real backend wraps the list and adds a per-folder
+// message count (backend/src/api/routes/folders.ts). The bare Folder[] is a
+// legacy fixture-server shape only. Contract-izes what the cli's FolderItem
+// used to redefine locally.
+export const FolderWithCount = Folder.extend({ count: z.number().int().nonnegative().optional() })
+export type FolderWithCount = z.infer<typeof FolderWithCount>
+export const FolderListResponse = z.object({ items: z.array(FolderWithCount) })
+export type FolderListResponse = z.infer<typeof FolderListResponse>
 
 // ---------- auth ----------
 export const LoginRequest = z.object({ email: z.string().email(), password: z.string().min(1).max(500) })
@@ -275,9 +313,14 @@ export const SetupStatusView = z.object({
 export type SetupStatusView = z.infer<typeof SetupStatusView>
 
 // ---------- API token create ----------
+// Token scope is a named contract enum so the cli (and anything else) can
+// validate against it instead of re-spelling the literal union.
+export const TokenScope = z.enum(['user', 'admin'])
+export type TokenScope = z.infer<typeof TokenScope>
+
 export const ApiTokenCreateRequest = z.object({
   label: z.string().min(1).max(100).optional(),
-  scopes: z.enum(['user', 'admin']).default('user'),
+  scopes: TokenScope.default('user'),
   expiresAt: z.string().datetime().nullable().optional(), // null/absent = no expiry
 })
 export type ApiTokenCreateRequest = z.infer<typeof ApiTokenCreateRequest>

@@ -3,7 +3,7 @@ import { Command } from 'commander'
 import {
   registerAuth, registerFolders, registerMessageActions, registerMessages,
   registerSearch, registerTokens, registerWait,
-} from './commands.js'
+} from './commands/index.js'
 import { CLI_VERSION } from './exit.js'
 
 export function buildProgram(): Command {

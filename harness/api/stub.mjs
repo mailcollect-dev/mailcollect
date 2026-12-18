@@ -3,151 +3,28 @@
 // real backend is wired (wave 2). Behavior decisions (assumptions):
 //  - /api/v1/* requires a Bearer token (team-mode semantics; the zero-config
 //    anonymous mode is an app-mock concern, not asserted by this suite yet)
-//  - HTTP status mapping mirrors the app mock's ERROR_HTTP_STATUS proposal
-//    (shared/ has not exported the mapping yet — flagged for the integrator)
+//  - HTTP status mapping comes from shared's ERROR_HTTP_STATUS (the canonical
+//    table; the stub no longer re-spells it)
 //  - VALIDATION -> 422, AUTH_* -> 401, FORBIDDEN -> 403, NOT_FOUND -> 404
 // Self-test hook: MC_STUB_BREAK=<case> deliberately violates the contract so
 // the api runner can prove it is not vacuous:
 //  - list-shape      summary items get receivedAt: null
 //  - detail-shape    detail attachments[].size becomes a string
 //  - error-envelope  bad token returns a non-conforming error body
+// State + request helpers (stores, send/fail/auth/parseListQuery/…) were split
+// verbatim into ./stub-store.mjs; this file is the route table.
 import http from 'node:http'
 import {
-  LoginRequest, ListQuery, MessageStatePatch, Folder, MessageFilter,
+  LoginRequest, MessageStatePatch, Folder, MessageFilter,
   VisibilityRule, VisibilityRuleCreateRequest, VisibilityRuleUpdateRequest,
   MessageReleaseRequest, z,
 } from '@mailcollect/shared'
+import { perfMessages, stripBytes, buildRaw, GROUPS } from '../fixtures/index.mjs'
 import {
-  coreMessages, stripBytes, buildRaw, summaryOf,
-  USERS, TOKENS, RULES, FILTERS, GROUPS, systemFoldersFor, EXTRA_FOLDERS,
-  perfMessages,
-} from '../fixtures/index.mjs'
-
-const STATUS = {
-  AUTH_REQUIRED: 401, AUTH_INVALID: 401, AUTH_TOKEN_EXPIRED: 401,
-  FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, VALIDATION: 422,
-  RATE_LIMITED: 429, RULE_DENY: 403, INTERNAL: 500, UPSTREAM_UNAVAILABLE: 502,
-}
-const BREAK = process.env.MC_STUB_BREAK ?? ''
-
-// ---------------- in-memory state ----------------
-const details = coreMessages() // MessageDetail (+ attachment bytes)
-const byId = new Map(details.map(d => [d.id, d]))
-const users = new Map(USERS.map(u => [u.id, u]))
-const tokens = new Map(TOKENS.map(t => [t.token, t]))
-const rules = RULES.map(r => VisibilityRule.parse(r))
-const filters = FILTERS.map(f => MessageFilter.parse(f))
-let seq = 0
-const nextId = p => `${p}_${String(++seq).padStart(4, '0')}`
-/** per-user state: userId -> messageId -> {read,deleted,starred,folderIds} */
-const states = new Map()
-/** per-user folders: userId -> Folder[] */
-const folders = new Map()
-for (const u of USERS) {
-  folders.set(u.id, [...systemFoldersFor(u.id), ...EXTRA_FOLDERS.map(f => ({ ...f }))])
-}
-
-function stateFor(userId, messageId) {
-  const perUser = states.get(userId) ?? states.set(userId, new Map()).get(userId)
-  let s = perUser.get(messageId)
-  if (!s) {
-    s = { read: false, deleted: false, starred: false, folderIds: [] }
-    perUser.set(messageId, s)
-  }
-  return s
-}
-
-// ---------------- helpers ----------------
-function send(res, status, body, headers = {}) {
-  const payload = body === undefined ? '' : JSON.stringify(body)
-  res.writeHead(status, { 'content-type': 'application/json', ...headers })
-  res.end(payload)
-}
-function fail(res, code, message, details) {
-  const envelope = { error: { code, message, ...(details === undefined ? {} : { details }) } }
-  send(res, STATUS[code] ?? 500, envelope)
-}
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let buf = ''
-    req.on('data', c => { buf += c; if (buf.length > 1e6) reject(new Error('body too large')) })
-    req.on('end', () => {
-      if (buf === '') return resolve(undefined)
-      try { resolve(JSON.parse(buf)) } catch { reject(new Error('invalid json')) }
-    })
-    req.on('error', reject)
-  })
-}
-function auth(req) {
-  const h = req.headers.authorization ?? ''
-  if (!h.startsWith('Bearer ')) {
-    return { error: ['AUTH_REQUIRED', 'A Bearer token is required'] }
-  }
-  const t = tokens.get(h.slice(7).trim())
-  if (!t) return { error: ['AUTH_INVALID', 'Unknown API token'] }
-  if (t.expired) return { error: ['AUTH_TOKEN_EXPIRED', 'Token has expired'] }
-  const user = users.get(t.userId)
-  if (!user || !user.enabled) return { error: ['AUTH_INVALID', 'Token owner missing or disabled'] }
-  return { user }
-}
-
-function parseListQuery(url) {
-  const q = Object.fromEntries(url.searchParams.entries())
-  const coerced = {}
-  for (const k of ['query', 'folder', 'read', 'from', 'to', 'subject', 'before', 'after', 'cursor']) {
-    if (typeof q[k] === 'string' && q[k] !== '') coerced[k] = q[k]
-  }
-  if (q.limit) coerced.limit = Number(q.limit)
-  if (q.starred) coerced.starred = q.starred === 'true'
-  const parsed = ListQuery.safeParse(coerced)
-  if (!parsed.success) {
-    return {
-      error: ['VALIDATION', 'Invalid query parameters',
-        parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message }))],
-    }
-  }
-  return { query: parsed.data }
-}
-
-function listItems(user) {
-  const store = [...byId.values()]
-  const visible = store.filter(m => !stateFor(user.id, m.id).deleted)
-  return visible.map(m => summaryOf(m))
-}
-
-function applyListQuery(summaries, q) {
-  let items = summaries
-  if (q.query) {
-    const needle = q.query.toLowerCase()
-    items = items.filter(s =>
-      s.subject.toLowerCase().includes(needle) ||
-      s.from.toLowerCase().includes(needle) ||
-      s.snippet.toLowerCase().includes(needle))
-  }
-  if (q.from) items = items.filter(s => s.from.toLowerCase().includes(q.from.toLowerCase()))
-  if (q.to) items = items.filter(s => s.to.some(t => t.toLowerCase().includes(q.to.toLowerCase())))
-  if (q.subject) items = items.filter(s => s.subject.toLowerCase().includes(q.subject.toLowerCase()))
-  if (q.read === 'read') items = items.filter(s => s.read)
-  if (q.read === 'unread') items = items.filter(s => !s.read)
-  if (q.starred !== undefined) items = items.filter(s => s.starred === q.starred)
-  if (q.before) items = items.filter(s => s.receivedAt < q.before)
-  if (q.after) items = items.filter(s => s.receivedAt > q.after)
-  if (q.folder) {
-    items = items.filter(s => s.folderIds.some(id =>
-      id === q.folder || id.endsWith(`_${q.folder}`) ||
-      folders.get('fx_admin')?.some(f => f.id === id && f.name.toLowerCase() === q.folder.toLowerCase())))
-  }
-  return items
-}
-
-function paged(items, q) {
-  const offset = q.cursor ? Number(q.cursor.replace('off:', '')) || 0 : 0
-  const page = items.slice(offset, offset + q.limit)
-  const next = offset + q.limit < items.length ? `off:${offset + q.limit}` : null
-  let out = page
-  if (BREAK === 'list-shape') out = page.map(s => ({ ...s, receivedAt: null }))
-  return { items: out, nextCursor: next, total: items.length }
-}
+  BREAK, byId, users, rules, filters, folders, FilterCreate,
+  stateFor, nextId, send, fail, readBody, auth, parseListQuery,
+  listItems, applyListQuery, paged, issuesOf,
+} from './stub-store.mjs'
 
 // ---------------- routes ----------------
 const server = http.createServer(async (req, res) => {
@@ -165,8 +42,7 @@ const server = http.createServer(async (req, res) => {
       try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
       const parsed = LoginRequest.safeParse(body)
       if (!parsed.success) {
-        return fail(res, 'VALIDATION', 'Request body failed validation',
-          parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+        return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
       }
       const user = [...users.values()].find(u => u.email.toLowerCase() === parsed.data.email.toLowerCase())
       if (!user || user.password !== parsed.data.password) {
@@ -260,8 +136,7 @@ const server = http.createServer(async (req, res) => {
       try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
       const parsed = MessageStatePatch.safeParse(body)
       if (!parsed.success) {
-        return fail(res, 'VALIDATION', 'Request body failed validation',
-          parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+        return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
       }
       const s = stateFor(user.id, id)
       if (parsed.data.read !== undefined) s.read = parsed.data.read
@@ -284,8 +159,7 @@ const server = http.createServer(async (req, res) => {
       try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
       const parsed = MessageReleaseRequest.safeParse(body)
       if (!parsed.success) {
-        return fail(res, 'VALIDATION', 'Request body failed validation',
-          parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+        return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
       }
       return send(res, 200, { ok: true, mode: parsed.data.mode })
     }
@@ -320,8 +194,7 @@ const server = http.createServer(async (req, res) => {
       try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
       const parsed = z.object({ name: Folder.shape.name }).safeParse(body)
       if (!parsed.success) {
-        return fail(res, 'VALIDATION', 'Request body failed validation',
-          parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+        return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
       }
       const folder = { id: nextId('fx_folder'), name: parsed.data.name, system: false }
       folders.get(user.id).push(folder)
@@ -337,8 +210,7 @@ const server = http.createServer(async (req, res) => {
         try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
         const parsed = z.object({ name: Folder.shape.name }).safeParse(body)
         if (!parsed.success) {
-          return fail(res, 'VALIDATION', 'Request body failed validation',
-            parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+          return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
         }
         folder.name = parsed.data.name
         return send(res, 200, folder)
@@ -350,13 +222,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // ---- filters ----
-    const FilterCreate = z.object({
-      order: MessageFilter.shape.order,
-      stop: MessageFilter.shape.stop.optional(),
-      match: MessageFilter.shape.match,
-      actions: MessageFilter.shape.actions,
-    })
+    // ---- filters ---- (FilterCreate shape lives in stub-store.mjs)
     if (p === '/api/v1/filters' && method === 'GET') {
       return send(res, 200, filters.filter(f => f.userId === user.id))
     }
@@ -365,8 +231,7 @@ const server = http.createServer(async (req, res) => {
       try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
       const parsed = FilterCreate.safeParse(body)
       if (!parsed.success) {
-        return fail(res, 'VALIDATION', 'Request body failed validation',
-          parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+        return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
       }
       const created = MessageFilter.parse({ ...parsed.data, stop: parsed.data.stop ?? false, id: nextId('fx_filter'), userId: user.id })
       filters.push(created)
@@ -402,8 +267,7 @@ const server = http.createServer(async (req, res) => {
         try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
         const parsed = FilterCreate.partial().safeParse(body)
         if (!parsed.success) {
-          return fail(res, 'VALIDATION', 'Request body failed validation',
-            parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+          return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
         }
         Object.assign(f, parsed.data)
         return send(res, 200, MessageFilter.parse(f))
@@ -423,8 +287,7 @@ const server = http.createServer(async (req, res) => {
         try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
         const parsed = VisibilityRuleCreateRequest.safeParse(body)
         if (!parsed.success) {
-          return fail(res, 'VALIDATION', 'Request body failed validation',
-            parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+          return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
         }
         const rule = VisibilityRule.parse({ ...parsed.data, enabled: parsed.data.enabled ?? true, id: nextId('fx_rule') })
         rules.push(rule)
@@ -439,8 +302,7 @@ const server = http.createServer(async (req, res) => {
           try { body = await readBody(req) } catch { return fail(res, 'VALIDATION', 'Body must be valid JSON') }
           const parsed = VisibilityRuleUpdateRequest.safeParse(body)
           if (!parsed.success) {
-            return fail(res, 'VALIDATION', 'Request body failed validation',
-              parsed.error.issues.map(i => ({ path: i.path.join('.'), message: i.message })))
+            return fail(res, 'VALIDATION', 'Request body failed validation', issuesOf(parsed))
           }
           Object.assign(rule, parsed.data)
           return send(res, 200, VisibilityRule.parse(rule))

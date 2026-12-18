@@ -12,17 +12,13 @@ import { writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ListResult, MessageDetail } from '@mailcollect/shared'
+import { makeArg } from '../lib/args.mjs'
+import { spawnStub } from '../lib/stub.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
 const argv = process.argv.slice(2)
-const arg = (name, dflt) => {
-  const eq = argv.find(a => a.startsWith(`--${name}=`))
-  if (eq) return eq.slice(name.length + 3)
-  const i = argv.indexOf(`--${name}`)
-  if (i >= 0 && i + 1 < argv.length && !argv[i + 1].startsWith('--')) return argv[i + 1]
-  return dflt
-}
+const arg = makeArg(argv)
 const OUT = arg('out', '.')
 const CLI_MAIN = arg('cli', path.join(ROOT, 'cli', 'src', 'main.ts'))
 const PLACEHOLDER_MARKER = 'mailcollect CLI scaffold placeholder'
@@ -40,23 +36,6 @@ function run(cmd, args, { env, cwd, timeoutMs = 15_000 } = {}) {
       resolve({ code, signal, stdout, stderr })
     })
   })
-}
-
-async function spawnStub() {
-  const stubPath = path.join(ROOT, 'harness', 'api', 'stub.mjs')
-  const child = spawn(process.execPath, [stubPath, '--port=0'], { stdio: ['ignore', 'pipe', 'pipe'] })
-  const handshake = await new Promise((resolve, reject) => {
-    let buf = ''
-    const onData = (d) => {
-      buf += d
-      const line = buf.split('\n').find(l => l.startsWith('STUB_LISTENING '))
-      if (line) { child.stdout.off('data', onData); resolve(JSON.parse(line.slice('STUB_LISTENING '.length))) }
-    }
-    child.stdout.on('data', onData)
-    child.on('close', () => reject(new Error('stub exited before handshake')))
-    setTimeout(() => reject(new Error('stub handshake timeout')), 5_000)
-  })
-  return { child, handshake, baseUrl: `http://127.0.0.1:${handshake.port}` }
 }
 
 const results = []

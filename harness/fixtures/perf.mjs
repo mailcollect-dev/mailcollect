@@ -3,7 +3,7 @@
 // MessageSummary objects one at a time — nothing materializes unless
 // consumed. Used by the api runner only with --perf.
 import { MessageSummary } from '@mailcollect/shared'
-import { rng, pick, at, CLOCK_MS } from './seed.mjs'
+import { rng, pick, at } from './seed.mjs'
 
 const SENDERS = ['noreply@app.test', 'billing@app.test', 'ci@app.test', 'alerts@app.test', 'digest@app.test']
 
@@ -30,9 +30,4 @@ export function* perfMessages(count = 10000) {
     }
     yield MessageSummary.parse(summary)
   }
-}
-
-/** Convenience: newest timestamp of a perf set (for clock sanity). */
-export function perfNewestAt(count = 10000) {
-  return new Date(CLOCK_MS).toISOString()
 }

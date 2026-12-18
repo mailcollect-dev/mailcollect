@@ -18,16 +18,10 @@ import path from 'node:path'
 import { coreMessages, buildRaw, perfMessages, CLOCK_MS } from '../fixtures/index.mjs'
 import { openStorage } from '../../backend/src/storage/index.js'
 import { buildApp } from '../../backend/src/api/app.js'
+import { makeArg, flag } from '../lib/args.mjs'
 
 const argv = process.argv.slice(2)
-const flag = (name) => argv.includes(`--${name}`)
-const arg = (name, dflt) => {
-  const eq = argv.find((a) => a.startsWith(`--${name}=`))
-  if (eq) return eq.slice(name.length + 3)
-  const i = argv.indexOf(`--${name}`)
-  if (i >= 0 && i + 1 < argv.length && !argv[i + 1].startsWith('--')) return argv[i + 1]
-  return dflt
-}
+const arg = makeArg(argv)
 
 const ownsDataDir = !arg('data-dir', '')
 const dataDir = arg('data-dir', '') || mkdtempSync(path.join(tmpdir(), 'mc-live-harness-'))

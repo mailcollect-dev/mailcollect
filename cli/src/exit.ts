@@ -7,6 +7,8 @@
 //   4  network or auth failure (server unreachable, AUTH_* envelope)
 //   5  unexpected internal CLI failure (stack hidden unless --debug)
 //   130 killed by SIGINT (wait)
+import { AUTH_ERROR_CODES } from '@mailcollect/shared'
+
 export const CLI_VERSION = '0.1.0' // keep in sync with cli/package.json
 
 export const EXIT = {
@@ -26,7 +28,7 @@ export class CliError extends Error {
   }
 }
 
-const AUTH_CODES = new Set(['AUTH_REQUIRED', 'AUTH_INVALID', 'AUTH_TOKEN_EXPIRED'])
+const AUTH_CODES = new Set<string>(AUTH_ERROR_CODES)
 
 /** An error surfaced from the API ErrorEnvelope ({ error: { code, message, details? } }). */
 export class ApiError extends CliError {

@@ -1,19 +1,20 @@
 // Minimal REST client for the MailCollect API (/api/v1). Validates 2xx
 // responses with the zod contracts re-exported by @mailcollect/shared and
 // maps error envelopes + transport failures onto CliError exit codes.
-import { ErrorEnvelope, Folder, z } from '@mailcollect/shared'
+import { ErrorEnvelope, FolderListResponse, FolderWithCount, z } from '@mailcollect/shared'
 import { ApiError, CliError, EXIT, NetworkError } from './exit.js'
 
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000
 
 // GET /folders response shapes. The REAL backend wraps folders in a
 // {items:[Folder…]} envelope (backend/src/api/routes/folders.ts) and adds a
-// per-folder `count`. Fixture/legacy servers sometimes answer with a bare
-// array. The envelope is the contract; the bare array is a tolerant fallback,
-// anything else is still a contract violation (exit 1).
-export const FolderItem = Folder.extend({ count: z.number().int().nonnegative().optional() })
+// per-folder `count` — both live in shared as FolderListResponse /
+// FolderWithCount (FolderItem is kept as the cli-side name for them). The
+// envelope is the contract; the bare array is a tolerant fallback, anything
+// else is still a contract violation (exit 1).
+export const FolderItem = FolderWithCount
 export type FolderItem = z.infer<typeof FolderItem>
-const FolderListEnvelope = z.object({ items: z.array(FolderItem) })
+const FolderListEnvelope = FolderListResponse
 const FolderListBare = z.array(FolderItem)
 
 export type Query = Record<string, string | number | boolean | undefined | null>

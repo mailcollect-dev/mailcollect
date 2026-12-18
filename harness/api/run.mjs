@@ -9,17 +9,12 @@ import { writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import {
   ErrorEnvelope, ListResult, MessageSummary, MessageDetail, Folder,
-  MessageFilter, VisibilityRule, SessionResponse,
+  MessageFilter, VisibilityRule, SessionResponse, FiltersRunResult,
 } from '@mailcollect/shared'
+import { makeArg } from '../lib/args.mjs'
 
 const argv = process.argv.slice(2)
-const arg = (name, dflt) => {
-  const eq = argv.find(a => a.startsWith(`--${name}=`))
-  if (eq) return eq.slice(name.length + 3)
-  const i = argv.indexOf(`--${name}`)
-  if (i >= 0 && i + 1 < argv.length && !argv[i + 1].startsWith('--')) return argv[i + 1]
-  return dflt
-}
+const arg = makeArg(argv)
 const BASE = (arg('base-url') ?? '').replace(/\/$/, '')
 if (!BASE) { console.error('api runner: --base-url is required'); process.exit(2) }
 const OUT = arg('out', '.')
@@ -351,9 +346,8 @@ async function main() {
     const r = await req('POST', '/api/v1/filters/run', { token: USER_TOKEN })
     assert(r.res.status === 200, `status ${r.res.status}`)
     // integ-fix2 L1: canonical shared FiltersRunResult (mock and backend agree)
-    assert(Number.isInteger(r.json?.messagesProcessed), `messagesProcessed: ${JSON.stringify(r.json)}`)
-    assert(Number.isInteger(r.json?.messagesChanged), `messagesChanged: ${JSON.stringify(r.json)}`)
-    assert(Number.isInteger(r.json?.filtersApplied), `filtersApplied: ${JSON.stringify(r.json)}`)
+    const parsed = FiltersRunResult.safeParse(r.json)
+    assert(parsed.success, `FiltersRunResult violation: ${JSON.stringify(parsed.error?.issues?.slice(0, 3))}`)
   })
 
   // ---------- admin rules CRUD ----------

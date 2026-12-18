@@ -8,34 +8,19 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { makeArg } from '../lib/args.mjs'
+import { runNode } from '../lib/spawn.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..', '..')
 
 const argv = process.argv.slice(2)
-const arg = (name, dflt) => {
-  const eq = argv.find((a) => a.startsWith(`--${name}=`))
-  if (eq) return eq.slice(name.length + 3)
-  const i = argv.indexOf(`--${name}`)
-  if (i >= 0 && i + 1 < argv.length && !argv[i + 1].startsWith('--')) return argv[i + 1]
-  return dflt
-}
+const arg = makeArg(argv)
 const PERF = argv.includes('--perf')
 const PERF_COUNT = arg('perf-count', '10000')
 const TS = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + 'Z'
 const OUT = arg('out', path.join(ROOT, 'docs', 'reports', TS))
 mkdirSync(OUT, { recursive: true })
-
-function runNode(args, opts = {}) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...opts })
-    let stdout = ''
-    let stderr = ''
-    child.stdout.on('data', (d) => { stdout += d; process.stdout.write(d) })
-    child.stderr.on('data', (d) => { stderr += d })
-    child.on('close', (code) => resolve({ code, stdout, stderr }))
-  })
-}
 
 let server = null
 let api = { status: 'missing' }

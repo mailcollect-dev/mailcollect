@@ -8,15 +8,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chromium } from 'playwright'
+import { makeArg } from '../lib/args.mjs'
 
 const argv = process.argv.slice(2)
-const arg = (name, dflt) => {
-  const eq = argv.find(a => a.startsWith(`--${name}=`))
-  if (eq) return eq.slice(name.length + 3)
-  const i = argv.indexOf(`--${name}`)
-  if (i >= 0 && i + 1 < argv.length && !argv[i + 1].startsWith('--')) return argv[i + 1]
-  return dflt
-}
+const arg = makeArg(argv)
 const BASE = (arg('base-url') ?? '').replace(/\/$/, '')
 if (!BASE) { console.error('web runner: --base-url is required'); process.exit(2) }
 const OUT = arg('out', '.')
