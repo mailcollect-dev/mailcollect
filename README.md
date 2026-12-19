@@ -1,0 +1,101 @@
+# MailCollect
+
+**Self-hosted, multi-user mail catcher.** SMTP in → webmail, admin console, CLI, rules, webhooks out. Mailpit-class ergonomics for local/dev testing, with real accounts, visibility rules, retention and audit when you need it to behave like a mail system.
+
+[![CI](https://github.com/mailcollect-dev/mailcollect/actions/workflows/ci.yml/badge.svg)](https://github.com/mailcollect-dev/mailcollect/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mailcollect-dev/mailcollect)](https://github.com/mailcollect-dev/mailcollect/releases)
+
+![MailCollect inbox](docs/reports/docker-v1-compose-login.png)
+
+## Quickstart
+
+One container with the full stack (UI + API + SMTP + CLI) — ideal for local/testing:
+
+```bash
+docker run -d --name mailcollect -p 3000:3000 -p 1025:1025 -v mc-data:/data \
+  ghcr.io/mailcollect-dev/mailcollect-all:latest
+open http://localhost:3000          # send test mail to port 1025
+```
+
+Production pairing (backend + UI + optional direct API/POP3) — the included compose file:
+
+```bash
+docker compose up -d                # API/WS :8080 + SMTP :1025 + UI :3000 (proxy mode)
+```
+
+No auth configured → the UI boots in zero-config catch-all mode (anonymous inbox + quick-fill demo). Create an admin from the setup screen (or `POST /api/v1/auth/create-admin`) and it switches to real accounts everywhere.
+
+From the CLI:
+
+```bash
+mailcollect auth login --base-url http://localhost:8080 --email you@example.com
+mailcollect messages list --limit 5 --json
+mailcollect wait --subject deploy --timeout 60 --json   # scriptable ingestion
+```
+
+## What it does
+
+- **Ingestion** — SMTP (`:1025`) with strict-ish parsing plus lenient salvage for junk mail; size/RCPT/command caps; raw EML stored on disk, metadata in SQLite (duplicate Message-IDs stay separate rows — no dedup, by design).
+- **Webmail** — inbox/search/thread-ish message view, sandboxed HTML preview (`iframe sandbox` + CSP: no scripts, remote images rewritten to placeholders), attachments, folders/labels/star, keyboard-friendly multi-select, move/undo.
+- **Users & visibility** — multiple accounts; visibility rules decide what each user can see; admins see everything; audit log of admin actions.
+- **Rules & filters** — allow/deny rules (subject/from/to/attachments…), saved filters, an "unmatched messages" workbench.
+- **Automation** — HMAC-SHA256-signed webhooks with per-binding secrets, SSRF-guarded delivery (link-local/IMDS refused), WebSocket live updates (or documented polling fallback), REST API (`/api/v1/*`) with the same contracts the UI and CLI use.
+- **Ops** — retention jobs, `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`), structured JSON logs.
+
+## Configuration
+
+Everything is env-var driven; sane zero-config defaults in bold.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATA_DIR` | **`./.data`** (container: `/data`) | DB + raw EML + generated `jwt.secret` — one volume to back up |
+| `HTTP_PORT` / `SMTP_PORT` / `POP3_PORT` | **8080 / 1025 / 1100** (`0` disables) | listeners |
+| `JWT_SECRET` | *generated per instance* (random, persisted in `DATA_DIR/jwt.secret`) | token signing — set explicitly for multi-instance setups; **required** when `NODE_ENV=production` |
+| `JWT_ACCESS_TTL` | **10m** | access-token lifetime |
+| `MC_CORS_ORIGINS` | *(deny all)* | comma-separated browser-origin allowlist; the app is same-origin by design — only set this for a separate frontend |
+| `MC_BACKEND_URL` | *(unset = app demo mocks)* | UI container proxy mode: forwards `/api/v1/*` to the backend |
+| `MC_TRUST_PROXY` | **off** | trust `X-Forwarded-For` for rate-limit buckets — pair 1-hop with a front proxy that sets it |
+| `METRICS_TOKEN` | *(open)* | bearer token gate for `/metrics` |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | *(unset)* | optional first-admin bootstrap at boot |
+| `SMTP_AUTH` | **off** | require SMTP auth |
+| `MAILCOLLECT_BASE_URL` / `MAILCOLLECT_TOKEN` | — | CLI defaults |
+
+## Architecture at a glance
+
+```
+SMTP :1025 ─┐                       ┌─ Nuxt UI :3000 (SSR + /api/v1 proxy, WS or polling)
+            ├─ backend (Fastify) ───┤
+mail via    │   SQLite + FTS5       ├─ REST /api/v1 (users, messages, rules, webhooks…)
+the world ──┘   raw EML on disk     └─ POP3 :1100 · webhooks out · metrics
+```
+
+Monorepo: `backend/` (Fastify + Drizzle + node:sqlite), `app/` (Nuxt + Nuxt UI), `cli/` (commander), `shared/` (zod contracts every surface reuses), `harness/` (contract/integration suites). Details: [ARCHITECTURE.md](ARCHITECTURE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Releases & images
+
+Three images publish automatically on every GitHub release:
+
+| Image | Contents |
+|---|---|
+| `ghcr.io/mailcollect-dev/mailcollect` | backend + CLI |
+| `ghcr.io/mailcollect-dev/mailcollect-app` | Nuxt UI (`MC_BACKEND_URL` for proxy mode) |
+| `ghcr.io/mailcollect-dev/mailcollect-all` | full dev/test stack in one container |
+
+## Development
+
+```bash
+pnpm install
+pnpm run typecheck                     # all packages
+pnpm --filter @mailcollect/backend exec vitest run   # backend 349 tests
+pnpm --filter @mailcollect/app exec vitest run --config vitest.config.ts
+node harness/run-all.mjs --mode mock   # contract suites (api/cli)
+node harness/run-all.mjs --mode web --base-url http://127.0.0.1:3137  # Playwright web suite
+```
+
+Module status and verification evidence live in [docs/STATUS.json](docs/STATUS.json) and `docs/reports/`.
+
+## Security
+
+The shipped containers went through two full pentest rounds (OWASP-shaped matrix + white-hat source-assisted) with every finding fixed and re-verified — CORS deny-by-default, per-instance JWT secrets (no published defaults), SSRF/IMDS egress guard, WebSocket origin check, security headers on both layers, `--prod`-only runtime images, refresh-token replay kill, login/POP3 throttles. Methodology, evidence and residual risk: [docs/reports/pentest/](docs/reports/pentest/).
+
+Found a vulnerability? Please report it via a private security advisory on GitHub rather than a public issue.
