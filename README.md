@@ -10,13 +10,13 @@
 
 ## Quickstart
 
-> **Note:** the GHCR images are currently **private** (the repo is private). Anyone with repo access pulls with their `gh` session: `gh auth token | docker login ghcr.io -u <your-github-user> --password-stdin` (fine-grained PATs cannot log in to GHCR; classic PATs with `read:packages` also work).
+Images are published to **Docker Hub** (`mailcollect/*`, public — no login) and **GHCR** (`ghcr.io/mailcollect-dev/*`; pull with your `gh` session: `gh auth token | docker login ghcr.io -u <your-github-user> --password-stdin`).
 
 One container with the full stack (UI + API + SMTP + CLI) — ideal for local/testing:
 
 ```bash
 docker run -d --name mailcollect -p 3000:3000 -p 1025:1025 -v mc-data:/data \
-  ghcr.io/mailcollect-dev/mailcollect-all:latest
+  mailcollect/mailcollect-all:latest
 open http://localhost:3000          # send test mail to port 1025
 ```
 
@@ -76,13 +76,13 @@ Monorepo: `backend/` (Fastify + Drizzle + node:sqlite), `app/` (Nuxt + Nuxt UI),
 
 ## Releases & images
 
-Three images publish automatically on every GitHub release:
+Multi-arch (`linux/amd64` + `linux/arm64`) images publish automatically on every GitHub release, to both `docker.io/mailcollect/…` and `ghcr.io/mailcollect-dev/…`:
 
 | Image | Contents |
 |---|---|
-| `ghcr.io/mailcollect-dev/mailcollect` | backend + CLI |
-| `ghcr.io/mailcollect-dev/mailcollect-app` | Nuxt UI (`MC_BACKEND_URL` for proxy mode) |
-| `ghcr.io/mailcollect-dev/mailcollect-all` | full dev/test stack in one container |
+| `mailcollect` | backend + CLI |
+| `mailcollect-app` | Nuxt UI (`MC_BACKEND_URL` for proxy mode) |
+| `mailcollect-all` | full dev/test stack in one container |
 
 ## Development
 
