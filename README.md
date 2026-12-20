@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/mailcollect-dev/mailcollect/actions/workflows/ci.yml/badge.svg)](https://github.com/mailcollect-dev/mailcollect/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/mailcollect-dev/mailcollect)](https://github.com/mailcollect-dev/mailcollect/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ![MailCollect inbox](docs/reports/docker-v1-compose-login.png)
 
@@ -101,3 +102,7 @@ Module status and verification evidence live in [docs/STATUS.json](docs/STATUS.j
 The shipped containers went through two full pentest rounds (OWASP-shaped matrix + white-hat source-assisted) with every finding fixed and re-verified — CORS deny-by-default, per-instance JWT secrets (no published defaults), SSRF/IMDS egress guard, WebSocket origin check, security headers on both layers, `--prod`-only runtime images, refresh-token replay kill, login/POP3 throttles. Methodology, evidence and residual risk: [docs/reports/pentest/](docs/reports/pentest/).
 
 Found a vulnerability? Please report it via a private security advisory on GitHub rather than a public issue.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
