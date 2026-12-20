@@ -23,25 +23,16 @@
 # MC_TRUST_PROXY=0 (the XFF split then must not be trusted — see
 # docs/DEPLOYMENT.md). Data story is identical to the backend image:
 # /data volume IS the database.
+#
+# Multi-arch note (v1.0.2): the Nuxt build runs natively on the build
+# platform ($BUILDPLATFORM) and its .output is architecture-neutral (pure JS;
+# its runtime externals carry no native binaries). The backend runs TS via
+# tsx (esbuild NATIVE binary inside), so its `--prod` install happens in the
+# RUNTIME stage on the target architecture — under QEMU on non-build arches,
+# which is fine (JS package manager, per-arch optional deps resolve natively).
 # =============================================================================
 
-# ---- stage 1: backend + cli install & sources (mirrors Dockerfile) ---------
-FROM --platform=$BUILDPLATFORM node:26-slim AS backend
-WORKDIR /app
-RUN npm install -g pnpm@12.15.0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY shared/package.json shared/
-COPY backend/package.json backend/
-COPY cli/package.json cli/
-COPY app/package.json app/
-COPY harness/package.json harness/
-RUN pnpm install --frozen-lockfile --prod \
-      --filter @mailcollect/backend... --filter @mailcollect/cli...
-COPY shared ./shared
-COPY cli ./cli
-COPY backend ./backend
-
-# ---- stage 2: Nuxt UI build -------------------------------------------------
+# ---- stage 1: Nuxt UI build --------------------------------------------------
 FROM --platform=$BUILDPLATFORM node:26-slim AS ui
 WORKDIR /app
 RUN npm install -g pnpm@12.15.0
@@ -64,15 +55,22 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
-# backend side (workspace store + trees, tsx runtime) — same layout as the
-# split backend image.
-COPY --from=backend --chown=node:node /app/node_modules /app/node_modules
-COPY --from=backend --chown=node:node /app/backend/node_modules /app/backend/node_modules
-COPY --from=backend --chown=node:node /app/cli/node_modules /app/cli/node_modules
-COPY --from=backend --chown=node:node /app/shared/node_modules /app/shared/node_modules
-COPY --from=backend --chown=node:node /app/shared /app/shared
-COPY --from=backend --chown=node:node /app/backend /app/backend
-COPY --from=backend --chown=node:node /app/cli /app/cli
+RUN npm install -g pnpm@12.15.0
+
+# backend side (workspace store + trees, tsx runtime) — installed HERE so the
+# native esbuild binary inside tsx matches the target architecture
+# (same rationale as the standalone backend image).
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY shared/package.json shared/
+COPY backend/package.json backend/
+COPY cli/package.json cli/
+COPY app/package.json app/
+COPY harness/package.json harness/
+RUN pnpm install --frozen-lockfile --prod \
+      --filter @mailcollect/backend... --filter @mailcollect/cli...
+COPY shared ./shared
+COPY cli ./cli
+COPY backend ./backend
 
 # UI side — only the self-contained Nitro bundle.
 COPY --from=ui --chown=node:node /app/app/.output /app/ui/.output
@@ -99,8 +97,11 @@ VOLUME ["/data"]
 EXPOSE 3000 8080 1025
 
 # Runtime needs ONLY the node binary: npm (and its vulnerable bundled
-# tar — 22 HIGH in trivy PT-06b) is stripped from the final stage.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# tar — 22 HIGH in trivy PT-06b) plus the pnpm toolchain are stripped after
+# the install — image tooling lives in build layers, containers run plain
+# `node`.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/pnpm \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/pnpm /usr/local/bin/pnpm.cmd /usr/local/bin/pnpx
 
 USER node
 

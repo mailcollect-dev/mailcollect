@@ -21,14 +21,28 @@
 # DEPENDENCY (not devDependency) precisely so the image install can be
 # `--prod` — pentest PT-06: the dev toolchain (vitest/vite/tinypool) was
 # riding into shipped images and showed up in CVE scans.
+#
+# Multi-arch note (v1.0.2): tsx embeds the esbuild NATIVE binary, so the
+# dependency install must happen on the TARGET platform — there is no
+# compile step to cross-compile, therefore a single stage installs
+# `--prod` deps + sources in the runtime image itself. On non-build
+# architectures that RUN executes under QEMU emulation (fine: pnpm is JS,
+# esbuild/tsx optional deps resolve to the correct @esbuild/linux-<arch>
+# package; nothing is compiled).
 # =============================================================================
 
-FROM --platform=$BUILDPLATFORM node:26-slim AS build
+FROM node:26-slim
 WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
 # Node 26 no longer bundles corepack (unshipped upstream) -> install the
 # pinned pnpm directly. No `packageManager` field in package.json (not
 # editable in this wave), so we pin the version that produced the lockfile
-# (host 12.15.0, lockfile v9.0).
+# (host 12.15.0, lockfile v9.0). pnpm is removed in the cleanup layer below.
 RUN npm install -g pnpm@12.15.0
 
 # Manifest layer first (dependency caching). ALL five workspace manifests are
@@ -49,27 +63,6 @@ RUN pnpm install --frozen-lockfile --prod \
 COPY shared ./shared
 COPY cli ./cli
 COPY backend ./backend
-
-# ---------------------------------------------------------------------------
-FROM node:26-slim
-WORKDIR /app/backend
-# curl-free image: HEALTHCHECK uses node's own fetch (PT-06 attack-surface trim).
-# debugging via docker exec). node:26-slim's `node` user (uid 1000) runs the
-# app — no root.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && apt-get upgrade -y \
-    && rm -rf /var/lib/apt/lists/*
-
-# pnpm workspace layout copied verbatim: the root .pnpm store plus the
-# per-package node_modules symlink trees (relative links, /app path stable).
-COPY --from=build --chown=node:node /app/node_modules /app/node_modules
-COPY --from=build --chown=node:node /app/backend/node_modules /app/backend/node_modules
-COPY --from=build --chown=node:node /app/cli/node_modules /app/cli/node_modules
-COPY --from=build --chown=node:node /app/shared/node_modules /app/shared/node_modules
-COPY --from=build --chown=node:node /app/shared /app/shared
-COPY --from=build --chown=node:node /app/backend /app/backend
-COPY --from=build --chown=node:node /app/cli /app/cli
 
 # The mailcollect CLI ships inside the container (PROJECT_NOTES: CLI Client —
 # `docker exec <ctn> mailcollect ...`). Thin wrapper instead of the package
@@ -97,9 +90,11 @@ VOLUME ["/data"]
 EXPOSE 8080 1025
 
 # Runtime needs ONLY the node binary: npm (and its vulnerable bundled
-# tar, 22 HIGH in trivy PT-06b) is stripped from the final stage — image
-# tooling lives in build stages, containers run plain `node`.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# tar, 22 HIGH in trivy PT-06b) plus the pnpm toolchain are stripped after
+# the install — image tooling lives in build layers, containers run plain
+# `node`.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/pnpm \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/pnpm /usr/local/bin/pnpm.cmd /usr/local/bin/pnpx
 
 USER node
 
