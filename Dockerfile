@@ -98,6 +98,10 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/pnpm \
 
 USER node
 
+# CMD resolves the bare `--import tsx` from cwd: the backend package's
+# node_modules (where pnpm links tsx) is /app/backend.
+WORKDIR /app/backend
+
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
