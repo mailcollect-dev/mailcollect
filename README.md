@@ -10,7 +10,7 @@
 
 ## Quickstart
 
-Images are published to **Docker Hub** (`mailcollect/*`, public — no login) and **GHCR** (`ghcr.io/mailcollect-dev/*`; pull with your `gh` session: `gh auth token | docker login ghcr.io -u <your-github-user> --password-stdin`).
+Images are published to **Docker Hub** (`mailcollect/*`, public — no login).
 
 One container with the full stack (UI + API + SMTP + CLI) — ideal for local/testing:
 
@@ -76,7 +76,7 @@ Monorepo: `backend/` (Fastify + Drizzle + node:sqlite), `app/` (Nuxt + Nuxt UI),
 
 ## Releases & images
 
-Multi-arch (`linux/amd64` + `linux/arm64`) images publish automatically on every GitHub release, to both `docker.io/mailcollect/…` and `ghcr.io/mailcollect-dev/…`:
+Multi-arch (`linux/amd64` + `linux/arm64`) images publish automatically on every GitHub release to `docker.io/mailcollect/…` (public):
 
 | Image | Contents |
 |---|---|

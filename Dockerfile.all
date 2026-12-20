@@ -10,7 +10,7 @@
 # through it too):
 #
 #   docker run -d --name mailcollect-dev -v mc-data:/data \
-#     -p 3000:3000 -p 1025:1025 ghcr.io/mailcollect-dev/mailcollect-all
+#     -p 3000:3000 -p 1025:1025 mailcollect/mailcollect-all
 #
 #   UI     -> http://localhost:3000
 #   API    -> http://localhost:3000/api/v1  (or :8080 if you also map it)

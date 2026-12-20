@@ -1,9 +1,8 @@
 name: Release
 
 # v1 artifacts: on every GitHub release, build and publish the three Docker
-# images (multi-arch: linux/amd64 + linux/arm64) to GHCR and Docker Hub,
-# tagged with the release tag + latest:
-#   ghcr.io/mailcollect-dev/{mailcollect,-app,-all}
+# images (multi-arch: linux/amd64 + linux/arm64) to Docker Hub, tagged with
+# the release tag + latest:
 #   docker.io/<DOCKERHUB_USERNAME>/{mailcollect,-app,-all}
 #     mailcollect        backend: API/WS/SMTP + CLI
 #     mailcollect-app    Nuxt UI, pairs via MC_BACKEND_URL
@@ -11,6 +10,8 @@ name: Release
 # Requires repo secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (access token
 # with read/write). Manual re-publish of the current ref's tags:
 #   gh workflow run release.yml
+# (GHCR publishing was retired 2026-12-20: Docker Hub only. The old
+# ghcr.io/mailcollect-dev/* packages are frozen at v1.0.2.)
 # CI (.github/workflows/ci.yml) already proves the tree green on push; this
 # workflow is build-and-publish only.
 
@@ -21,13 +22,9 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   PLATFORMS: linux/amd64,linux/arm64
-  BACKEND_IMAGE: ghcr.io/mailcollect-dev/mailcollect
-  APP_IMAGE: ghcr.io/mailcollect-dev/mailcollect-app
-  ALL_IMAGE: ghcr.io/mailcollect-dev/mailcollect-all
 
 jobs:
   images:
@@ -41,28 +38,12 @@ jobs:
 
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/login-action@v3
-        with:
           registry: docker.io
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Docker metadata (backend, GHCR)
+      - name: Docker metadata (backend)
         id: meta-backend
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.BACKEND_IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Docker metadata (backend, Docker Hub)
-        id: meta-backend-dh
         uses: docker/metadata-action@v5
         with:
           images: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/mailcollect
@@ -78,25 +59,13 @@ jobs:
           file: Dockerfile
           platforms: ${{ env.PLATFORMS }}
           push: true
-          tags: |
-            ${{ steps.meta-backend.outputs.tags }}
-            ${{ steps.meta-backend-dh.outputs.tags }}
+          tags: ${{ steps.meta-backend.outputs.tags }}
           labels: ${{ steps.meta-backend.outputs.labels }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
-      - name: Docker metadata (app, GHCR)
+      - name: Docker metadata (app)
         id: meta-app
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.APP_IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Docker metadata (app, Docker Hub)
-        id: meta-app-dh
         uses: docker/metadata-action@v5
         with:
           images: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/mailcollect-app
@@ -112,25 +81,13 @@ jobs:
           file: Dockerfile.app
           platforms: ${{ env.PLATFORMS }}
           push: true
-          tags: |
-            ${{ steps.meta-app.outputs.tags }}
-            ${{ steps.meta-app-dh.outputs.tags }}
+          tags: ${{ steps.meta-app.outputs.tags }}
           labels: ${{ steps.meta-app.outputs.labels }}
           cache-from: type=gha,scope=app
           cache-to: type=gha,scope=app,mode=max
 
-      - name: Docker metadata (all-in-one, GHCR)
+      - name: Docker metadata (all-in-one dev image)
         id: meta-all
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.ALL_IMAGE }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Docker metadata (all-in-one, Docker Hub)
-        id: meta-all-dh
         uses: docker/metadata-action@v5
         with:
           images: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/mailcollect-all
@@ -146,9 +103,7 @@ jobs:
           file: Dockerfile.all
           platforms: ${{ env.PLATFORMS }}
           push: true
-          tags: |
-            ${{ steps.meta-all.outputs.tags }}
-            ${{ steps.meta-all-dh.outputs.tags }}
+          tags: ${{ steps.meta-all.outputs.tags }}
           labels: ${{ steps.meta-all.outputs.labels }}
           cache-from: type=gha,scope=all
           cache-to: type=gha,scope=all,mode=max

@@ -24,12 +24,15 @@ bucketing.
 
 ## v1 Docker images (built on every GitHub release)
 
-The release workflow (.github/workflows/release.yml) publishes two GHCR images
-per release (tags: release semver + latest):
+The release workflow (.github/workflows/release.yml) publishes three
+multi-arch (amd64+arm64) Docker Hub images per release (tags: release
+semver + latest) — `mailcollect/mailcollect`, `mailcollect/mailcollect-app`,
+`mailcollect/mailcollect-all` (public, no login). The old
+`ghcr.io/mailcollect-dev/*` packages are frozen at v1.0.2.
 
-- `ghcr.io/mailcollect-dev/mailcollect` — backend: HTTP API + WS + SMTP
+- `mailcollect/mailcollect` — backend: HTTP API + WS + SMTP
   catcher, with the `mailcollect` CLI available via `docker exec`.
-- `ghcr.io/mailcollect-dev/mailcollect-app` — the Nuxt UI, pointed at the
+- `mailcollect/mailcollect-app` — the Nuxt UI, pointed at the
   backend with `MC_BACKEND_URL` (server-side passthrough; see
   docs/reports/app-backend/NOTES.md). Without that env it runs the in-memory
   demo mocks (eval only — nothing persists).
@@ -43,13 +46,13 @@ replicas only; the backend is a single-process product boundary.
 
 ## All-in-one dev container (single image, easiest local testing)
 
-`ghcr.io/mailcollect-dev/mailcollect-all` runs backend + UI in ONE container
+`mailcollect/mailcollect-all` runs backend + UI in ONE container
 (supervisor: docker/launch-all.mjs — either process dying stops the
 container; SIGTERM drains both). Dev/test convenience; production stays the
 split compose pair.
 
     docker run -d --name mailcollect-dev -v mc-data:/data \
-      -p 3000:3000 -p 1025:1025 ghcr.io/mailcollect-dev/mailcollect-all
+      -p 3000:3000 -p 1025:1025 mailcollect/mailcollect-all
 
 One HTTP origin: UI at :3000, API at :3000/api/v1 (bearer mc_ tokens work
 through the UI proxy too), SMTP catcher on :1025, first admin via the setup
