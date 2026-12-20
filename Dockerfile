@@ -65,11 +65,12 @@ COPY shared ./shared
 COPY cli ./cli
 COPY backend ./backend
 
-# Legal layer: Docker Hub + GHCR distribute *binaries*, and MIT's only real
-# condition is that the copyright/permission notice travels with every copy.
-# So the grant and the dependency notices ship inside the image, not just in
-# the (currently private) source repo: `docker exec <ctn> cat /app/LICENSE`.
-# Runtime deps also keep their own node_modules/<pkg>/LICENSE files here.
+# Legal layer: the published images ARE *binaries distributed to the world*,
+# and MIT's only real condition is that the copyright/permission notice travels
+# with every copy. So the grant and the dependency notices ship inside the
+# image, not just in the (currently private) source repo:
+# `docker exec <ctn> cat /app/LICENSE`. Runtime deps also keep their own
+# node_modules/<pkg>/LICENSE files here.
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
 
 # The mailcollect CLI ships inside the container (PROJECT_NOTES: CLI Client —
