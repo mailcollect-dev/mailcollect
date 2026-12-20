@@ -15,6 +15,9 @@
 docs/
 *.log
 *.md
+# Exception: the legal layer in all three Dockerfiles copies this file into the
+# image, and MIT's notice clause travels with the binaries we publish.
+!THIRD-PARTY-NOTICES.md
 .DS_Store
 Dockerfile
 docker-compose.yml

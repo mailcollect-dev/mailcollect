@@ -55,6 +55,9 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      # Notices must match the lockfile: the published images carry
+      # THIRD-PARTY-NOTICES.md, so a stale file is a shipping defect.
+      - run: pnpm run notices:check
       - run: pnpm -r typecheck
       # Runs backend (sqlite+pg vitest suites), cli, app (vitest) and harness
       # (run-all --mode mock; the Playwright web suite stays opt-in live-only).
@@ -75,6 +78,18 @@ jobs:
 
       - name: Build image
         run: docker build -t mailcollect:ci .
+
+      # MIT's notice clause travels with the binaries we publish, so the grant
+      # and the dependency notices must be inside the image — assert it here
+      # rather than discovering it in a downstream compliance review.
+      - name: License files shipped in the image
+        run: |
+          docker run --rm --entrypoint sh mailcollect:ci -c \
+            'test -s /app/LICENSE && test -s /app/THIRD-PARTY-NOTICES.md && \
+             head -1 /app/LICENSE && wc -l /app/THIRD-PARTY-NOTICES.md'
+          docker inspect mailcollect:ci \
+            --format '{{ index .Config.Labels "org.opencontainers.image.licenses" }}' \
+            | grep -qx MIT
 
       - name: Run container (named volume, same contract as the quickstart)
         run: |

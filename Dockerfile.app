@@ -42,6 +42,7 @@ RUN pnpm --filter @mailcollect/app exec nuxt build
 
 # ---------------------------------------------------------------------------
 FROM node:26-slim
+LABEL org.opencontainers.image.licenses="MIT"
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
@@ -49,6 +50,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build --chown=node:node /app/app/.output /app/.output
+
+# Legal layer (see the backend Dockerfile): the Nitro bundle carries no per-package
+# LICENSE files — the bundler inlined the code — so the MIT grant and the generated
+# third-party notices travel as files instead.
+COPY --chown=node:node LICENSE THIRD-PARTY-NOTICES.md /app/
 
 ENV HOST=0.0.0.0 \
     PORT=3000 \
