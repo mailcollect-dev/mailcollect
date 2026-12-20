@@ -103,6 +103,19 @@ The shipped containers went through two full pentest rounds (OWASP-shaped matrix
 
 Found a vulnerability? Please report it via a private security advisory on GitHub rather than a public issue.
 
-## License
+## License & notices
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Every published image also carries the grant and
+the full dependency notice list **inside the image** (`/app/LICENSE`,
+`/app/THIRD-PARTY-NOTICES.md`) and is labelled
+`org.opencontainers.image.licenses=MIT`: MIT's notice clause travels with the
+binaries, not only with a source tree.
+
+- Dual-license elections, required attributions and the copyleft audit:
+  [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)
+- Regenerate the notices after a dependency change: `pnpm run notices`
+  (CI fails on a stale file)
+- Contributions are DCO-signed (`git commit -s`) — [CONTRIBUTING.md](CONTRIBUTING.md)
+- The public surface today is the images; the source repository stays private
+  while v1 settles. That does not narrow the MIT grant — the corresponding
+  source for any published tag is available from the maintainer on request.

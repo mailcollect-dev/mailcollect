@@ -1,0 +1,107 @@
+# Third-party licensing — elections and audit trail
+
+MailCollect is MIT (`../LICENSE`). Every dependency below keeps **its own**
+license: nothing here is relicensed, and nothing here is copyleft in a way that
+can reach our code. The generated list of what ships is
+[`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md) (production graph of all
+workspaces, regenerated with `pnpm run notices`, CI-checked with
+`pnpm run notices:check`).
+
+**Decision (2026-12-20): stay MIT.** Reasons: it matches the license of the whole
+dependency tree, it is the norm for self-hosted dev tools, and it carries no
+administrative overhead. MIT's two costs are known and accepted: (1) no express
+patent grant to users, and (2) anyone may take the code and close-fork it.
+Revisit **before** accepting outside contributions — relicensing later requires
+every contributor's consent, and as of this writing the sole author of every
+commit owns the whole tree, so a switch (e.g. to Apache-2.0 for its patent
+grant) is currently a one-commit change. `CONTRIBUTING.md` requires DCO
+sign-off precisely so that boundary stays auditable.
+
+## License elections for dual-licensed dependencies
+
+Some packages offer a choice. We distribute under the permissive option; this is
+the record of that election (`SEE ../THIRD-PARTY-NOTICES.md` for the verbatim
+terms).
+
+| Package | Offered | Used | Why |
+|---|---|---|---|
+| `@zone-eu/mailsplit` (runtime, via `mailparser`) | MIT **or** EUPL-1.1+ | **MIT** | EUPL is share-alike and compatible-license-loaded; there is no reason to be presumed to have taken it |
+| `node-forge` (build-time, via `nitropack` → `listhen`) | BSD-3-Clause **or** GPL-2.0 | **BSD-3-Clause** | keep the GPL-2.0 option out of the distribution entirely |
+| `type-fest` (types only) | MIT **or** CC0-1.0 | **MIT** | no practical difference; recorded for completeness |
+| `@cloudflare/kv-asset-handler` | MIT **or** Apache-2.0 | **MIT** | transitive in the Nuxt toolchain; MIT avoids the Apache NOTICE bookkeeping for a build-time package |
+
+## Attribution that is required, not optional
+
+- **`caniuse-lite` — CC-BY-4.0.** Attribution required. It is a **build-time**
+  data set (browserslist/Vite pipeline): verified absent from the shipped
+  `app/.output` bundle, so no data set is redistributed in the images. Credit:
+  *browser data © caniuse contributors, CC-BY-4.0, https://github.com/Fyrd/caniuse-lite*.
+- **`vaul-vue@0.4.1`** (transitive of `@nuxt/ui`, in the app's **runtime** graph):
+  the npm tarball declares **no license field and ships no license file**. The
+  grant comes from the upstream repository, which is **MIT**:
+  https://github.com/unovue/vaul-vue (`LICENSE`). Recorded here so the gap never
+  has to be re-investigated; if we ever vendor or fork it, carry that MIT text.
+- **Apache-2.0 §4(d) NOTICE duty.** Apache-2.0 deps whose archive carries a
+  `NOTICE` file require its contents to be reproduced in a distributed work.
+  Found in: `playwright`/`playwright-core` (dev/test only — never in an image)
+  and `bare-path` (Nuxt build graph). Their texts are in
+  `THIRD-PARTY-NOTICES.md`; the runtime images do not execute that code.
+
+## Copyleft present, and why it stays out of the shipped artifact
+
+`lightningcss` and its platform binaries (`lightningcss-linux-x64-gnu`,
+`lightningcss-linux-arm64-musl`, …) are **MPL-2.0** — file-level copyleft. It is
+a **build-time** CSS transform in the Vite/Tailwind pipeline: verified that
+`app/.output` contains **no `.node` native binary at all** (`find app/.output
+-name '*.node'` → empty) and the only `lightningcss` strings in it are CSS
+custom-property names the transformer emits (`--lightningcss-light`), so no
+covered code is redistributed. It is never installed in the backend runtime
+images either (`pnpm install --frozen-lockfile --prod --filter
+@mailcollect/backend... --filter @mailcollect/cli...`). MPL's §3.3
+source-availability duty therefore attaches to nothing we distribute. If that
+ever changes (e.g. adopting lightningcss at runtime), keep those files
+unmodified or release them under MPL — and say so here.
+
+## Cross-platform completeness (the trap)
+
+A local install only contains **this host's** optional binaries, so a scan of
+`node_modules` alone misses what the `linux/amd64` + `linux/arm64` images
+install. Audit of the delta between `pnpm-lock.yaml` and the local store —
+**137 packages** (`@esbuild/*`, `@rollup/*`, `@rolldown/*`,
+`@tailwindcss/oxide-*`, `@node-rs/argon2-*`, `lightningcss-*`, `fsevents`):
+**127 MIT + 10 MPL-2.0** (the lightningcss native variants above). No copyleft
+other than that, and those 10 are build-time. Re-run this check with
+`node scripts/gen-notices.mjs` after any dependency change: the notices file
+lists the unresolved platform set explicitly.
+
+## What the images carry (verified)
+
+All three images (`mailcollect`, `mailcollect-app`, `mailcollect-all`) place
+`LICENSE` and `THIRD-PARTY-NOTICES.md` at `/app` and set
+`org.opencontainers.image.licenses=MIT`. The backend images additionally keep
+each runtime dependency's own `LICENSE` under
+`/app/node_modules/.pnpm/<pkg>/node_modules/<pkg>/LICENSE`; the UI image relies
+on the notices file because the Nitro bundle has no per-package license files
+left in it.
+
+```bash
+docker run --rm --entrypoint sh mailcollect/mailcollect-all:latest \
+  -c 'cat /app/LICENSE; wc -l /app/THIRD-PARTY-NOTICES.md'
+```
+
+## Things this project does **not** claim
+
+- No warranty of any kind: the dependency audit is a license audit, not a
+  security review — CVE scanning lives in `docs/reports/` (trivy).
+- Not a patent opinion. The one near-miss identified in the FTO pass
+  (Salesforce US 10,037,316, "selective capture of incoming email", expires
+  ~Dec 2035) does not read on this architecture: no multi-tenant mail server, no
+  one-shot capture request, no delivery of matched mail. Prior art predating its
+  filing: MailDev (repo created 2013-03-31), MailHog (2014-04-16). USPTO/WIPO
+  registers were not exhaustively searched; treat this as engineering due
+  diligence, not clearance.
+- Brand: "MailCollect" has **0 hits** as a trade mark in the EUIPO register
+  (control query "Mailchimp" returns 5). The name is descriptive, which cuts
+  both ways: hard to enforce against us, impossible for us to own. The
+  third-party module "MailCollect" in Open-Capture/MEM Courrier (FR, document
+  capture) is unrelated to this project and we do not reference it.
