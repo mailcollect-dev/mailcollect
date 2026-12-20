@@ -19,7 +19,7 @@
 # to the backend's /healthz in real-backend mode — always a meaningful signal.
 # =============================================================================
 
-FROM node:26-slim AS build
+FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
 RUN npm install -g pnpm@12.15.0
 

@@ -23,7 +23,7 @@
 # riding into shipped images and showed up in CVE scans.
 # =============================================================================
 
-FROM node:26-slim AS build
+FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
 # Node 26 no longer bundles corepack (unshipped upstream) -> install the
 # pinned pnpm directly. No `packageManager` field in package.json (not
