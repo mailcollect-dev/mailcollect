@@ -9,6 +9,8 @@
 
 ## Quickstart
 
+> **Note:** the GHCR images are currently **private** (the repo is private). Anyone with repo access pulls with their `gh` session: `gh auth token | docker login ghcr.io -u <your-github-user> --password-stdin` (fine-grained PATs cannot log in to GHCR; classic PATs with `read:packages` also work).
+
 One container with the full stack (UI + API + SMTP + CLI) — ideal for local/testing:
 
 ```bash
