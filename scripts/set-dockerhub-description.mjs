@@ -55,7 +55,7 @@ const routes = (repo) => [
   `https://hub.docker.com/v2/namespaces/${NAMESPACE}/repositories/${repo}/`,
 ]
 const patch = async (repo) => {
-  let lastErr = null
+  const errs = []
   for (const url of routes(repo)) {
     try {
       const res = await fetch(url, {
@@ -64,12 +64,12 @@ const patch = async (repo) => {
         body: payload,
       })
       if (res.ok) return { route: url, json: await res.json() }
-      lastErr = new Error(`${url} -> HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
+      errs.push(`${url} -> HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
     } catch (e) {
-      lastErr = e
+      errs.push(`${url} -> ${e.message}`)
     }
   }
-  throw lastErr ?? new Error('no route attempted')
+  throw new Error(errs.join(' | '))
 }
 const get = async (repo) => {
   const res = await fetch(`https://hub.docker.com/v2/repositories/${NAMESPACE}/${repo}/`)
