@@ -107,3 +107,13 @@ jobs:
           labels: ${{ steps.meta-all.outputs.labels }}
           cache-from: type=gha,scope=all
           cache-to: type=gha,scope=all,mode=max
+      # Terms where the binaries live: re-apply the MIT-licensing description to every
+      # Docker Hub repository so a puller sees the license before running a
+      # container. Non-fatal — a Hub API hiccup must not fail a release.
+      - name: Update Docker Hub repository descriptions
+        continue-on-error: true
+        env:
+          DOCKERHUB_NAMESPACE: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: node scripts/set-dockerhub-description.mjs

@@ -1,0 +1,1 @@
+Self-hosted, multi-user mail catcher — SMTP in, webmail/API/CLI out (MIT)
