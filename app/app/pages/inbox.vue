@@ -33,7 +33,12 @@ onMounted(() => {
 })
 function liveHandler(ev: WsEvent) {
   if (ev.type === 'message_ingested') {
-    msgs.onIngested()
+    // real-client behavior: insert arriving mail in place. Only defer to
+    // the "N new" pill when the reader has scrolled away from the top —
+    // inserting there would shift the list under their reading position.
+    if (msgs.listAtTop.value) void msgs.onIngested(ev.message)
+    else msgs.newCount.value += 1
+    void refreshFolders()
   } else if (ev.type === 'rule_changed') {
     void msgs.load()
     void refreshFolders()
@@ -268,10 +273,11 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
       <UButton
         v-if="msgs.newCount.value"
         size="xs" color="primary" variant="soft"
-        icon="i-lucide-sparkles"
-        :label="`${msgs.newCount.value} new — refresh`"
+        icon="i-lucide-arrow-up"
+        :label="`${msgs.newCount.value} new`"
+        data-testid="new-mail-pill"
         class="ml-auto"
-        @click="msgs.load(); refreshFolders()"
+        @click="msgs.requestScrollTop(); msgs.load(); refreshFolders()"
       />
       <UButton
         size="xs" variant="ghost" color="neutral" icon="i-lucide-key-round"

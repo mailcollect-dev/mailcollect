@@ -34,6 +34,12 @@ export function useMessages() {
   const error = useState<string>('msg-error', () => '')
   const total = useState<number>('msg-total', () => 0)
   const newCount = useState<number>('msg-new', () => 0)
+  // live-insert placement: the list container reports whether the user is
+  // at the top; we only auto-insert when they are, so rows never shift
+  // under a reader's scroll position. scrollTopRequest lets the inbox pill
+  // ask the list to jump back to the top.
+  const listAtTop = useState<boolean>('msg-list-at-top', () => true)
+  const scrollTopRequest = useState<number>('msg-scroll-top-req', () => 0)
 
   const { prefs } = usePrefs()
   const { archiveId, inboxId } = useFolders()
@@ -304,12 +310,51 @@ export function useMessages() {
     return items.value.map(m => m.id)
   })
 
-  function onIngested() {
-    newCount.value += 1
+  function matchesView(m: MessageSummary): boolean {
+    if (folder.value === 'starred') return m.starred
+    if (folder.value === 'inbox') return !!inboxId.value && m.folderIds.includes(inboxId.value)
+    if (folder.value === 'archive') return !!archiveId.value && m.folderIds.includes(archiveId.value)
+    return m.folderIds.includes(folder.value)
   }
+
+  /**
+   * Live ingest: a real mail client inserts arriving mail in place instead
+   * of asking the user to refresh. The push payloads (WS hub + /live/events
+   * ring) carry a PLACEHOLDER summary — per-user state is unknown at ingest,
+   * folderIds is empty — so we refetch the authoritative summary (which the
+   * API also enforces visibility on) before touching the list.
+   * Rules may have already moved/marked the message, hence the refetch.
+   */
+  async function onIngested(msg: MessageSummary): Promise<void> {
+    // search results are a query snapshot: live events must not mutate them
+    if (q.value) return
+    // The pushed payload is never authoritative: the real hub sends an
+    // ingest-time placeholder (empty folderIds — per-user state unknown),
+    // the mock echoes another user's folder context. The per-user summary
+    // comes from the API refetch, which also enforces visibility.
+    let m: MessageSummary
+    try {
+      m = await apiFetch<MessageSummary>(`/api/v1/messages/${msg.id}`)
+    } catch {
+      return // vanished or not visible to this user
+    }
+    // threaded view is a server-computed grouping we cannot safely splice
+    // with one row — silent reload (load() dedupes concurrent storms)
+    if (threading.value) {
+      await load()
+      return
+    }
+    if (!matchesView(m)) return
+    if (items.value.some(x => x.id === m.id)) return
+    items.value = [m, ...items.value]
+    total.value += 1
+  }
+
+  function requestScrollTop() { scrollTopRequest.value += 1 }
 
   return {
     folder, q, items, threads, loading, error, total, newCount, threading,
+    listAtTop, scrollTopRequest, requestScrollTop,
     load, findItem, orderedIds, onIngested,
     checkedIds, toggleChecked, clearChecked,
     localUpdate, toggleStar, setRead, archive, restoreFolders, restoreFoldersAll, moveToFolders, remove,

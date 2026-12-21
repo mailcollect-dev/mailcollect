@@ -2,9 +2,19 @@
 const props = defineProps<{ selectedId: string | null }>()
 const emit = defineEmits<{ (e: 'select', id: string): void; (e: 'star', id: string): void }>()
 
-const { items, threads, loading, error, total, threading, load, folder, q } = useMessages()
+const { items, threads, loading, error, total, threading, load, folder, q, listAtTop, scrollTopRequest } = useMessages()
 const { folders } = useFolders()
 const { user } = useSession()
+
+// live-insert placement: report when the reader is at the top of the list
+const listEl = ref<HTMLElement | null>(null)
+function onListScroll() {
+  const el = listEl.value
+  if (el) listAtTop.value = el.scrollTop <= 24
+}
+watch(scrollTopRequest, () => {
+  if (listEl.value) listEl.value.scrollTop = 0
+})
 
 const folderNames = computed(() => {
   const map: Record<string, string> = {}
@@ -55,7 +65,7 @@ function toggle(id: string) {
       </template>
     </EmptyState>
 
-    <div v-else class="overflow-y-auto" role="list">
+    <div v-else ref="listEl" class="overflow-y-auto" role="list" @scroll="onListScroll">
       <template v-if="threading">
         <ThreadRow
           v-for="t in threads"
