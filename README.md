@@ -118,6 +118,5 @@ binaries, not only with a source tree.
 - Regenerate the notices after a dependency change: `pnpm run notices`
   (CI fails on a stale file)
 - Contributions are DCO-signed (`git commit -s`) — [CONTRIBUTING.md](CONTRIBUTING.md)
-- The public surface today is the images; the source repository stays private
-  while v1 settles. That does not narrow the MIT grant — the corresponding
-  source for any published tag is available from the maintainer on request.
+- The source and the images are both public: every published image corresponds
+  to a tagged release of this repository, and both carry the same MIT grant.
