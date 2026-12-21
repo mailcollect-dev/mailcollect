@@ -45,14 +45,31 @@ if (!user || !token) {
 }
 const auth = 'Basic ' + Buffer.from(`${user}:${token}`).toString('base64')
 
-const put = async (repo) => {
-  const res = await fetch(`https://hub.docker.com/v2/repositories/${NAMESPACE}/${repo}/`, {
-    method: 'PUT',
-    headers: { Authorization: auth, 'Content-Type': 'application/json' },
-    body: payload,
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
-  return res.json()
+// Hub accepts PATCH (PUT on the legacy route now answers 405). Some tokens are
+// refused on the legacy /v2/repositories route but accepted on the newer
+// namespace-scoped one, so try both. A token needs repo write permission;
+// historically description writes also demanded the delete scope — if both
+// routes 403, regenerate the token with read+write+delete.
+const routes = (repo) => [
+  `https://hub.docker.com/v2/repositories/${NAMESPACE}/${repo}/`,
+  `https://hub.docker.com/v2/namespaces/${NAMESPACE}/repositories/${repo}/`,
+]
+const patch = async (repo) => {
+  let lastErr = null
+  for (const url of routes(repo)) {
+    try {
+      const res = await fetch(url, {
+        method: 'PATCH',
+        headers: { Authorization: auth, 'Content-Type': 'application/json' },
+        body: payload,
+      })
+      if (res.ok) return { route: url, json: await res.json() }
+      lastErr = new Error(`${url} -> HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
+    } catch (e) {
+      lastErr = e
+    }
+  }
+  throw lastErr ?? new Error('no route attempted')
 }
 const get = async (repo) => {
   const res = await fetch(`https://hub.docker.com/v2/repositories/${NAMESPACE}/${repo}/`)
@@ -63,7 +80,7 @@ const get = async (repo) => {
 let failed = 0
 for (const repo of REPOS) {
   try {
-    await put(repo)
+    await patch(repo)
     const back = await get(repo)
     const okShort = (back.description || '').trim() === short
     const okFull = (back.full_description || '').trim() === full
