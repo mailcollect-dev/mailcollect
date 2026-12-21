@@ -145,7 +145,20 @@ async function visitDetail(page, rec, id) {
     return pre && /Message-ID/i.test(pre.textContent ?? '')
   }, undefined, { timeout: 10_000 })
   rec.rawTabContainsMessageId = true
+  // regression guard: an octet-stream-ish raw fetch decoded as Blob renders
+  // as "[object Blob]" — the pre must contain real header text, not that.
+  rec.rawTabIsText = await page.evaluate(() => !(document.querySelector('pre')?.textContent ?? '').includes('[object Blob)'))
+  if (!rec.rawTabIsText) throw new Error('raw tab rendered "[object Blob]" — raw fetch decoded as Blob')
   await shot(page, rec, '-raw')
+  // headers tab: structured label + value rows (regression guard for the
+  // Headers view: labels are Header-Case, at least From/Subject present)
+  await page.click('button:has-text("Headers")')
+  await page.waitForSelector('[data-testid="headers-table"]', { timeout: 10_000 })
+  rec.headersTabLabels = await page.$$eval('[data-testid="header-name"]', els => els.map(e => e.textContent?.trim() ?? ''))
+  if (!rec.headersTabLabels.some(l => /^From$/.test(l)) || !rec.headersTabLabels.some(l => /^Subject$/.test(l))) {
+    throw new Error(`headers tab missing From/Subject labels: ${JSON.stringify(rec.headersTabLabels.slice(0, 8))}`)
+  }
+  await shot(page, rec, '-headers')
   // Let in-flight API fetches settle before the NEXT goto — otherwise the
   // navigation itself aborts them and they get counted as failed requests.
   await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
