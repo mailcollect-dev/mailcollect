@@ -18,6 +18,41 @@ env:
 
 jobs:
   # =========================================================================
+  # job 0 — provenance gate. Every commit must be DCO-signed (see
+  # CONTRIBUTING.md): the project's ability to make a licensing claim on this
+  # tree depends on knowing that each contributor was entitled to contribute it.
+  # =========================================================================
+  dco:
+    name: commits are DCO-signed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check Signed-off-by trailers
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_FROM: ${{ github.event.before }}
+        run: |
+          if [ -n "$PR_BASE" ]; then
+            range="$PR_BASE..HEAD"
+          elif [ -n "$PUSH_FROM" ] && [ "$PUSH_FROM" != "0000000000000000000000000000000000000000" ]; then
+            range="$PUSH_FROM..HEAD"
+          else
+            range='-10'   # new branch / force push: audit what we have
+          fi
+          missing=0
+          for c in $(git log --no-merges --format='%H' "$range"); do
+            if ! git show -s --format=%B "$c" | grep -q '^Signed-off-by:'; then
+              echo "::error file=$c::commit $(git log -1 --format='%h %s' "$c") has no Signed-off-by trailer — amend with: git commit --amend -s (or rebase with --signoff)"
+              missing=$((missing + 1))
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+          echo "all commits in range carry Signed-off-by"
+
+  # =========================================================================
   # job 1 — workspace typecheck + ALL tests (SQLite suites always; the PG
   # suite self-skips with a warning unless MC_TEST_PG_URL is set, so the
   # service container below is not optional decoration).
@@ -55,8 +90,9 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      # Notices must match the lockfile: the published images carry
-      # THIRD-PARTY-NOTICES.md, so a stale file is a shipping defect.
+      # Legal gate: every production package in pnpm-lock.yaml must be accounted
+      # for in THIRD-PARTY-NOTICES.md, which the published images carry. A stale
+      # notices file is a shipping defect, not a documentation nit.
       - run: pnpm run notices:check
       - run: pnpm -r typecheck
       # Runs backend (sqlite+pg vitest suites), cli, app (vitest) and harness
