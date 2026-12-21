@@ -43,7 +43,19 @@ if (!user || !token) {
   console.error('DOCKERHUB_USERNAME / DOCKERHUB_TOKEN not set — cannot update the listings')
   process.exit(1)
 }
-const auth = 'Basic ' + Buffer.from(`${user}:${token}`).toString('base64')
+// Hub's description PATCH has shifted accepted auth over the years: Basic
+// user:PAT, Bearer PAT, and a JWT from /v2/users/login. Try each; stop at the
+// first that works. (Login with a PAT is historically rejected, but cheap to
+// attempt and some tokens now exchange fine.)
+const authCandidates = [`Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`, `Bearer ${token}`]
+try {
+  const res = await fetch('https://hub.docker.com/v2/users/login/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: user, password: token }),
+  })
+  if (res.ok) authCandidates.unshift(`JWT ${(await res.json()).token}`)
+} catch { /* login probe best-effort */ }
 
 // Hub accepts PATCH (PUT on the legacy route now answers 405). Some tokens are
 // refused on the legacy /v2/repositories route but accepted on the newer
@@ -56,17 +68,20 @@ const routes = (repo) => [
 ]
 const patch = async (repo) => {
   const errs = []
-  for (const url of routes(repo)) {
-    try {
-      const res = await fetch(url, {
-        method: 'PATCH',
-        headers: { Authorization: auth, 'Content-Type': 'application/json' },
-        body: payload,
-      })
-      if (res.ok) return { route: url, json: await res.json() }
-      errs.push(`${url} -> HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`)
-    } catch (e) {
-      errs.push(`${url} -> ${e.message}`)
+  for (const auth of authCandidates) {
+    const kind = auth.split(' ')[0]
+    for (const url of routes(repo)) {
+      try {
+        const res = await fetch(url, {
+          method: 'PATCH',
+          headers: { Authorization: auth, 'Content-Type': 'application/json' },
+          body: payload,
+        })
+        if (res.ok) return { route: url, auth: kind, json: await res.json() }
+        errs.push(`${kind} ${url} -> HTTP ${res.status}: ${(await res.text()).slice(0, 120)}`)
+      } catch (e) {
+        errs.push(`${kind} ${url} -> ${e.message}`)
+      }
     }
   }
   throw new Error(errs.join(' | '))
@@ -80,11 +95,11 @@ const get = async (repo) => {
 let failed = 0
 for (const repo of REPOS) {
   try {
-    await patch(repo)
+    const written = await patch(repo)
     const back = await get(repo)
     const okShort = (back.description || '').trim() === short
     const okFull = (back.full_description || '').trim() === full
-    console.log(`${NAMESPACE}/${repo}: ${okShort && okFull ? 'description verified on Hub' : 'WRITTEN BUT VERIFICATION MISMATCH'}` +
+    console.log(`${NAMESPACE}/${repo} [${written.auth} @ ${new URL(written.route).pathname}]: ${okShort && okFull ? 'description verified on Hub' : 'WRITTEN BUT VERIFICATION MISMATCH'}` +
       ` (summary=${back.description?.length ?? 0}, body=${back.full_description?.length ?? 0})`)
     if (!okShort || !okFull) failed++
   } catch (e) {
