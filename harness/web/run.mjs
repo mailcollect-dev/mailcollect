@@ -193,6 +193,22 @@ async function main() {
         const rowSel = 'span.text-sm.truncate'
         await page.waitForSelector(rowSel, { timeout: NAV_TIMEOUT })
         rec.messageRows = await page.locator(rowSel).count()
+        // batch-delete affordance: select two rows -> toolbar shows count +
+        // Delete; confirm modal opens and cancels without deleting anything.
+        const checks = page.locator('button[aria-label^="Select"]')
+        await checks.nth(0).click()
+        await checks.nth(1).click()
+        await page.waitForSelector('[data-testid="selection-count"]', { timeout: 5_000 })
+        rec.batchCountText = (await page.locator('[data-testid="selection-count"]').textContent() ?? '').trim()
+        await page.click('[data-testid="inbox-delete-apply"]')
+        await page.waitForSelector('[data-testid="confirm-batch-delete"]', { timeout: 5_000 })
+        await shot(page, rec, '-batch-delete')
+        await page.click('button:has-text("Cancel")')
+        await page.waitForSelector('[data-testid="confirm-batch-delete"]', { state: 'detached', timeout: 5_000 })
+        const rowsAfterCancel = await page.locator(rowSel).count()
+        if (rowsAfterCancel !== rec.messageRows) {
+          throw new Error(`batch-delete modal cancelled but row count changed ${rec.messageRows} -> ${rowsAfterCancel}`)
+        }
         await shot(page, rec)
         await checkOverflow(page, rec)
         await page.close()

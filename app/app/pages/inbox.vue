@@ -170,6 +170,21 @@ function targetLabel(ids: string[]): string {
   return `${ids.length} folders`
 }
 
+const deleteOpen = ref(false)
+const deletingBatch = ref(false)
+async function deleteChecked() {
+  const ids = [...msgs.checkedIds.value]
+  if (!ids.length) return
+  deleteOpen.value = false
+  deletingBatch.value = true
+  msgs.clearChecked()
+  const { ok, failed } = await msgs.removeMany(ids)
+  deletingBatch.value = false
+  if (ok) toast.add({ title: `${ok} message${ok === 1 ? '' : 's'} deleted`, color: 'success' })
+  if (failed) toast.add({ title: `${failed} delete${failed === 1 ? '' : 's'} failed`, description: 'Some messages could not be deleted.', color: 'error' })
+  void refreshFolders()
+}
+
 async function moveChecked() {
   const ids = [...msgs.checkedIds.value]
   const targets = [...moveSel.value]
@@ -265,6 +280,14 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
           @click="moveChecked"
         />
         <UButton
+          size="xs" color="error" variant="soft"
+          icon="i-lucide-trash-2"
+          label="Delete"
+          data-testid="inbox-delete-apply"
+          title="Delete selected messages from your mailbox"
+          @click="deleteOpen = true"
+        />
+        <UButton
           size="xs" variant="ghost" color="neutral"
           label="Clear"
           @click="msgs.clearChecked()"
@@ -318,4 +341,16 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
   </div>
 
   <ShortcutsOverlay />
+    <UModal v-model:open="deleteOpen" :title="`Delete ${checkedCount} message${checkedCount === 1 ? '' : 's'}?`">
+      <template #body>
+        <p class="text-sm text-muted">Removes {{ checkedCount }} message{{ checkedCount === 1 ? '' : 's' }} from your mailbox only (other users keep theirs). This cannot be undone.</p>
+      </template>
+      <template #footer>
+        <div class="flex justify-end gap-2 w-full">
+          <UButton color="neutral" variant="ghost" @click="deleteOpen = false">Cancel</UButton>
+          <UButton color="error" icon="i-lucide-trash-2" :loading="deletingBatch" data-testid="confirm-batch-delete" @click="deleteChecked">Delete</UButton>
+        </div>
+      </template>
+    </UModal>
+
 </template>

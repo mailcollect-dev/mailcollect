@@ -296,12 +296,25 @@ export function useMessages() {
     threads.value = threads.value
       .map(t => ({ ...t, messages: t.messages.filter(m => m.id !== id) }))
       .filter(t => t.messages.length > 0)
+    total.value = Math.max(0, total.value - 1)
     try {
       await apiFetch<MessageSummary>(`/api/v1/messages/${id}`, { method: 'DELETE' })
     } catch (e) {
       await load()
       throw new Error(errMessage(e))
     }
+  }
+
+  /**
+   * Batch delete (per-user soft deletion on the API — there is no bulk
+   * endpoint; N is bounded by the page size). Optimistic like remove();
+   * returns { ok, failed } so the caller can toast precisely.
+   */
+  async function removeMany(ids: string[]): Promise<{ ok: number; failed: number }> {
+    if (!ids.length) return { ok: 0, failed: 0 }
+    const results = await Promise.allSettled(ids.map(id => remove(id)))
+    const failed = results.filter(r => r.status === 'rejected').length
+    return { ok: ids.length - failed, failed }
   }
 
   /** ordered target ids for j/k navigation (threads resolve to newest msg) */
@@ -357,6 +370,6 @@ export function useMessages() {
     listAtTop, scrollTopRequest, requestScrollTop,
     load, findItem, orderedIds, onIngested,
     checkedIds, toggleChecked, clearChecked,
-    localUpdate, toggleStar, setRead, archive, restoreFolders, restoreFoldersAll, moveToFolders, remove,
+    localUpdate, toggleStar, setRead, archive, restoreFolders, restoreFoldersAll, moveToFolders, remove, removeMany,
   }
 }
