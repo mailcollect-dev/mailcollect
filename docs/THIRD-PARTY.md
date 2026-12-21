@@ -3,9 +3,15 @@
 MailCollect is MIT (`../LICENSE`). Every dependency below keeps **its own**
 license: nothing here is relicensed, and nothing here is copyleft in a way that
 can reach our code. The generated list of what ships is
-[`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md) (production graph of all
-workspaces, regenerated with `pnpm run notices`, CI-checked with
-`pnpm run notices:check`).
+[`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md): **853 packages** under
+16 distinct license terms, derived from the production graph in
+`pnpm-lock.yaml` for the workspaces that ship (`shared`, `backend`, `cli`,
+`app`; the Playwright `harness` workspace is a test driver and is never
+distributed). Regenerate with `pnpm run notices`, CI enforces it with
+`pnpm run notices:check` — which asserts that **every** production package
+appears in the file under a license id (and that nothing stale remains), rather
+than comparing rendered bytes, because which package's license *text* is readable
+from a local store depends on the OS.
 
 **Decision (2026-12-20): stay MIT.** Reasons: it matches the license of the whole
 dependency tree, it is the norm for self-hosted dev tools, and it carries no
@@ -41,11 +47,14 @@ terms).
   grant comes from the upstream repository, which is **MIT**:
   https://github.com/unovue/vaul-vue (`LICENSE`). Recorded here so the gap never
   has to be re-investigated; if we ever vendor or fork it, carry that MIT text.
-- **Apache-2.0 §4(d) NOTICE duty.** Apache-2.0 deps whose archive carries a
-  `NOTICE` file require its contents to be reproduced in a distributed work.
-  Found in: `playwright`/`playwright-core` (dev/test only — never in an image)
-  and `bare-path` (Nuxt build graph). Their texts are in
-  `THIRD-PARTY-NOTICES.md`; the runtime images do not execute that code.
+- **Apache-2.0 §4(d) NOTICE duty.** An Apache-2.0 dep whose archive carries a
+  `NOTICE` file requires its contents to be reproduced in a distributed work. In
+  the shipped production graph that is exactly one component — `bare-path@3.1.3`
+  (Nuxt build graph) — and its NOTICE is reproduced verbatim in the
+  `Apache-2.0 §4(d) notices` section of `THIRD-PARTY-NOTICES.md`, which the
+  images carry at `/app`. (`playwright` also ships a NOTICE; it belongs to the
+  test-only `harness` workspace and is in no image, so it is out of scope of the
+  notices file.)
 
 ## Copyleft present, and why it stays out of the shipped artifact
 
@@ -66,13 +75,17 @@ unmodified or release them under MPL — and say so here.
 
 A local install only contains **this host's** optional binaries, so a scan of
 `node_modules` alone misses what the `linux/amd64` + `linux/arm64` images
-install. Audit of the delta between `pnpm-lock.yaml` and the local store —
-**137 packages** (`@esbuild/*`, `@rollup/*`, `@rolldown/*`,
-`@tailwindcss/oxide-*`, `@node-rs/argon2-*`, `lightningcss-*`, `fsevents`):
-**127 MIT + 10 MPL-2.0** (the lightningcss native variants above). No copyleft
-other than that, and those 10 are build-time. Re-run this check with
-`node scripts/gen-notices.mjs` after any dependency change: the notices file
-lists the unresolved platform set explicitly.
+install — and a generator that reads the local install produces a different file
+per OS. So the graph is read from **`pnpm-lock.yaml`** (`importers` +
+`snapshots`), which is byte-identical on every host and lists every optional
+platform variant. The delta on this Windows host is **137 packages**
+(`@esbuild/*`, `@rollup/*`, `@rolldown/*`, `@tailwindcss/oxide-*`,
+`@node-rs/argon2-*`, `lightningcss-*`, `fsevents`); their declared licenses live
+in [`scripts/license-cache.json`](../scripts/license-cache.json), built from npm
+registry metadata: **127 MIT + 10 MPL-2.0** (the lightningcss native variants
+above). No copyleft other than that, and those 10 are build-time. After a
+dependency change, `pnpm run notices` refreshes both the file and that cache;
+`notices:check` fails if any production package is unaccounted for.
 
 ## What the images carry (verified)
 
