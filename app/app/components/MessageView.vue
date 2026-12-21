@@ -4,7 +4,7 @@ const emit = defineEmits<{ (e: 'deleted'): void; (e: 'archived'): void }>()
 
 import type { MessageDetail } from '@mailcollect/shared'
 import type { MessageTab } from '#shared/types'
-import { formatFullDate, formatSize, displayName } from '#shared/utils/format'
+import { formatFullDate, formatSize, displayName, headersToText, headerCase } from '#shared/utils/format'
 
 const msgs = useMessages()
 const { refresh: refreshFolders, moveDestinations } = useFolders()
@@ -49,17 +49,27 @@ onMounted(() => void loadMessage(props.id))
 const tabDefs: Array<{ id: MessageTab; label: string; icon: string }> = [
   { id: 'html', label: 'HTML', icon: 'i-lucide-globe' },
   { id: 'text', label: 'Text', icon: 'i-lucide-file-text' },
+  { id: 'headers', label: 'Headers', icon: 'i-lucide-mail-check' },
   { id: 'raw', label: 'Raw MIME', icon: 'i-lucide-scroll' },
 ]
 
 async function ensureRaw() {
   if (raw.value || !detail.value) return
   try {
-    raw.value = await apiFetch<string>(`/api/v1/messages/${detail.value.id}/raw`)
+    // responseType:'text' — the backend serves the .eml as
+    // application/octet-stream (the app proxy forwards it verbatim), and
+    // without an explicit type ofetch hands back a Blob that renders as
+    // "[object Blob]".
+    raw.value = await apiFetch<string>(`/api/v1/messages/${detail.value.id}/raw`, { responseType: 'text' })
   } catch (e) {
     raw.value = `— failed to load raw source: ${errMessage(e)}`
   }
 }
+
+// Headers tab: label + value rows straight from the API's structured
+// detail.headers (parsed header set, in original order).
+const headerRows = computed(() => detail.value?.headers ?? [])
+const headersText = computed(() => headersToText(headerRows.value))
 
 function pickTab(tab: MessageTab) {
   activeTab.value = tab
@@ -295,6 +305,19 @@ async function markUnread() {
           </div>
           <pre v-if="detail.textBody" class="whitespace-pre-wrap break-words font-mono text-sm leading-6">{{ detail.textBody }}</pre>
           <EmptyState v-else icon="i-lucide-file-x" color="neutral" title="No plain-text part" description="This message has no text/plain body part." class="py-10" />
+        </div>
+
+        <div v-else-if="activeTab === 'headers'">
+          <div class="flex justify-end mb-2">
+            <UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :disabled="!headerRows.length" data-testid="copy-headers" @click="copyText(headersText, 'Headers')">Copy</UButton>
+          </div>
+          <dl v-if="headerRows.length" class="divide-y divide-default border border-default rounded-lg overflow-hidden" data-testid="headers-table">
+            <div v-for="(h, i) in headerRows" :key="`${h.name}-${i}`" class="grid grid-cols-[9.5rem_1fr] sm:grid-cols-[13rem_1fr] gap-2 px-3 py-2 even:bg-elevated/40">
+              <dt class="text-xs font-semibold text-dimmed break-words" data-testid="header-name">{{ headerCase(h.name) }}</dt>
+              <dd class="text-xs font-mono whitespace-pre-wrap break-words leading-5">{{ h.value }}</dd>
+            </div>
+          </dl>
+          <EmptyState v-else icon="i-lucide-file-x" color="neutral" title="No parsed headers" description="No headers were recovered from this message." class="py-10" />
         </div>
 
         <div v-else>

@@ -80,3 +80,21 @@ export function initials(address: string): string {
   if (parts.length >= 2) return ((first[0] ?? '') + (second[0] ?? '')).toUpperCase()
   return name.slice(0, 2).toUpperCase()
 }
+
+// Headers tab copy helper: structured header rows -> "Name: value" lines.
+// CRLF to match what pasting back into an .eml-ish context expects.
+export function headersToText(rows: Array<{ name: string; value: string }>): string {
+  return rows.map(h => `${h.name}: ${h.value}`).join('\r\n')
+}
+
+// Header labels arrive lowercased from the parser; render them in RFC-ish
+// Header-Case with common acronyms uppercased (Message-ID, MIME-Version).
+const HEADER_ACRONYMS = new Set(['id', 'mime', 'spf', 'ip', 'url', 'smtp', 'imap', 'pop3', 'dkim', 'smtpip'])
+export function headerCase(name: string): string {
+  return name.split('-').map(word => {
+    if (!word) return word
+    const lower = word.toLowerCase()
+    if (HEADER_ACRONYMS.has(lower)) return lower.toUpperCase()
+    return lower.charAt(0).toUpperCase() + lower.slice(1)
+  }).join('-')
+}

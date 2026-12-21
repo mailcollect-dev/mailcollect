@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatRelative, formatSize, displayName, initials } from '../shared/utils/format'
+import { formatDate, formatRelative, formatSize, displayName, initials, headersToText, headerCase } from '../shared/utils/format'
 
 const NOW = new Date('2026-12-14T12:00:00Z')
 
@@ -52,5 +52,28 @@ describe('address helpers', () => {
   it('builds initials', () => {
     expect(initials('"Bob Okafor" <bob@x.io>')).toBe('BO')
     expect(initials('alice@x.io')).toBe('AL')
+  })
+})
+
+describe('headersToText', () => {
+  it('renders Name: value lines joined with CRLF', () => {
+    expect(headersToText([
+      { name: 'From', value: 'a@b.example' },
+      { name: 'Subject', value: 'hi there' },
+    ])).toBe('From: a@b.example\r\nSubject: hi there')
+  })
+  it('empty list -> empty string', () => {
+    expect(headersToText([])).toBe('')
+  })
+})
+
+describe('headerCase', () => {
+  it('title-cases hyphenated header names', () => {
+    expect(headerCase('x-custom-header')).toBe('X-Custom-Header')
+    expect(headerCase('content-type')).toBe('Content-Type')
+  })
+  it('uppercases known acronyms', () => {
+    expect(headerCase('message-id')).toBe('Message-ID')
+    expect(headerCase('mime-version')).toBe('MIME-Version')
   })
 })

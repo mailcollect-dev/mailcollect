@@ -19,6 +19,10 @@ export interface ApiInit {
   query?: Record<string, unknown>
   /** perf: allow callers (e.g. superseded search loads) to abort the request */
   signal?: AbortSignal
+  /** byte-ish endpoints (raw .eml is served application/octet-stream by the
+   *  backend and the proxy forwards that verbatim): force text decoding so
+   *  ofetch never hands back a Blob (rendered as "[object Blob]") */
+  responseType?: 'text' | 'json' | 'blob' | 'arrayBuffer'
   /** internal: set after one silent-refresh retry so a 401 can never loop */
   _retried?: boolean
 }
@@ -91,6 +95,7 @@ export async function apiFetch<T>(url: string, init: ApiInit = {}): Promise<T> {
   try {
     return await fetcher<T>(url, {
       method: init.method ?? 'GET',
+      ...(init.responseType ? { responseType: init.responseType } : {}),
       ...(init.body !== undefined ? { body: init.body } : {}),
       ...(init.query ? { query: init.query } : {}),
       ...(init.signal ? { signal: init.signal } : {}),
