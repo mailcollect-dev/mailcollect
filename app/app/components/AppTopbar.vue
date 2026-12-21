@@ -53,7 +53,7 @@ function cycleMode() {
   <header class="sticky top-0 z-30 flex items-center gap-2 h-14 px-3 md:px-4 border-b border-default bg-default/80 backdrop-blur">
     <UButton icon="i-lucide-menu" color="neutral" variant="ghost" class="lg:hidden" aria-label="Open mailbox menu" @click="emit('openMenu')" />
     <NuxtLink to="/inbox" class="flex items-center gap-2 font-semibold tracking-tight shrink-0">
-      <UIcon name="i-lucide-inbox" class="size-5 text-primary" />
+      <BrandMark :size="22" />
       <span class="hidden sm:inline">MailCollect</span>
     </NuxtLink>
 

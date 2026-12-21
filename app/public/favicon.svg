@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .sq { fill: #0d1017; stroke: #2de2a0; stroke-width: 3; }
+    .flap { stroke: #2de2a0; }
+    .tray { stroke: #5b6577; }
+    @media (prefers-color-scheme: light) {
+      .sq { fill: #ffffff; stroke: #d7dce4; }
+      .flap { stroke: #0b8f5e; }
+      .tray { stroke: #3c4757; }
+    }
+  </style>
+  <rect class="sq" x="4" y="4" width="56" height="56" rx="13"/>
+  <path class="flap" d="M16 23 L32 36 L48 23" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="tray" d="M16 23 L16 44 L48 44 L48 23" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

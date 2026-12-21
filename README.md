@@ -1,5 +1,7 @@
 # MailCollect
 
+<img src="docs/assets/brand/logo-horizontal-light-800.png" alt="MailCollect" width="360">
+
 **Self-hosted, multi-user mail catcher.** SMTP in → webmail, admin console, CLI, rules, webhooks out. Mailpit-class ergonomics for local/dev testing, with real accounts, visibility rules, retention and audit when you need it to behave like a mail system.
 
 [![CI](https://github.com/mailcollect-dev/mailcollect/actions/workflows/ci.yml/badge.svg)](https://github.com/mailcollect-dev/mailcollect/actions/workflows/ci.yml)
