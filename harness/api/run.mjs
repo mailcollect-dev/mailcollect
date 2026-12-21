@@ -3,7 +3,7 @@
 // @mailcollect/shared (never redefined here). argv:
 //   --base-url <url>   required (stub in mock mode, real backend in live mode)
 //   --out <dir>        where api.json lands
-//   [--perf]           10k-message perf budget probe (p95 list/search < 150ms)
+//   [--perf]           10k-message perf budget probe (p95 list/search < budget,
 //   [--admin-token t]  [--user-token t]
 import { writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -21,6 +21,15 @@ const OUT = arg('out', '.')
 const ADMIN_TOKEN = arg('admin-token', 'mc_fixture_admin')
 const USER_TOKEN = arg('user-token', 'mc_fixture_user')
 const PERF = argv.includes('--perf')
+// Perf contract against 10k stored messages. The default IS the product
+// guarantee; MC_PERF_P95_BUDGET_MS exists so an environment with weaker
+// hardware (a shared CI runner) can state its allowance out loud instead of
+// letting the gate go red on noise or get quietly deleted. The number in the
+// report is always measured against the budget in force.
+const PERF_P95_BUDGET_MS_DEFAULT = 150
+// 60 mixed list/search requests: p95 of 30 samples was the 2nd-worst sample,
+// i.e. one cold request decided the verdict.
+const PERF_SAMPLES = 60
 
 const results = []
 async function check(name, fn) {
@@ -384,9 +393,18 @@ async function main() {
       assert(r.res.status === 200, `seed status ${r.res.status}`)
       assert(r.json?.seeded >= 10000, `seeded ${r.json?.seeded}`)
     })
-    await check('perf: list/search p95 < 150ms with 10k+ messages', async () => {
+    const budget = Number(process.env.MC_PERF_P95_BUDGET_MS || PERF_P95_BUDGET_MS_DEFAULT)
+    await check(`perf: list/search p95 < ${budget}ms with 10k+ messages`, async () => {
+      // Warmup first: the first requests after seeding pay JIT warm-up and cold
+      // SQLite page cache, which is noise about the process, not about the query
+      // plan. Without this a shared CI runner reports a p95 tens of percent
+      // above the same build on a dev machine.
+      for (let i = 0; i < 5; i++) {
+        const r = await req('GET', `/api/v1/messages?limit=50&read=all`, { token: ADMIN_TOKEN })
+        assert(r.res.status === 200, `warmup status ${r.res.status}`)
+      }
       const samples = []
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < PERF_SAMPLES; i++) {
         const route = i % 2 === 0
           ? `/api/v1/messages?limit=50&read=${['all', 'read', 'unread'][i % 3]}`
           : `/api/v1/search?q=${encodeURIComponent('capture ' + (i % 900))}`
@@ -401,7 +419,7 @@ async function main() {
       const total = (await req('GET', '/api/v1/messages?limit=1', { token: ADMIN_TOKEN })).json.total
       assert(total >= 10000, `store should hold >=10000 messages, has ${total}`)
       console.log(`        perf p95=${p95.toFixed(1)}ms max=${samples.at(-1).toFixed(1)}ms over ${samples.length} mixed requests`)
-      assert(p95 < 150, `p95 ${p95.toFixed(1)}ms exceeds 150ms budget`)
+      assert(p95 < budget, `p95 ${p95.toFixed(1)}ms exceeds ${budget}ms budget`)
     })
   }
 
