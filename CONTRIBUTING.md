@@ -26,6 +26,8 @@ it that way for outside contributions by keeping provenance explicit.
 
 - One logical change per commit; Conventional Commits (`fix(backend): …`,
   `feat(cli): …`, `docs: …`).
+- Releases follow GitLab flow with release branches and a changelog entry per
+  release — see [`docs/RELEASE-FLOW.md`](docs/RELEASE-FLOW.md).
 - Run the gates locally before pushing:
   ```bash
   pnpm install
