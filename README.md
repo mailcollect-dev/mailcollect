@@ -5,6 +5,7 @@
 **Self-hosted, multi-user mail catcher.** SMTP in → webmail, admin console, CLI, rules, webhooks out. Mailpit-class ergonomics for local/dev testing, with real accounts, visibility rules, retention and audit when you need it to behave like a mail system.
 
 [![CI](https://github.com/mailcollect-dev/mailcollect/actions/workflows/ci.yml/badge.svg)](https://github.com/mailcollect-dev/mailcollect/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/badge/Website-mailcollect.dev-blue)](https://mailcollect.dev)
 [![Release](https://img.shields.io/github/v/release/mailcollect-dev/mailcollect)](https://github.com/mailcollect-dev/mailcollect/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
