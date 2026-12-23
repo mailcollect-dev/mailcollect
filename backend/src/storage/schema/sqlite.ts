@@ -2,7 +2,7 @@
 // Timestamps are TEXT ISO-8601 UTC in both engines (ARCHITECTURE §2: "UTC ISO-8601
 // everywhere ... DB"), which keeps ordering/comparison identical across dialects.
 import { sql } from 'drizzle-orm'
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -221,8 +221,32 @@ export const files = sqliteTable('files', {
   index('files_sha_idx').on(t.sha256),
 ])
 
+// feat/imap-server: IMAP mailbox metadata + per-folder UID map (migration 0005).
+export const imapMailboxes = sqliteTable('imap_mailboxes', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  folderId: text('folder_id').notNull().references(() => folders.id, { onDelete: 'cascade' }),
+  uidvalidity: integer('uidvalidity').notNull(),
+  uidnext: integer('uidnext').notNull().default(1),
+  subscribed: integer('subscribed', { mode: 'boolean' }).notNull().default(true),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.folderId] }),
+])
+
+export const imapUids = sqliteTable('imap_uids', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  folderId: text('folder_id').notNull().references(() => folders.id, { onDelete: 'cascade' }),
+  messageId: text('message_id').notNull().references(() => messages.id, { onDelete: 'cascade' }),
+  uid: integer('uid').notNull(),
+  deleted: integer('deleted', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.folderId, t.messageId] }),
+  uniqueIndex('imap_uids_user_folder_uid_idx').on(t.userId, t.folderId, t.uid),
+  index('imap_uids_user_message_idx').on(t.userId, t.messageId),
+])
+
 export const schema = {
   users, userGroups, groupMembers, refreshSessions, apiTokens, messages, attachments,
   messageSearch, folders, messageFolders, messageState, visibilityRules, messageFilters,
-  webhooks, webhookDeliveries, auditLog, settings, files,
+  webhooks, webhookDeliveries, auditLog, settings, files, imapMailboxes, imapUids,
 } as const
