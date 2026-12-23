@@ -5,6 +5,18 @@ packages:
   - app
   - harness
 
+overrides:
+  # Deep-check #9 — pin patched transitive versions (selection is targeted so
+  # each forced package stays within its dependent's compatible API line):
+  domutils@<4.1.0: 4.1.2        # mailparser -> htmlparser2 / html-to-text: HTML parse DoS advisory
+  parse5@<8.1.1: 8.1.1          # @nuxt/ui -> unhead: high DoS advisory
+  drizzle-orm@<0.45.2: 0.45.4   # nested copy under nuxt/db0 (backend already 0.45.4)
+  tar@<8.0.2: 8.2.0             # nitropack -> @vercel/nft -> node-pre-gyp (build tooling only)
+  minimatch@<11.0.8: 11.0.22    # nitropack -> archiver -> readdir-glob (build tooling only)
+
 allowBuilds:
   esbuild: true
   vue-demi: true
+
+minimumReleaseAgeExclude:
+  - tar@8.2.0

@@ -71,6 +71,7 @@ Everything is env-var driven; sane zero-config defaults in bold.
 | `MC_CORS_ORIGINS` | *(deny all)* | comma-separated browser-origin allowlist; the app is same-origin by design — only set this for a separate frontend |
 | `MC_BACKEND_URL` | *(unset = app demo mocks)* | UI container proxy mode: forwards `/api/v1/*` to the backend |
 | `MC_TRUST_PROXY` | **off** | trust `X-Forwarded-For` for rate-limit buckets — pair 1-hop with a front proxy that sets it |
+| `MC_COOKIE_SECURE` | **auto** | session-cookie `Secure` attribute: auto = on when the request is HTTPS (`X-Forwarded-Proto: https` or direct TLS), off for plain-HTTP localhost; force with `1`/`true` or `0`/`false` |
 | `MC_FORWARD_RELAY` | *(unset = off)* | `host:port` outbound relay for `forward` release (replay always re-enters the local SMTP listener); `forward` answers 503 `UPSTREAM_UNAVAILABLE` while unset |
 | `JOBS_INTERVAL_MS` | **`60000`** | tick interval for the retention + webhook-delivery workers (values < 1000 ignored) |
 | `LOG_LEVEL` | **`info`** | pino log level |

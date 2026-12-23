@@ -23,6 +23,8 @@ export interface StoredMessageMeta {
 export interface UserStateRow { read: boolean; deleted: boolean; starred: boolean; folderIds: string[] }
 export interface UserStore {
   getUserByEmail(email: string): Promise<{ id: string; email: string; passwordHash: string; role: 'admin' | 'user'; enabled: boolean } | null>
+  /** Live account lookup used by the auth layer to re-check enabled/role on every JWT request. */
+  getUserById(id: string): Promise<{ id: string; role: 'admin' | 'user'; enabled: boolean } | null>
   createRefreshSession(userId: string): Promise<{ tokenId: string; secret: string }>
   validateRefreshSession(tokenId: string, secret: string): Promise<{ userId: string } | null>
   revokeAllSessions(userId: string): Promise<void>

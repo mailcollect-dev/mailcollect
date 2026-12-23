@@ -28,6 +28,18 @@ import { ingestMessage, type Envelope, type IngestLogger } from './ingest.js'
 
 export const DEFAULT_MAX_RECIPIENTS = 100
 
+// Per-IP failed-AUTH throttle (deep-check #8), same shape as the POP3 throttle:
+// 10 free failures per remote IP per 60 s window, then +250 ms per excess
+// failure up to 3 s — on top of the argon2 verification cost — so SMTP_AUTH
+// cannot be brute-forced at line speed when the SMTP port is reachable.
+export const SMTP_AUTH_FAIL_WINDOW_MS = 60_000
+export const SMTP_AUTH_FAIL_FREE = 10
+export const SMTP_AUTH_FAIL_STEP_MS = 250
+export const SMTP_AUTH_FAIL_MAX_MS = 3_000
+export const SMTP_AUTH_FAIL_TRACKED_IPS = 1_000
+
+const sleepMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
 export interface SmtpListenerOptions {
   env: Pick<AppEnv, 'SMTP_HOST' | 'SMTP_PORT' | 'MAX_MESSAGE_SIZE' | 'SMTP_AUTH'>
   storage: Pick<StorageHandles, 'messages' | 'users' | 'files'>
@@ -137,6 +149,27 @@ export class SmtpListener {
 
   // ---------------- handlers ----------------
 
+  /** Failed AUTH attempts per remote IP: { hits in the current 60 s window }. */
+  private readonly authFails = new Map<string, { hits: number; windowStart: number }>()
+
+  /** Register a failure for `ip` and return the extra delay its 535 deserves. */
+  private authFailDelayMs(ip: string): number {
+    const now = Date.now()
+    if (this.authFails.size > SMTP_AUTH_FAIL_TRACKED_IPS) {
+      for (const [key, rec] of this.authFails) {
+        if (now - rec.windowStart > SMTP_AUTH_FAIL_WINDOW_MS) this.authFails.delete(key)
+      }
+    }
+    const rec = this.authFails.get(ip)
+    if (!rec || now - rec.windowStart > SMTP_AUTH_FAIL_WINDOW_MS) {
+      this.authFails.set(ip, { hits: 1, windowStart: now })
+      return 0
+    }
+    rec.hits += 1
+    const over = rec.hits - SMTP_AUTH_FAIL_FREE
+    return over > 0 ? Math.min(over * SMTP_AUTH_FAIL_STEP_MS, SMTP_AUTH_FAIL_MAX_MS) : 0
+  }
+
   private async handleAuth(
     auth: SMTPServerAuthentication,
     session: SMTPServerSession,
@@ -144,7 +177,13 @@ export class SmtpListener {
   ): Promise<void> {
     const username = (auth.username ?? '').trim()
     const password = typeof auth.password === 'string' ? auth.password : ''
-    const fail = (): void => callback(smtpError(535, 'Error: authentication failed'))
+    const remote = session.remoteAddress ?? 'unknown'
+    const fail = async (): Promise<void> => {
+      const delay = this.authFailDelayMs(remote)
+      this.opts.logger.warn({ user: username, remote, throttledMs: delay }, 'smtp auth failed')
+      if (delay > 0) await sleepMs(delay)
+      callback(smtpError(535, 'Error: authentication failed'))
+    }
     if (!username || !password) return fail()
     try {
       const user = await this.opts.storage.users.getUserByEmail(username)

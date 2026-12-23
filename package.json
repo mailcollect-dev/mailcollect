@@ -1,7 +1,7 @@
 {
   "name": "mailcollect",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.2.0",
   "license": "MIT",
   "type": "module",
   "workspaces": ["shared", "backend", "cli", "app", "harness"],
@@ -11,6 +11,8 @@
     "test": "pnpm -r --if-present test",
     "notices": "node scripts/gen-notices.mjs",
     "notices:check": "node scripts/gen-notices.mjs --check",
+    "version:bump": "node scripts/bump-version.mjs",
+    "version:check": "node scripts/check-version.mjs",
     "dev:backend": "pnpm --filter @mailcollect/backend dev",
     "dev:app": "pnpm --filter @mailcollect/app dev",
     "harness": "node harness/run-all.mjs"

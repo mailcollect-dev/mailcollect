@@ -7,9 +7,18 @@
 //   4  network or auth failure (server unreachable, AUTH_* envelope)
 //   5  unexpected internal CLI failure (stack hidden unless --debug)
 //   130 killed by SIGINT (wait)
+import { readFileSync } from 'node:fs'
 import { AUTH_ERROR_CODES } from '@mailcollect/shared'
 
-export const CLI_VERSION = '0.1.0' // keep in sync with cli/package.json
+// Single source of truth for `--version` (deep-check #10): the CLI version is
+// cli/package.json's version, which the release flow bumps and CI verifies
+// against the v* tag (scripts/check-version.mjs), so the binary can no longer
+// report a stale hardcoded version.
+const cliPackage = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+) as { version: string }
+
+export const CLI_VERSION: string = cliPackage.version
 
 export const EXIT = {
   OK: 0,

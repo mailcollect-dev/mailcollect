@@ -82,7 +82,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void 
 
       const session = await storage.users.createRefreshSession(user.id)
       const accessToken = signAccessToken(app, { sub: user.id, role: user.role })
-      setSessionCookies(reply, accessToken, `${session.tokenId}.${session.secret}`, accessCookieMaxAge)
+      setSessionCookies(reply, sessionCookieSecure(req), accessToken, `${session.tokenId}.${session.secret}`, accessCookieMaxAge)
       await storage.admin.logAudit({ actorUserId: user.id, action: 'auth.login', targetType: 'user', targetId: user.id })
       return {
         accessToken,
@@ -116,7 +116,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void 
     const user = await storage.users.getUserById(outcome.userId)
     if (!user || !user.enabled) throw new ApiError(403, 'FORBIDDEN', 'account disabled')
     const accessToken = signAccessToken(app, { sub: user.id, role: user.role })
-    setSessionCookies(reply, accessToken, `${outcome.session.tokenId}.${outcome.session.secret}`, accessCookieMaxAge)
+    setSessionCookies(reply, sessionCookieSecure(req), accessToken, `${outcome.session.tokenId}.${outcome.session.secret}`, accessCookieMaxAge)
     return {
       accessToken,
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
@@ -136,7 +136,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ApiContext): void 
         await storage.admin.logAudit({ actorUserId: validated.userId, action: 'auth.logout', targetType: 'user', targetId: validated.userId })
       }
     }
-    clearSessionCookies(reply)
+    clearSessionCookies(reply, sessionCookieSecure(req))
     return { ok: true }
   })
 
@@ -273,8 +273,33 @@ function parseStringField(body: unknown, field: string): string | undefined {
   return undefined
 }
 
+/**
+ * True when the CLIENT-facing request was HTTPS: either the socket is TLS or a
+ * reverse proxy set X-Forwarded-Proto (the app proxy forwards that header).
+ */
+function isHttpsRequest(req: FastifyRequest): boolean {
+  const xfp = req.headers['x-forwarded-proto']
+  const first = (Array.isArray(xfp) ? xfp[0] : xfp)?.split(',')[0]?.trim().toLowerCase()
+  return first === 'https' || req.protocol === 'https'
+}
+
+/**
+ * Session-cookie `Secure` attribute policy (deep-check #7). `MC_COOKIE_SECURE`
+ * forces the flag: 1/true/yes/on = always, 0/false/no/off = never. Unset (auto)
+ * follows the request scheme (X-Forwarded-Proto first, then the socket), so a
+ * zero-config http://localhost run keeps working while any HTTPS deployment
+ * (TLS terminator setting X-Forwarded-Proto, or direct TLS) gets Secure cookies.
+ */
+function sessionCookieSecure(req: FastifyRequest): boolean {
+  const raw = (process.env.MC_COOKIE_SECURE ?? '').trim().toLowerCase()
+  if (raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on') return true
+  if (raw === '0' || raw === 'false' || raw === 'no' || raw === 'off') return false
+  return isHttpsRequest(req)
+}
+
 function setSessionCookies(
   reply: import('fastify').FastifyReply,
+  secure: boolean,
   accessToken: string,
   refreshValue: string,
   accessCookieMaxAge: number,
@@ -284,17 +309,19 @@ function setSessionCookies(
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
+      secure,
       maxAge: accessCookieMaxAge,
     })
     .setCookie(REFRESH_COOKIE, refreshValue, {
       path: '/api/v1/auth',
       httpOnly: true,
       sameSite: 'lax',
+      secure,
       maxAge: Math.floor(REFRESH_SESSION_TTL_MS / 1000),
     })
 }
 
-function clearSessionCookies(reply: import('fastify').FastifyReply): void {
-  reply.clearCookie(ACCESS_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax' })
-  reply.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth', httpOnly: true, sameSite: 'lax' })
+function clearSessionCookies(reply: import('fastify').FastifyReply, secure: boolean): void {
+  reply.clearCookie(ACCESS_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax', secure })
+  reply.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth', httpOnly: true, sameSite: 'lax', secure })
 }
