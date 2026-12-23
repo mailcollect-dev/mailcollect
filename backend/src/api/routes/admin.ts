@@ -340,6 +340,9 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
     if (body.retention !== undefined) {
       await storage.admin.setSetting(RETENTION_SETTING_KEY, body.retention)
     }
+    if (body.linkCheckEnabled !== undefined) {
+      await storage.admin.setSetting(SETTINGS_KEYS.linkCheckEnabled, body.linkCheckEnabled)
+    }
     await storage.admin.logAudit({ actorUserId: viewer.userId, action: 'settings.update', targetType: 'settings', detail: body as Record<string, unknown> })
     return currentSettings(storage)
   })
@@ -409,5 +412,6 @@ async function currentSettings(storage: ApiContext['storage']) {
     anonymousVisibility: seedEnabled ? ('allow_all' as const) : ('restricted' as const),
     onboardingDone: await storage.admin.getSetting<boolean>(SETTINGS_KEYS.adminOnboardingDone, false),
     retention: await storage.admin.getSetting(RETENTION_SETTING_KEY, null),
+    linkCheckEnabled: await storage.admin.getSetting<boolean>(SETTINGS_KEYS.linkCheckEnabled, true),
   }
 }

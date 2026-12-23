@@ -32,8 +32,54 @@ export interface RelayReleaserOptions {
   local: RelayAddress | (() => RelayAddress)
   /** Shared outbound relay ('host:port' via MC_FORWARD_RELAY); null = off. */
   forwardRelay?: RelayAddress | null
+  /** Optional recipient allowlist for `forward` (MC_FORWARD_ALLOWLIST).
+   *  Unset/blank = allow any valid recipient (documented dev behavior); when
+   *  set, every `to` must match an entry or the forward is refused BEFORE
+   *  connecting to the relay. */
+  forwardAllowlist?: ForwardAllowlist | null
   logger?: JobsLogger
   timeoutMs?: number
+}
+
+/** Parsed MC_FORWARD_ALLOWLIST: exact addresses + domain suffixes. */
+export interface ForwardAllowlist {
+  readonly raw: readonly string[]
+  allows(email: string): boolean
+}
+
+/**
+ * Parse MC_FORWARD_ALLOWLIST (PROJECT_NOTES: release "optional recipient
+ * allowlist (Mailpit-style guard against a dev instance being used to mail
+ * real customers)"). Comma-separated entries:
+ *   - full address       `qa@example.com`      -> exact address (case-insens)
+ *   - domain with @     `@example.com`         -> any address at example.com
+ *   - bare domain        `example.com`          -> any address at example.com or *.example.com
+ * Unset/blank -> null (no allowlist configured: any recipient accepted, as before).
+ */
+export function parseForwardAllowlist(value: string | undefined): ForwardAllowlist | null {
+  const entries = (value ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.length > 0)
+  if (entries.length === 0) return null
+  const addresses = new Set(entries.filter((e) => !e.startsWith('@') && e.includes('@')))
+  const domains = new Set(entries.filter((e) => e.startsWith('@')).map((e) => e.slice(1)))
+  const bareDomains = new Set(entries.filter((e) => !e.startsWith('@') && !e.includes('@')))
+  return {
+    raw: entries,
+    allows(email: string): boolean {
+      const addr = email.trim().toLowerCase()
+      if (addresses.has(addr)) return true
+      const at = addr.lastIndexOf('@')
+      if (at <= 0) return false
+      const domain = addr.slice(at + 1)
+      if (domains.has(domain)) return true
+      for (const d of bareDomains) {
+        if (domain === d || domain.endsWith(`.${d}`)) return true
+      }
+      return false
+    },
+  }
 }
 
 /** Parse MC_FORWARD_RELAY ('host:port'); unset/blank/malformed -> null (off). */
@@ -77,6 +123,17 @@ export class SmtpRelayReleaser implements Releaser {
         'UPSTREAM_UNAVAILABLE',
         'forward relay is not configured: set MC_FORWARD_RELAY=host:port to enable forwarding',
       )
+    }
+    const allowlist = this.opts.forwardAllowlist ?? null
+    if (allowlist) {
+      const refused = to.filter((addr) => !allowlist.allows(addr))
+      if (refused.length > 0) {
+        throw new ApiError(
+          403,
+          'FORBIDDEN',
+          `forward recipient(s) not in MC_FORWARD_ALLOWLIST: ${refused.join(', ')}`,
+        )
+      }
     }
     const raw = await this.readRaw(meta)
     await this.send({ ...relay, mailFrom: meta.from || 'mailcollect@localhost', rcptTo: to, raw }, 'forward')

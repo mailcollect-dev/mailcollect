@@ -176,6 +176,13 @@ export interface SettingsCols {
   updatedAt: Column
 }
 
+export interface MessageAnalysisCols {
+  messageId: Column
+  kind: Column
+  dataJson: Column
+  updatedAt: Column
+}
+
 export interface FilesCols {
   path: Column
   sha256: Column
@@ -209,4 +216,5 @@ export interface StorageSchema extends QuerySchema {
   auditLog: AuditLogCols
   settings: SettingsCols
   files: FilesCols
+  messageAnalysis: MessageAnalysisCols
 }

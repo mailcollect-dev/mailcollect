@@ -36,6 +36,25 @@ export interface RetentionWorkerOptions {
   batchLimit?: number
   /** Safety cap on rounds per runNow so a pathological store can't spin. */
   maxRounds?: number
+  /** Env-var fallback policy (RETENTION_TTL_SECONDS / RETENTION_MAX_COUNT /
+   *  RETENTION_MAX_SIZE_BYTES); default: retentionPolicyFromEnv(). Admin
+   *  settings win when set; the env fallback only fills the "no policy saved"
+   *  case (PROJECT_NOTES: "Configurable TTL via env variable / config"). */
+  envPolicy?: z.infer<typeof RetentionPolicy> | null
+}
+
+/** Build a RetentionPolicy from RETENTION_* env vars; null when none are set. */
+export function retentionPolicyFromEnv(env: Record<string, string | undefined> = process.env): z.infer<typeof RetentionPolicy> | null {
+  const positive = (raw: string | undefined): number | null => {
+    if (!raw) return null
+    const n = Number(raw)
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : null
+  }
+  const ttlSeconds = positive(env.RETENTION_TTL_SECONDS)
+  const maxCount = positive(env.RETENTION_MAX_COUNT)
+  const maxSizeBytes = positive(env.RETENTION_MAX_SIZE_BYTES)
+  if (ttlSeconds === null && maxCount === null && maxSizeBytes === null) return null
+  return { ttlSeconds, maxCount, maxSizeBytes }
 }
 
 export interface RetentionReport {
@@ -58,12 +77,14 @@ export function jobsIntervalMsFromEnv(env: Record<string, string | undefined> = 
 export class RetentionWorker {
   private readonly opts: RetentionWorkerOptions
   private readonly intervalMs: number
+  private readonly envPolicy: z.infer<typeof RetentionPolicy> | null
   private timer: ReturnType<typeof setInterval> | null = null
   private running: Promise<RetentionReport> | null = null
 
   constructor(opts: RetentionWorkerOptions) {
     this.opts = opts
     this.intervalMs = opts.intervalMs ?? jobsIntervalMsFromEnv()
+    this.envPolicy = opts.envPolicy !== undefined ? opts.envPolicy : retentionPolicyFromEnv()
   }
 
   /** Start the periodic tick (timer unref'd: it never holds the process open). */
@@ -98,13 +119,19 @@ export class RetentionWorker {
     const { storage, logger } = this.opts
     const rawPolicy = await storage.admin.getSetting(RETENTION_SETTING_KEY, null)
     const parsed = RetentionPolicy.safeParse(rawPolicy ?? null)
-    if (!rawPolicy || !parsed.success) {
+    let policy: z.infer<typeof RetentionPolicy> | null = null
+    if (rawPolicy && parsed.success) {
+      policy = parsed.data
+    } else {
       if (rawPolicy && !parsed.success) {
-        logger?.warn({ issues: parsed.error.issues }, 'retention policy malformed, keeping everything')
+        logger?.warn({ issues: parsed.error.issues }, 'retention policy malformed, falling back to env/default')
       }
+      // No admin-saved policy: honor RETENTION_* env fallback when present.
+      policy = this.envPolicy
+    }
+    if (!policy) {
       return { policy: null, byAge: 0, byCount: 0, bySize: 0, filesRemoved: [] }
     }
-    const policy = parsed.data
     const batchLimit = this.opts.batchLimit ?? 500
     const maxRounds = this.opts.maxRounds ?? 50
     const report: RetentionReport = { policy, byAge: 0, byCount: 0, bySize: 0, filesRemoved: [] }

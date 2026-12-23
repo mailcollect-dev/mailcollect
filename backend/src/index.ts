@@ -18,8 +18,10 @@ import { Pop3Listener, readPop3Settings } from './pop3/index.js'
 import {
   RetentionWorker,
   WebhookDeliveryWorker,
+  AnalysisWorker,
   SmtpRelayReleaser,
   parseForwardRelay,
+  parseForwardAllowlist,
   type RelayAddress,
 } from './jobs/index.js'
 
@@ -70,6 +72,7 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
       files: storage.files,
       local: () => smtpTarget,
       forwardRelay: parseForwardRelay(process.env.MC_FORWARD_RELAY),
+      forwardAllowlist: parseForwardAllowlist(process.env.MC_FORWARD_ALLOWLIST),
       logger,
     })
 
@@ -80,6 +83,7 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
   // (RetentionWorker coalesces overlapping runNow calls).
   const retention = new RetentionWorker({ storage, logger })
   const webhookDeliveries = new WebhookDeliveryWorker({ storage, bus, rules, logger })
+  const analysisWorker = new AnalysisWorker({ storage, bus, logger })
 
   const bundle = await buildApp({ env, storage, bus, rules, hub, releaser, retentionRunner: retention, logger })
 
@@ -92,8 +96,10 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
   // ingests land + emit), then the workers drain, then storage closes.
   retention.start()
   webhookDeliveries.start()
+  analysisWorker.start()
   onShutdown.push(() => retention.stop())
   onShutdown.push(() => webhookDeliveries.stop())
+  onShutdown.push(() => analysisWorker.stop())
 
   return {
     ...bundle,

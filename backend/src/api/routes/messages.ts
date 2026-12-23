@@ -3,6 +3,7 @@
 // PROJECT_NOTES: Rule Evaluation Timing); messages the caller cannot see are
 // reported as 404 so rule state never leaks a message's existence.
 import { createReadStream } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { simpleParser } from 'mailparser'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
@@ -19,6 +20,8 @@ import type { ApiContext } from '../context.js'
 import { ApiError } from '../errors.js'
 import { requireAdmin, viewerOf } from '../auth.js'
 import { coerceQuery, parseInput } from '../validate.js'
+import { buildZip, zipEntryName } from '../zip.js'
+import { analysisRuntimeFromEnv, buildAnalysisView, runMessageAnalysis } from '../../jobs/analysis.js'
 
 const IdParams = z.object({ id: z.string().min(1).max(200) })
 const AttachmentParams = z.object({ id: z.string().min(1).max(200), attId: z.string().min(1).max(200) })
@@ -117,6 +120,59 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
       .header('content-type', att.mimeType || 'application/octet-stream')
       .header('content-disposition', `attachment; filename="${sanit(att.filename)}"`)
     return reply.send(createReadStream(abs))
+  })
+
+  // Download-all-as-zip (Mailpit parity: attachment previews).
+  app.get('/messages/:id/attachments.zip', async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = parseInput(IdParams, req.params, 'message id')
+    const viewer = viewerOf(req)
+    const loaded = await loadVisible(storage, viewer.userId, id)
+    if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
+    const attachments = loaded.parsed.attachments
+    if (attachments.length === 0) throw new ApiError(404, 'NOT_FOUND', 'message has no attachments')
+    const used = new Set<string>()
+    const entries: { name: string; data: Buffer }[] = []
+    for (const att of attachments) {
+      let abs: string
+      try {
+        abs = storage.files.absolute(att.path)
+      } catch {
+        continue
+      }
+      let data: Buffer
+      try {
+        data = await readFile(abs)
+      } catch {
+        continue
+      }
+      entries.push({ name: zipEntryName(att.filename, used), data })
+    }
+    if (entries.length === 0) throw new ApiError(404, 'NOT_FOUND', 'attachment payloads missing on disk')
+    const zip = buildZip(entries)
+    reply
+      .header('content-type', 'application/zip')
+      .header('content-disposition', `attachment; filename="${sanit(`${id}-attachments.zip`)}"`)
+    return reply.send(zip)
+  })
+
+  // Async analysis (Mailpit parity): link check, HTML compat, spam, screenshots.
+  app.get('/messages/:id/analysis', async (req) => {
+    const { id } = parseInput(IdParams, req.params, 'message id')
+    const viewer = viewerOf(req)
+    const loaded = await loadVisible(storage, viewer.userId, id)
+    if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
+    return buildAnalysisView(storage, id, analysisRuntimeFromEnv())
+  })
+
+  // Per-message rerun (analysis panel button): recompute every configured step.
+  app.post('/messages/:id/analysis/rerun', async (req) => {
+    const { id } = parseInput(IdParams, req.params, 'message id')
+    const viewer = viewerOf(req)
+    const loaded = await loadVisible(storage, viewer.userId, id)
+    if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
+    const runtime = analysisRuntimeFromEnv()
+    await runMessageAnalysis(storage, loaded.parsed, runtime)
+    return buildAnalysisView(storage, id, runtime)
   })
 
   app.delete('/messages/:id', async (req) => {

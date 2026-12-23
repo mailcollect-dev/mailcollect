@@ -70,6 +70,7 @@ export function webhookPayload(webhookId: string, meta: StoredMessageMeta): Reco
         size: a.size,
       })),
       bodyText: meta.bodyText ?? '',
+      htmlBody: meta.htmlBody ?? '',
       headers: meta.headers ?? {},
     },
   }

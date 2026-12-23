@@ -17,6 +17,7 @@ export const SEED_ALLOW_ALL_RULE_ID = 'seed-allow-all-anonymous'
 export const SETTINGS_KEYS = {
   anonymousAllowAllSeed: 'anonymous.allowAllSeed',
   adminOnboardingDone: 'admin.onboardingDone',
+  linkCheckEnabled: 'admin.linkCheckEnabled',
 } as const
 
 /** Refresh-token lifetime: 30 days (revocable, DB-backed — ARCHITECTURE §3). */

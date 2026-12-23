@@ -3,7 +3,7 @@
 // is a generated `tsvector` column + GIN index (DDL mirrored in migrations/pg/).
 import { sql } from 'drizzle-orm'
 import {
-  boolean, index, integer, jsonb, pgTable, text, uniqueIndex,
+  boolean, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
 export const users = pgTable('users', {
@@ -220,6 +220,15 @@ export const settings = pgTable('settings', {
   updatedAt: text('updated_at').notNull(),
 })
 
+export const messageAnalysis = pgTable('message_analysis', {
+  messageId: text('message_id').notNull().references(() => messages.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  dataJson: text('data_json').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.messageId, t.kind] }),
+])
+
 export const files = pgTable('files', {
   path: text('path').primaryKey(),
   sha256: text('sha256').notNull(),
@@ -233,6 +242,6 @@ export const files = pgTable('files', {
 
 export const schema = {
   users, userGroups, groupMembers, refreshSessions, apiTokens, messages, attachments,
-  messageSearch, folders, messageFolders, messageState, visibilityRules, messageFilters,
+  messageSearch, messageAnalysis, folders, messageFolders, messageState, visibilityRules, messageFilters,
   webhooks, webhookDeliveries, auditLog, settings, files,
 } as const

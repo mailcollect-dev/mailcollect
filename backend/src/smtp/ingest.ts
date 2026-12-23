@@ -175,6 +175,7 @@ export async function ingestMessage(
     snippet: snippetOf(bodyText),
     attachments,
     bodyText,
+    ...(typeof parsed.html === 'string' && parsed.html ? { htmlBody: parsed.html } : {}),
     headers: headerRecord(parsed),
   }
 

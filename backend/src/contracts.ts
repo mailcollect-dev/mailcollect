@@ -18,6 +18,8 @@ export interface StoredMessageMeta {
   messageId: string | null; inReplyTo: string | null; references: string[]
   size: number; snippet: string; attachments: { id: string; path: string; filename: string; mimeType: string; size: number }[]
   bodyText?: string                        // decoded text body (FTS + body rule conditions)
+  /** decoded HTML body when the message carried a text/html part (webhook payload + analysis) */
+  htmlBody?: string
   headers?: Record<string, string>         // decoded header record (header rule conditions)
 }
 export interface UserStateRow { read: boolean; deleted: boolean; starred: boolean; folderIds: string[] }
@@ -38,6 +40,9 @@ export interface MessageStore {
   setState(userId: string, messageId: string, patch: MessageStatePatch): Promise<void>
   softDelete(userId: string, messageId: string): Promise<void>
   visibleTo(userId: string, messageId: string): Promise<boolean>
+  /** Async analysis results (links/compat/spam/screenshots), one JSON document per kind. */
+  getAnalysis(messageId: string, kind: string): Promise<{ data: unknown; updatedAt: string } | null>
+  setAnalysis(messageId: string, kind: string, data: unknown): Promise<void>
 }
 export interface SearchProvider {
   index(meta: StoredMessageMeta): Promise<void>

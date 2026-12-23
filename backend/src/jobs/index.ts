@@ -7,7 +7,9 @@
 //                            POSTs with capped exponential backoff + delivery log.
 //  * SmtpRelayReleaser  — the api Releaser seam: replay via the local SMTP
 //                         listener, forward via MC_FORWARD_RELAY.
-// Link check / async analysis land here with later milestones (Mailpit Parity).
+//  * AnalysisWorker     — Mailpit-parity analysis wave: link check, HTML
+//                         compat score, optional Rspamd spam score, optional
+//                         Chromium screenshots (one JSON row per kind).
 export {
   RetentionWorker,
   runRetentionNow,
@@ -26,7 +28,22 @@ export {
 export {
   SmtpRelayReleaser,
   parseForwardRelay,
+  parseForwardAllowlist,
   type RelayAddress,
   type RelayReleaserOptions,
+  type ForwardAllowlist,
 } from './relay.js'
 export { sendRawMail, dotStuff, SmtpSendError, type SmtpSendOptions } from './smtp-client.js'
+export {
+  AnalysisWorker,
+  analysisRuntimeFromEnv,
+  buildAnalysisView,
+  runMessageAnalysis,
+  type AnalysisLogger,
+  type AnalysisRuntime,
+  type AnalysisStorage,
+} from './analysis.js'
+export { runLinkCheck, extractLinks, type LinkCheckOptions } from './linkcheck.js'
+export { scoreHtmlCompat } from './compat.js'
+export { checkSpam } from './spam.js'
+export { captureScreenshots, buildScreenshotHtml, closeScreenshotBrowser, SCREENSHOT_PROFILES } from './screenshots.js'

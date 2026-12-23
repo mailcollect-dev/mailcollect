@@ -534,6 +534,38 @@ export class SqlMessageStore implements MessageStore {
     return { where, fromSql }
   }
 
+  // ---------- async analysis storage (migration 0005) ----------
+
+  async getAnalysis(messageId: string, kind: string): Promise<{ data: unknown; updatedAt: string } | null> {
+    const ma = this.schema.messageAnalysis
+    const row = await this.db.get(
+      sql`select ${ma.dataJson} as data_json, ${ma.updatedAt} as updated_at
+          from ${ma} where ${ma.messageId} = ${messageId} and ${ma.kind} = ${kind}`,
+    )
+    if (!row) return null
+    const raw = row.data_json
+    let data: unknown = raw
+    if (typeof raw === 'string') {
+      try {
+        data = JSON.parse(raw) as unknown
+      } catch {
+        data = null
+      }
+    }
+    return { data, updatedAt: toStr(row.updated_at) }
+  }
+
+  async setAnalysis(messageId: string, kind: string, data: unknown): Promise<void> {
+    const ma = this.schema.messageAnalysis
+    await this.db.run(
+      sql`insert into ${ma} (${bare(ma.messageId)}, ${bare(ma.kind)}, ${bare(ma.dataJson)}, ${bare(ma.updatedAt)})
+          values (${messageId}, ${kind}, ${encodeJsonColumn(data)}, ${nowIso()})
+          on conflict (${bare(ma.messageId)}, ${bare(ma.kind)}) do update set
+            ${bare(ma.dataJson)} = ${excl(ma.dataJson)},
+            ${bare(ma.updatedAt)} = ${excl(ma.updatedAt)}`,
+    )
+  }
+
   private async folderIdsForMany(userId: string, messageIds: string[]): Promise<Map<string, string[]>> {
     const map = new Map<string, string[]>()
     if (messageIds.length === 0) return map

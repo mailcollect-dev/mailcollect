@@ -112,6 +112,90 @@ export const MessageDetail = MessageSummary.extend({
 })
 export type MessageDetail = z.infer<typeof MessageDetail>
 
+// ---------- async analysis (Mailpit parity: Link Check / HTML compat / spam / screenshots) ----------
+// Stored per message by the ingest-time analysis worker and served by
+// GET /api/v1/messages/:id/analysis (md: analysis panels).
+export const LinkCheckResult = z.object({
+  url: z.string(),
+  ok: z.boolean(),
+  statusCode: z.number().int().nullable().optional(),
+  finalUrl: z.string().nullable().optional(),
+  redirects: z.array(z.string()).optional(),
+  error: z.string().nullable().optional(),
+  malformed: z.boolean().optional(),
+})
+export type LinkCheckResult = z.infer<typeof LinkCheckResult>
+
+export const LinkCheckSummary = z.object({
+  checkedAt: z.string(),
+  results: z.array(LinkCheckResult),
+  truncated: z.boolean().optional(),
+})
+export type LinkCheckSummary = z.infer<typeof LinkCheckSummary>
+
+export const CompatFinding = z.object({
+  feature: z.string(),
+  severity: z.enum(['high', 'medium', 'low']),
+  note: z.string(),
+})
+export type CompatFinding = z.infer<typeof CompatFinding>
+
+export const CompatReport = z.object({
+  scoredAt: z.string(),
+  score: z.number().int().min(0).max(100),
+  grade: z.enum(['A', 'B', 'C', 'D', 'F']),
+  findings: z.array(CompatFinding),
+})
+export type CompatReport = z.infer<typeof CompatReport>
+
+export const SpamRuleHit = z.object({
+  name: z.string(),
+  score: z.number().nullable(),
+  description: z.string().nullable().optional(),
+})
+export type SpamRuleHit = z.infer<typeof SpamRuleHit>
+
+export const SpamReport = z.object({
+  checkedAt: z.string(),
+  available: z.boolean(),
+  score: z.number().nullable().optional(),
+  action: z.string().nullable().optional(),
+  rules: z.array(SpamRuleHit).optional(),
+  error: z.string().nullable().optional(),
+})
+export type SpamReport = z.infer<typeof SpamReport>
+
+export const ScreenshotShot = z.object({
+  profile: z.string(),
+  mimeType: z.string(),
+  width: z.number().int(),
+  height: z.number().int(),
+  dataBase64: z.string(),
+})
+export type ScreenshotShot = z.infer<typeof ScreenshotShot>
+
+export const ScreenshotReport = z.object({
+  capturedAt: z.string(),
+  available: z.boolean(),
+  shots: z.array(ScreenshotShot).optional(),
+  error: z.string().nullable().optional(),
+})
+export type ScreenshotReport = z.infer<typeof ScreenshotReport>
+
+export const MessageAnalysisView = z.object({
+  linkCheckEnabled: z.boolean(),
+  links: LinkCheckSummary.nullable(),
+  compat: CompatReport.nullable(),
+  spam: SpamReport.nullable(),
+  screenshots: ScreenshotReport.nullable(),
+  capabilities: z.object({
+    linkCheck: z.boolean(),
+    spam: z.boolean(),
+    screenshots: z.boolean(),
+  }),
+})
+export type MessageAnalysisView = z.infer<typeof MessageAnalysisView>
+
 export const MessageStatePatch = z.object({
   read: z.boolean().optional(),
   starred: z.boolean().optional(),
@@ -346,6 +430,8 @@ export type RetentionPolicy = z.infer<typeof RetentionPolicy>
 export const AdminSettingsPatch = z.strictObject({
   anonymousVisibility: z.enum(['allow_all', 'restricted']).optional(),
   retention: RetentionPolicy.optional(),
+  /** Mailpit parity — Link Check per-instance toggle (default enabled). */
+  linkCheckEnabled: z.boolean().optional(),
 })
 export type AdminSettingsPatch = z.infer<typeof AdminSettingsPatch>
 
@@ -360,6 +446,7 @@ export const AdminSettingsView = z.object({
       maxSizeBytes: z.number().int().nullable(),
     })
     .nullable(),
+  linkCheckEnabled: z.boolean(),
 })
 export type AdminSettingsView = z.infer<typeof AdminSettingsView>
 

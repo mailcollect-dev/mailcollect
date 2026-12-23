@@ -2,7 +2,7 @@
 // Timestamps are TEXT ISO-8601 UTC in both engines (ARCHITECTURE §2: "UTC ISO-8601
 // everywhere ... DB"), which keeps ordering/comparison identical across dialects.
 import { sql } from 'drizzle-orm'
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -210,6 +210,15 @@ export const settings = sqliteTable('settings', {
   updatedAt: text('updated_at').notNull(),
 })
 
+export const messageAnalysis = sqliteTable('message_analysis', {
+  messageId: text('message_id').notNull().references(() => messages.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  dataJson: text('data_json').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.messageId, t.kind] }),
+])
+
 export const files = sqliteTable('files', {
   path: text('path').primaryKey(),
   sha256: text('sha256').notNull(),
@@ -223,6 +232,6 @@ export const files = sqliteTable('files', {
 
 export const schema = {
   users, userGroups, groupMembers, refreshSessions, apiTokens, messages, attachments,
-  messageSearch, folders, messageFolders, messageState, visibilityRules, messageFilters,
+  messageSearch, messageAnalysis, folders, messageFolders, messageState, visibilityRules, messageFilters,
   webhooks, webhookDeliveries, auditLog, settings, files,
 } as const
