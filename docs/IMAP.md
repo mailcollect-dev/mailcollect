@@ -11,7 +11,8 @@ backend/src/imap/
   utf7.ts       modified UTF-7 mailbox names (RFC 3501 §5.1.3)
   parser.ts     command tokenizer (atoms, quoted strings, lists, BODY sections, literals)
   mime.ts       MIME tree, BODYSTRUCTURE / ENVELOPE, BODY[section] slicing
-  mailbox.ts    UID space, flags, folder operations, APPEND (backed by storage/)
+  mailbox.ts    UID space, mod-seq reconciliation (CONDSTORE/QRESYNC), flags,
+                folder operations, APPEND (backed by storage/)
   server.ts     node:net / node:tls listener, session state machine, commands, IDLE
 ```
 
@@ -45,29 +46,40 @@ logs an error and keeps serving HTTP/SMTP/POP3.
 
 ## Capabilities and commands
 
-Advertised: `IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT NAMESPACE ID SASL-IR AUTH=PLAIN`.
+Advertised: `IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT NAMESPACE ID SASL-IR AUTH=PLAIN ESEARCH CONDSTORE QRESYNC ENABLE`.
 
 Implemented commands:
 
 - Any state: `CAPABILITY`, `NOOP`, `CHECK`, `LOGOUT`, `ID`
 - Not authenticated: `LOGIN`, `AUTHENTICATE PLAIN`
 - Authenticated: `SELECT`, `EXAMINE`, `CREATE`, `DELETE`, `RENAME`, `SUBSCRIBE`,
-  `UNSUBSCRIBE`, `LIST`, `LSUB`, `STATUS`, `APPEND`, `NAMESPACE`, `IDLE`
+  `UNSUBSCRIBE`, `LIST`, `LSUB`, `STATUS`, `APPEND`, `NAMESPACE`, `IDLE`,
+  `ENABLE`
 - Selected: `FETCH`, `STORE`, `SEARCH`, `COPY`, `MOVE`, `EXPUNGE`,
   `UID FETCH/STORE/SEARCH/COPY/MOVE/EXPUNGE`, `CLOSE`, `UNSELECT`, `IDLE`
 - FETCH items: `UID`, `FLAGS`, `INTERNALDATE`, `RFC822.SIZE`, `ENVELOPE`,
   `BODY`, `BODYSTRUCTURE`, `RFC822`, `RFC822.HEADER`, `RFC822.TEXT`,
   `BODY[...]` / `BODY.PEEK[...]` (including `HEADER`, `TEXT`, `MIME`,
   `HEADER.FIELDS[.NOT] (...)`, numbered parts and `<origin.count>` partials),
-  plus `ALL`/`FAST`/`FULL` macros. Non-peek fetches set `\Seen`.
+  `MODSEQ`, plus `ALL`/`FAST`/`FULL` macros. Non-peek fetches set `\Seen`.
+- FETCH modifiers (RFC 4466): `(CHANGEDSINCE <modseq>)` and, with `ENABLE
+  QRESYNC` on UID FETCH, `(CHANGEDSINCE <modseq> VANISHED)`.
+- STORE modifier: `(UNCHANGEDSINCE <modseq>)` — stale messages are left
+  untouched and reported via the `MODIFIED` response code.
 - SEARCH keys: `ALL`, `SEEN`/`UNSEEN`, `FLAGGED`/`UNFLAGGED`,
   `DELETED`/`UNDELETED`, `ANSWERED`/`UNANSWERED`, `DRAFT`/`UNDRAFT`,
   `RECENT`/`OLD`/`NEW`, `FROM`/`TO`/`CC`/`BCC`/`SUBJECT`, `BODY`, `TEXT`,
   `HEADER <name> <value>`, `LARGER`/`SMALLER`, `SINCE`/`BEFORE`/`ON`
-  (`SENT*` map to the stored received date), `UID <set>`, sequence-set key,
+  (`SENT*` map to the stored received date), `MODSEQ
+  [<entry-name> <shared|priv|all>] <n>`, `UID <set>`, sequence-set key,
   `NOT`, `OR`, parenthesized groups, optional `CHARSET UTF-8|US-ASCII`.
-- Not implemented (not advertised): `CONDSTORE`/`QRESYNC`, `ESEARCH`, `SORT`,
-  `THREAD`, `BINARY`, `CATENATE`, `ACL`, keywords/labels, `STARTTLS`.
+- Extended SEARCH (ESEARCH, RFC 4731): `SEARCH RETURN (ALL|COUNT|MIN|MAX) ...`
+  → a single `* ESEARCH (TAG "..") [UID] COUNT n ...` response, including the
+  `MODSEQ` result option when a `MODSEQ` criterion is used (RFC 7162 §3.1.10).
+- SELECT/EXAMINE parameters: `(CONDSTORE)` and `(QRESYNC (<uidvalidity> <modseq>
+  [<known-uids> [<seq-match-data>]]))`.
+- Not implemented (not advertised): `SORT`, `THREAD`, `BINARY`, `CATENATE`,
+  `ACL`, `IDLE`-restart quirks, keywords/labels, `STARTTLS`.
 
 ## How the mailbox model maps
 
@@ -86,13 +98,15 @@ one-to-one onto existing tables:
 | UID / UIDVALIDITY | new `imap_uids` / `imap_mailboxes` tables (migration `0005_imap.sql`, both dialects) |
 | Message source | the stored raw `.eml` via `FileStore.readRaw` |
 | \Seen side effects | non-peek body fetches update `message_state` so the webmail UI agrees |
+| Mod-sequences | `imap_mailboxes.highestmodseq` + per-message `imap_uids.modseq`; cached flag state in `imap_uids`; expunged UIDs in `imap_expunged` (migration `0006_imap_condstore.sql`, both dialects) |
 
 Design decisions worth knowing:
 
 - **Folders are labels, as in the webmail.** A message appears in every
   mailbox it is assigned to (Gmail-style), so `COPY` adds a folder assignment
   and `MOVE` adds the destination assignment while removing the source one
-  (plus `UID MOVE`/`MOVE` emit the expected untagged `EXPUNGE` responses). The
+  (plus `MOVE`/`UID MOVE` emit untagged `EXPUNGE` responses — or `VANISHED`
+  after `ENABLE QRESYNC`). All four COPY/MOVE variants return `COPYUID`. The
   `Starred` mailbox is virtual: copying/moving into it sets the `\Flagged`
   flag, moving out clears it.
 - **UIDs are allocated lazily, once, and never reused.** The first time a
@@ -104,9 +118,29 @@ Design decisions worth knowing:
   UID.
 - **`EXPUNGE` is delete-for-this-user.** It calls `MessageStore.softDelete`,
   the same thing `DELETE /messages/:id` does, so the message disappears from
-  IMAP *and* from the webmail/REST view. This also resolves the POP3 DELE
-  asymmetry noted by the POP3 critic in favour of durable semantics; the POP3
-  listener itself is unchanged.
+  IMAP *and* from the webmail/REST view; the UID is remembered in
+  `imap_expunged` with its mod-sequence so QRESYNC clients learn about it via
+  `VANISHED (EARLIER)`. POP3 was unified with this model: `DELE` marks are
+  still session-scoped (RSET restores) but `QUIT` commits them as per-user
+  soft-deletes — the same state as HTTP/IMAP — so the POP3-view-only registry
+  is gone (the critic-pop3 DELE asymmetry is resolved).
+- **CONDSTORE / QRESYNC (RFC 7162).** Every mailbox has a monotonic
+  `highestmodseq` (starts at 1) and every message row caches its seen/flagged/
+  present state plus a mod-seq. `syncMailbox` reconciles that cache against the
+  live view and bumps mod-sequences for changes made outside IMAP (webmail /
+  REST flag or folder edits, ingest, retention) — so a client's
+  `CHANGEDSINCE`/`QRESYNC` resync sees UI-made changes too, on the next
+  SELECT/STATUS/NOOP/IDLE refresh. An in-message flag change that is a no-op
+  ("set flag already set") does not bump the mod-seq (§3.1.11). Once a client
+  issues a CONDSTORE enabling command (`ENABLE`, `SELECT (CONDSTORE)`,
+  `STATUS (HIGHESTMODSEQ)`, `FETCH ... MODSEQ`/`CHANGEDSINCE`, `STORE
+  ... UNCHANGEDSINCE`, `SEARCH MODSEQ`), subsequent untagged FETCH responses
+  carry `UID` + `MODSEQ` and SELECT reports `HIGHESTMODSEQ`. After `ENABLE
+  QRESYNC`, expunges are announced as `VANISHED` instead of `EXPUNGE`, and
+  `SELECT (QRESYNC (uidvalidity modseq [known-uids [seq-match]]))` replays
+  lost changes: `VANISHED (EARLIER)` for expunged UIDs, `FETCH ... FLAGS ...
+  MODSEQ` for flag changes. `UNCHANGEDSINCE` stores report stale messages with
+  `MODIFIED` and leave them untouched.
 - **`APPEND` reuses the normal ingest pipeline** (`smtp/ingest.ingestMessage`):
   the raw message is stored content-addressed, metadata + FTS index are written,
   and `message_ingested` fires (so webhooks, filters and other IMAP sessions
@@ -116,8 +150,9 @@ Design decisions worth knowing:
 - **IDLE is push-based in-process.** The listener subscribes to the
   `message_ingested` bus event and refreshes a selected, idling session's
   mailbox view, emitting `* n EXISTS` / `* n RECENT`. `NOOP` performs the same
-  refresh for clients without IDLE, including `EXPUNGE` notices for messages
-  removed elsewhere.
+  refresh for clients without IDLE, including `EXPUNGE`/`VANISHED` notices for
+  messages removed elsewhere and — once CONDSTORE is enabled — `FETCH ... FLAGS
+  ... MODSEQ` updates for flag changes made in the webmail/another session.
 - **Auth** reuses the users store + argon2 verifier (same as HTTP/POP3),
   refuses disabled accounts, and applies the same per-IP failed-login delay
   throttle as POP3 (10 free failures/minute, +250 ms per excess, capped at 3 s).
@@ -132,14 +167,22 @@ Design decisions worth knowing:
 - No keywords/labels (`PERMANENTFLAGS` lists only `\Seen \Flagged \Deleted`).
 - No Drafts/Sent/Trash system mailboxes exist in MailCollect; only Inbox,
   Starred and Archive are special-use.
-- No `CONDSTORE`/`QRESYNC`: each command re-synchronises the selected view
-  from storage, which is fine at mail-catcher scale (the view is capped at
-  10 000 messages like POP3) but is not aimed at large production mailboxes.
+- Each command re-synchronises the selected view from storage (the view is
+  capped at 10 000 messages like POP3), which is fine at mail-catcher scale but
+  not aimed at large production mailboxes. Mod-seq changes caused outside IMAP
+  are assigned when a sync observes them (SELECT/STATUS/NOOP/IDLE), not at the
+  moment of the REST write; concurrent-write mod-seq granularity is therefore
+  "as observed", which still satisfies CONDSTORE/QRESYNC correctness for
+  clients.
+- A message that leaves a label and later re-enters it keeps its original UID
+  (Gmail-style label model), and its `imap_expunged` row is dropped when it
+  reappears; a QRESYNC client that saw `VANISHED` for that UID then sees the
+  same UID again in `EXISTS`. Rare (archive/unarchive while a client is
+  connected) and documented rather than renumbering UIDs.
 - `APPEND` ignores the optional client-supplied internal date (the stored
   `receivedAt` is the ingest time, consistent with SMTP captures).
-- `UID COPY`/`UID MOVE` return `COPYUID`; plain (non-UID) `COPY`/`MOVE` omit it.
-- POP3's view-scoped DELE registry is intentionally left as-is on this branch;
-  `EXPUNGE` is the durable delete path (see docs/reports/critic-pop3/REPORT.md).
+- `imap_expunged` rows are kept for the life of the mailbox (deleted with the
+  folder); the table is small on a catcher (one row per expunged message).
 
 ## Verification
 
@@ -156,10 +199,19 @@ RENAME/DELETE/SUBSCRIBE errors, SELECT/EXAMINE/STATUS, archived-INBOX view, all
 FETCH item shapes + `\Seen` side effects, SEARCH key matrix, STORE flag mapping
 (incl. Starred mailbox sync), COPY/MOVE/COPYUID, EXPUNGE/UID EXPUNGE/CLOSE,
 APPEND (+ LITERAL+, TOOBIG, non-INBOX), IDLE/NOOP live updates, pipelining,
-oversized-line and connection-cap handling.
+oversized-line and connection-cap handling. `condstore.test.ts` adds
+CONDSTORE/QRESYNC/ESEARCH: HIGHESTMODSEQ + MODSEQ fetch/STATUS, CHANGEDSINCE,
+UNCHANGEDSINCE success/MODIFIED, SEARCH MODSEQ, ESEARCH RETURN options, ENABLE,
+QRESYNC SELECT catch-up (VANISHED (EARLIER) + changed flags, known-uids,
+seq-match data, UIDVALIDITY mismatch), UID FETCH CHANGEDSINCE VANISHED,
+VANISHED-on-expunge/MOVE and COPYUID on plain COPY/MOVE; the POP3 suite now
+asserts durable soft-delete semantics.
 
 The branch was also exercised live with the real `imapflow` 2.15.2 client
 against a booted backend (connect, LIST, SELECT, SEARCH, FETCH source/envelope/
 parts, APPEND with uidValidity, STORE flags, COPY/MOVE COPYUID, EXPUNGE,
-mailbox delete, IDLE EXISTS delivery, bad-password rejection, and an implicit
-TLS session with a self-signed certificate).
+mailbox delete, IDLE EXISTS delivery, bad-password rejection, ESEARCH
+COUNT/MIN/MAX/ALL, FETCH per-message modseq, conditional STORE with
+UNCHANGEDSINCE (applied / stale-refused), QRESYNC reconnect with
+`changedSince`+`uidValidity`, and an implicit TLS session with a self-signed
+certificate).
