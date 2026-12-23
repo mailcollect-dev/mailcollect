@@ -24,14 +24,14 @@ const PAGE_LIMIT = 200 // ListQuery max
 const MAX_PAGES = 50 // hard cap: 10k messages per POP3 mailbox view (dev catcher)
 
 /**
- * Snapshot the user's visible mailbox at transaction start. `hidden` carries
- * the ids a previous session deleted from the POP3 view (see registry below).
+ * Snapshot the user's visible mailbox at transaction start. Messages deleted
+ * through POP3 (or any other surface) are per-user soft-deletes, so they are
+ * already excluded by MessageStore.list.
  */
 export async function loadPop3Mailbox(
   messages: MessageStore,
   files: FileStore,
   userId: string,
-  hidden: ReadonlySet<string>,
 ): Promise<Pop3MailboxEntry[]> {
   const collected: { id: string; octets: number }[] = []
   let cursor: string | undefined
@@ -43,9 +43,7 @@ export async function loadPop3Mailbox(
   }
   // list() orders receivedAt DESC; POP3 numbers messages in arrival order.
   collected.reverse()
-  const entries = collected
-    .filter((e) => !hidden.has(e.id))
-    .map((e, i) => ({ num: i + 1, id: e.id, octets: e.octets, deleted: false }))
+  const entries = collected.map((e, i) => ({ num: i + 1, id: e.id, octets: e.octets, deleted: false }))
 
   // F1 (critic-pop3): STAT/LIST/+OK must report what RETR actually emits, so
   // recompute each size post-dot-stuffing at transaction start. That is one
@@ -64,29 +62,6 @@ export async function loadPop3Mailbox(
   return entries
 }
 
-/**
- * QUIT-committed POP3 deletions, per user, for the lifetime of the listener
- * process. Decision (v1): POP3 DELE is view-scoped — it NEVER touches
- * server-side message state (REST/UI keep showing the message), and the
- * registry is in-memory only, so a restart restores the full view. A dev
- * catcher's POP3 delete is client convenience, not source of truth; durable
- * mailbox semantics arrive with the IMAP milestone.
- */
-export class Pop3DeletionRegistry {
-  private readonly byUser = new Map<string, Set<string>>()
-
-  hiddenFor(userId: string): ReadonlySet<string> {
-    return this.byUser.get(userId) ?? EMPTY
-  }
-
-  commit(userId: string, ids: Iterable<string>): void {
-    let set = this.byUser.get(userId)
-    if (!set) {
-      set = new Set()
-      this.byUser.set(userId, set)
-    }
-    for (const id of ids) set.add(id)
-  }
-}
-
-const EMPTY: ReadonlySet<string> = new Set<string>()
+// QUIT-committed POP3 deletions are durable per-user soft-deletes (unified
+// with DELETE /messages/:id and IMAP EXPUNGE): REST/UI and later POP3 sessions
+// all hide the message. The old in-memory POP3 view-only registry is gone.
