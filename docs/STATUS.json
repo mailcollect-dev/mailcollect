@@ -1,7 +1,7 @@
 {
   "project": "mailcollect",
   "phase": "integration-hardening",
-  "updatedAt": "2026-12-23T21:48:40Z",
+  "updatedAt": "2026-12-23T22:37:00Z",
   "environment": {
     "node": "v26.15.1 (local deep check; CI runs node 26)",
     "pnpm": "12.15.0 (pinned in .github/workflows/ci.yml)",
@@ -80,8 +80,9 @@
     "2026-12-23 deep check: pnpm -r typecheck green; shared 11/11, cli 33/33, backend 351/351 (SQLite; PG suite in CI), app 48/48; harness mock api 43/43 + cli 6/6; harness web 12/12; notices:check accounts for 853 production packages / 16 license terms"
   ],
   "deepCheck": {
-    "at": "2026-12-23T21:48:40Z",
+    "at": "2026-12-23T22:37:00Z",
     "fixed": [
+      "v1.2.0 DCO: history from af84512 onward rewritten to add Signed-off-by (new chain af84512→4b052a6, release/1.2→9043b41, main→82576f5), tag v1.2.0 recreated (tagger date preserved; tag object ac1f4b7) and GitHub release republished; CI on main, release/1.2 and v1.2.0 is green (DCO job passes), Release workflow rebuilt/published Docker Hub images for v1.2.0",
       "docker-compose.yml: backend API published on 127.0.0.1:8080 only (was 8080:8080) so MC_TRUST_PROXY=1 is safe; README + docs/DEPLOYMENT.md updated",
       "webhook SSRF guard: IPv4-mapped / NAT64 / 6to4 / IPv4-compatible IPv6 spellings of 169.254.0.0/16 are refused (isLinkLocalAddress + tests)",
       "API token scope enforced: admin power requires scope=admin AND owner role=admin (tests added)",
@@ -89,7 +90,6 @@
       "site marketing copy: removed IMAP claims (not implemented; PROJECT_NOTES keeps IMAP post-v1)"
     ],
     "openFindings": [
-      "v1.2.0 tag / release/1.2 CI is red on the DCO job: commit af84512 (in main + release/1.2 + tag v1.2.0) has no Signed-off-by trailer; new branches/tags cut from main will fail the audit too",
       "verifyApiToken caches verified tokens for 30 s; disabling/demoting a user does not clear the cache (API tokens keep old role ≤30 s); access JWTs stay valid until JWT_ACCESS_TTL (10 min default)",
       "session cookies mc_at/mc_rt have no Secure attribute",
       "SMTP AUTH has no failed-auth throttle (POP3 does)",
