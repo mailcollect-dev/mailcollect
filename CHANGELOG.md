@@ -15,6 +15,7 @@ derived from the matching section below.
 ### Fixed
 - **(security)**: enforce token scope + IPv6 link-local SSRF guard; compose loopback API + docs refresh
 - **(security,release)**: immediate revocation, Secure cookies, SMTP auth throttle, dependency overrides, version sync
+- **(ci)**: typecheck new analysis/chaos tests and keep compose volumes an array
 
 ### Internal
 - **(readme)**: link to the project site (mailcollect.dev)
@@ -22,6 +23,7 @@ derived from the matching section below.
 - **(deploy)**: app TLS entrypoint, analysis sidecars in compose, Playwright web job
 - **(status)**: document the 1.3 parity wave (README, DEPLOYMENT, STATUS)
 - **(release)**: 1.3.0
+- **(changelog)**: 1.3.0
 
 ## 1.2.0 — 2026-12-21
 
