@@ -1,7 +1,7 @@
 // Program assembly: global connection options + command registrations.
 import { Command } from 'commander'
 import {
-  registerAuth, registerFolders, registerMessageActions, registerMessages,
+  registerAuth, registerCreateAdmin, registerFolders, registerMessageActions, registerMessages,
   registerSearch, registerTokens, registerWait,
 } from './commands/index.js'
 import { CLI_VERSION } from './exit.js'
@@ -23,6 +23,7 @@ export function buildProgram(): Command {
   registerFolders(program)
   registerWait(program)
   registerAuth(program)
+  registerCreateAdmin(program)
   registerTokens(program)
   return program
 }
