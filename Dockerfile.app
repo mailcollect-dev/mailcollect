@@ -15,6 +15,11 @@
 #   standalone demo mode (no MC_BACKEND_URL): the in-container Nuxt mock
 #     serves the API in-memory — demo/eval only, data is not persisted.
 #
+#   optional TLS (Mailpit parity: "Web UI TLS via mounted cert + env vars"):
+#     mount PEM files and set HTTPS_CERT + HTTPS_KEY; docker/app-entry.mjs
+#     terminates HTTPS on PORT and streams to Nitro internally (X-Forwarded-Proto:
+#     https, WS tunneling included). Without them the entry runs plain HTTP.
+#
 # Health: GET /healthz is answered by the app itself in mock mode and proxied
 # to the backend's /healthz in real-backend mode — always a meaningful signal.
 # =============================================================================
@@ -50,6 +55,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build --chown=node:node /app/app/.output /app/.output
+COPY --chown=node:node docker/app-entry.mjs docker/healthcheck.mjs /app/
 
 # Legal layer (see the backend Dockerfile): the Nitro bundle carries no per-package
 # LICENSE files — the bundler inlined the code — so the MIT grant and the generated
@@ -58,13 +64,15 @@ COPY --chown=node:node LICENSE THIRD-PARTY-NOTICES.md /app/
 
 ENV HOST=0.0.0.0 \
     PORT=3000 \
-    TZ=UTC
+    TZ=UTC \
+    APP_ENTRY=/app/.output/server/index.mjs
 
 EXPOSE 3000
 USER node
 
-# node:26-slim has no curl — use node's own fetch for the healthcheck.
+# node:26-slim has no curl — healthcheck.mjs probes http (or https when
+# HTTPS_CERT/HTTPS_KEY are set) with node's own http(s) modules.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD ["node", "/app/healthcheck.mjs"]
 
-CMD ["node", ".output/server/index.mjs"]
+CMD ["node", "/app/app-entry.mjs"]
