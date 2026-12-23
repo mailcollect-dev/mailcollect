@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { WsEvent } from '@mailcollect/shared'
+import { notificationText, readBrowserNotifyChoice, shouldNotify } from '#shared/utils/notify'
 
 const drawer = ref(false)
+const router = useRouter()
 const { folders, refresh } = useFolders()
 const { load: loadSession } = useSession()
 onMounted(async () => {
@@ -10,13 +12,31 @@ onMounted(async () => {
     await refresh().catch(() => {})
   }
 })
-// integ-fix2 L4: app-wide live subscription (no-op handler). Keeps the WS /
+// integ-fix2 L4: app-wide live subscription. The no-op handler keeps the WS /
 // polling transport connected on every page so the topbar badge never shows
 // "offline" merely because the current page has no live consumer.
+// Mailpit parity (browser notifications, lite): the same handler shows a
+// desktop notification on message_ingested when this browser opted in AND the
+// browser permission is granted; clicking it focuses the app on the message.
 const live = useLiveUpdates()
-const keepAlive = (_ev: WsEvent) => {}
-onMounted(() => live.start(keepAlive))
-onBeforeUnmount(() => live.stop(keepAlive))
+function onLiveEvent(ev: WsEvent) {
+  const text = notificationText(ev)
+  if (!text) return
+  if (typeof window === 'undefined' || !('Notification' in window)) return
+  if (!shouldNotify(readBrowserNotifyChoice(window.localStorage), Notification.permission)) return
+  try {
+    const n = new Notification(text.title, { body: text.body, tag: `mc-${text.id}` })
+    n.onclick = () => {
+      window.focus()
+      void router.push(`/messages/${text.id}`)
+      n.close()
+    }
+  } catch {
+    /* permission revoked or notifications unsupported */
+  }
+}
+onMounted(() => live.start(onLiveEvent))
+onBeforeUnmount(() => live.stop(onLiveEvent))
 </script>
 
 <template>

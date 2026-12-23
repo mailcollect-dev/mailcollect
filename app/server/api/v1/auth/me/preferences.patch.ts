@@ -10,7 +10,7 @@ const PrefsPatch = z.object({
   shortcutsEnabled: z.boolean().optional(),
   threadingEnabled: z.boolean().optional(),
   splitView: z.boolean().optional(),
-  lastMessageTab: z.enum(['html', 'text', 'headers', 'raw']).optional(),
+  lastMessageTab: z.enum(['html', 'text', 'headers', 'raw', 'analysis']).optional(),
   adminWarningSeen: z.boolean().optional(),
 })
 

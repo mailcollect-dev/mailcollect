@@ -36,7 +36,7 @@ export interface MeResponse {
 
 // ---------- per-user prefs (proposed contract addition: GET/PATCH /me/prefs) ----------
 export type ThemePref = 'system' | 'light' | 'dark'
-export type MessageTab = 'html' | 'text' | 'headers' | 'raw'
+export type MessageTab = 'html' | 'text' | 'headers' | 'raw' | 'analysis'
 export interface Prefs {
   theme: ThemePref
   shortcutsEnabled: boolean

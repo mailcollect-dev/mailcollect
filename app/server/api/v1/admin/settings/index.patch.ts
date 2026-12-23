@@ -37,11 +37,13 @@ export default defineEventHandler(async (event) => {
     if (r.maxCount !== undefined) s.maxMessageCount = r.maxCount
     if (r.maxSizeBytes !== undefined) s.maxStoreSizeMb = r.maxSizeBytes === null ? null : Math.round(r.maxSizeBytes / 1_048_576)
   }
+  if (patch.linkCheckEnabled !== undefined) s.linkCheckEnabled = patch.linkCheckEnabled
   audit(admin.email, 'settings.update', Object.keys(patch).join(','))
   // Response mirrors the backend's AdminSettingsView exactly (see index.get.ts).
   return {
     anonymousVisibility: s.seededAllowAllActive ? ('allow_all' as const) : ('restricted' as const),
     onboardingDone: true,
+    linkCheckEnabled: s.linkCheckEnabled !== false,
     retention: s.retentionDays === null && s.maxMessageCount === null && s.maxStoreSizeMb === null
       ? null
       : {

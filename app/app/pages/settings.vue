@@ -7,12 +7,46 @@ import {
   type DraftGroup,
 } from '#shared/utils/condition-builder'
 import { SHORTCUT_DEFS } from '#shared/utils/shortcuts'
+import { readBrowserNotifyChoice, writeBrowserNotifyChoice } from '#shared/utils/notify'
 
 const { user } = useSession()
 const { prefs, patch } = usePrefs()
 const { folders } = useFolders()
 const toast = useToast()
 const shortcutsOpen = useState<boolean>('shortcuts-open', () => false)
+
+// ---------- browser notifications (lite, per-browser opt-in) ----------
+const notifyChoice = ref(false)
+const notifyPermission = ref<'granted' | 'denied' | 'default' | 'unsupported'>('unsupported')
+function syncNotifyState() {
+  if (typeof window === 'undefined') return
+  notifyChoice.value = readBrowserNotifyChoice(window.localStorage)
+  notifyPermission.value = 'Notification' in window
+    ? (Notification.permission as 'granted' | 'denied' | 'default')
+    : 'unsupported'
+}
+onMounted(syncNotifyState)
+async function setBrowserNotify(on: boolean) {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    toast.add({ title: 'This browser does not support notifications', color: 'error' })
+    return
+  }
+  if (on) {
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+    notifyPermission.value = perm
+    if (perm !== 'granted') {
+      writeBrowserNotifyChoice(window.localStorage, false)
+      notifyChoice.value = false
+      toast.add({ title: 'Notifications blocked by the browser', description: 'Allow notifications for this site in your browser settings.', color: 'error' })
+      return
+    }
+    writeBrowserNotifyChoice(window.localStorage, true)
+    notifyChoice.value = true
+  } else {
+    writeBrowserNotifyChoice(window.localStorage, false)
+    notifyChoice.value = false
+  }
+}
 
 // ---------- filters ----------
 interface FilterDraft {
@@ -231,6 +265,33 @@ const themes: Array<{ value: ThemePref; label: string }> = [
             />
           </div>
         </UFormField>
+      </UCard>
+    </section>
+
+    <!-- browser notifications (lite) -->
+    <section>
+      <h2 class="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Notifications</h2>
+      <UCard>
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <div class="text-sm font-medium">Browser notifications for new mail</div>
+            <div class="text-xs text-dimmed">
+              Shows a desktop notification (sender + subject) when this browser receives a live
+              arrival. Opt-in per browser; click the notification to open the message.
+            </div>
+            <div v-if="notifyPermission === 'denied'" class="text-xs text-warning mt-1">
+              Blocked by the browser — allow notifications for this site to enable.
+            </div>
+            <div v-else-if="notifyPermission === 'unsupported'" class="text-xs text-dimmed mt-1">
+              This browser does not support the Notification API.
+            </div>
+          </div>
+          <USwitch
+            :model-value="notifyChoice"
+            data-testid="browser-notify-toggle"
+            @update:model-value="(v: boolean) => setBrowserNotify(v)"
+          />
+        </div>
       </UCard>
     </section>
 

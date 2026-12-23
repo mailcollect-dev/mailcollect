@@ -12,6 +12,7 @@ export default defineEventHandler(async (event) => {
   return {
     anonymousVisibility: s.seededAllowAllActive ? ('allow_all' as const) : ('restricted' as const),
     onboardingDone: true,
+    linkCheckEnabled: s.linkCheckEnabled !== false,
     retention: s.retentionDays === null && s.maxMessageCount === null && s.maxStoreSizeMb === null
       ? null
       : {

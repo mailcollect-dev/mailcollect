@@ -85,6 +85,20 @@ async function setAnonymousVisibility(allowAll: boolean) {
   }
 }
 
+async function setLinkCheck(on: boolean) {
+  if (!settings.value) return
+  try {
+    settings.value = await apiFetch<AdminSettingsView>('/api/v1/admin/settings', {
+      method: 'PATCH',
+      body: { linkCheckEnabled: on } satisfies AdminSettingsPatch,
+    })
+    toast.add({ title: on ? 'Link checking enabled' : 'Link checking disabled', color: 'success' })
+  } catch (e) {
+    toast.add({ title: 'Save failed', description: errMessage(e), color: 'error' })
+    await load()
+  }
+}
+
 // M4: retention pass is backend-only (the mock has no purge job); reachable
 // through the nitro catch-all, no mock handler involved.
 const runningRetention = ref(false)
@@ -178,6 +192,26 @@ async function wipe() {
             A catch-all “allow all → anonymous” visibility rule is active. Review it under
             <NuxtLink class="text-primary hover:underline" to="/admin/rules">Admin → rules</NuxtLink> once real users exist.
           </p>
+        </UCard>
+      </section>
+
+      <section>
+        <h2 class="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Analysis</h2>
+        <UCard>
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-sm font-medium">Link checking</p>
+              <p class="text-xs text-dimmed mt-1">
+                Fetches http(s) links in incoming mail (guarded against private/metadata addresses) and shows
+                status codes and redirect chains in the message Analysis tab. New messages are only checked while this is on.
+              </p>
+            </div>
+            <USwitch
+              :model-value="settings.linkCheckEnabled"
+              data-testid="link-check-toggle"
+              @update:model-value="(v: boolean) => setLinkCheck(v)"
+            />
+          </div>
         </UCard>
       </section>
 
