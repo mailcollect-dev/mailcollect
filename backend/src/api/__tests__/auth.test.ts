@@ -302,6 +302,24 @@ describe('auth routes', () => {
     expect(rules.statusCode).toBe(200)
   })
 
+  it('token scope is enforced: user-scope tokens never carry admin power, even for admin owners', async () => {
+    api = await makeApi()
+    // An admin's least-privilege token authenticates as the admin account but
+    // is refused on admin surfaces (scope beats owner role).
+    const adminUserScope = await issueToken(api, api.adminId, 'user')
+    expectEnvelope(await call(api.app, 'GET', '/api/v1/admin/rules', { token: adminUserScope }), 403, 'FORBIDDEN')
+    expect((await call(api.app, 'GET', '/api/v1/auth/me', { token: adminUserScope })).statusCode).toBe(200)
+    // Promoting a regular user does not upgrade an existing user-scope token.
+    const bob = await makeUser(api, 'bob-scope@api.test')
+    const bobTok = await issueToken(api, bob.id, 'user')
+    expect((await call(api.app, 'GET', '/api/v1/auth/me', { token: bobTok })).statusCode).toBe(200)
+    await api.storage.users.updateUser(bob.id, { role: 'admin' })
+    expectEnvelope(await call(api.app, 'GET', '/api/v1/admin/rules', { token: bobTok }), 403, 'FORBIDDEN')
+    // An admin-scope token for the same promoted user does reach admin surfaces.
+    const bobAdminTok = await issueToken(api, bob.id, 'admin')
+    expect((await call(api.app, 'GET', '/api/v1/admin/rules', { token: bobAdminTok })).statusCode).toBe(200)
+  })
+
   it('requireUser routes reject anonymous with AUTH_REQUIRED, non-admins reach admin gates as FORBIDDEN', async () => {
     api = await makeApi()
     const bob = await makeUser(api, 'bob@api.test')

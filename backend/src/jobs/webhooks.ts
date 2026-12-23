@@ -23,6 +23,7 @@ import { createHmac } from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
 import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import type { StoredMessageMeta, RulesEngine } from '../contracts.js'
 import type { InProcessEventBus } from '../core/index.js'
 import { emailFromMeta } from '../api/context.js'
@@ -79,19 +80,80 @@ export function signPayload(secret: string, body: Buffer): string {
   return createHmac('sha256', secret).update(body).digest('hex')
 }
 
+// ---------------------------------------------------------------------------
+// link-local classification (PT-02 + deep-check fix: alternate IPv6 spellings
+// of 169.254.169.254 used to slip past the string regexes — e.g. the IPv4-mapped
+// literal `http://[::ffff:169.254.169.254]/` normalises to `[::ffff:a9fe:a9fe]`)
+// ---------------------------------------------------------------------------
+
+/** True when a dotted-quad IPv4 literal is in 169.254.0.0/16. */
+function isLinkLocalV4(ip: string): boolean {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip)
+  if (!m) return false
+  return Number(m[1]) === 169 && Number(m[2]) === 254
+}
+
+/** Expand an IPv6 literal (incl. `::`, zone id, and dotted-quad tail) to 8 16-bit groups. */
+function ipv6Groups(raw: string): number[] | null {
+  let text = raw.replace(/%.*$/, '')
+  // dotted-quad tail, e.g. ::ffff:169.254.169.254 -> ::ffff:a9fe:a9fe
+  const v4 = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text)
+  if (v4) {
+    const o = v4.slice(1).map(Number)
+    if (o.some((n) => n > 255)) return null
+    text = text.slice(0, v4.index) + `${((o[0]! << 8) | o[1]!).toString(16)}:${((o[2]! << 8) | o[3]!).toString(16)}`
+  }
+  const halves = text.split('::')
+  if (halves.length > 2) return null
+  const parse = (s: string): number[] => (s === '' ? [] : s.split(':').map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN)))
+  const left = parse(halves[0] ?? '')
+  const right = halves.length === 2 ? parse(halves[1] ?? '') : []
+  const missing = 8 - left.length - right.length
+  if (halves.length === 2 ? missing < 1 : missing !== 0) return null
+  const groups = halves.length === 2 ? [...left, ...Array<number>(missing).fill(0), ...right] : left
+  if (groups.length !== 8 || groups.some((g) => Number.isNaN(g) || g < 0 || g > 0xffff)) return null
+  return groups
+}
+
+/**
+ * True when an IP literal (v4 or v6, canonical or expanded) is link-local:
+ * 169.254.0.0/16, fe80::/10, or an IPv6 form embedding a link-local IPv4 —
+ * IPv4-mapped ::ffff:0:0/96, NAT64 64:ff9b::/96, 6to4 2002::/16, IPv4-compatible ::/96.
+ */
+export function isLinkLocalAddress(address: string): boolean {
+  const a = address.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  if (isIP(a) === 4) return isLinkLocalV4(a)
+  if (isIP(a) !== 6) return false
+  const g = ipv6Groups(a)
+  if (!g) return false
+  if ((g[0]! & 0xffc0) === 0xfe80) return true // fe80::/10
+  const embedded = (hi: number, lo: number): boolean =>
+    isLinkLocalV4(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`)
+  // ::ffff:0:0/96 (IPv4-mapped) and deprecated ::/96 (IPv4-compatible)
+  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && (g[5] === 0xffff || g[5] === 0)) {
+    return embedded(g[6]!, g[7]!)
+  }
+  // 64:ff9b::/96 (NAT64 well-known prefix) and 2002::/16 (6to4)
+  if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) {
+    return embedded(g[6]!, g[7]!)
+  }
+  if (g[0] === 0x2002) return embedded(g[1]!, g[2]!)
+  return false
+}
+
 /**
  * SSRF guard 2 helper (pentest PT-02): returns a refusal reason when the
  * target hostname is (or resolves to) a link-local address — the cloud
  * instance-metadata range 169.254.0.0/16, fe80::/10, or the GCE metadata
- * name. DNS resolution failures are NOT blocked here (delivery just fails
- * downstream). Loopback/RFC1918 are intentionally not covered — legal by
- * design for the zero-config self-test story.
+ * name. IPv6 spellings that embed such an IPv4 are recognised too (mapped,
+ * NAT64, 6to4, IPv4-compatible). DNS resolution failures are NOT blocked here
+ * (delivery just fails downstream). Loopback/RFC1918 are intentionally not
+ * covered — legal by design for the zero-config self-test story.
  */
 export async function blockedLinkLocal(hostname: string): Promise<string | null> {
   const host = hostname.replace(/^\[|\]$/g, '').toLowerCase()
   if (host === 'metadata.google.internal') return 'refused link-local metadata host'
-  if (/^169\.254\./.test(host)) return 'refused link-local (169.254.0.0/16) target'
-  if (/^fe80:/i.test(host)) return 'refused link-local (fe80::/10) target'
+  if (isLinkLocalAddress(host)) return `refused link-local target: ${host}`
   let addrs: { address: string }[]
   try {
     addrs = await lookup(host, { all: true })
@@ -99,9 +161,7 @@ export async function blockedLinkLocal(hostname: string): Promise<string | null>
     return null
   }
   for (const { address } of addrs) {
-    const a = address.toLowerCase()
-    if (/^169\.254\./.test(a)) return `refused: ${host} resolves to link-local ${address}`
-    if (/^fe80:/i.test(a)) return `refused: ${host} resolves to link-local ${address}`
+    if (isLinkLocalAddress(address)) return `refused: ${host} resolves to link-local ${address}`
   }
   return null
 }

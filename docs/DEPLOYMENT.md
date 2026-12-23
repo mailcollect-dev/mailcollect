@@ -39,9 +39,12 @@ semver + latest) — `mailcollect/mailcollect`, `mailcollect/mailcollect-app`,
 
 Recommended single-host deployment is `docker compose up`: compose builds/
 runs the pair, wires `MC_BACKEND_URL=http://mailcollect:8080`, exposes the UI
-on :3000 and the API/SMTP on :8080/:1025, mounts the `mc-data` volume (THE
-backup unit), and sets `MC_TRUST_PROXY=1` on the backend — correct only
-because the app container is the sole ingress (see N2 above). Single
+on :3000 and SMTP on :1025, mounts the `mc-data` volume (THE backup unit), and
+sets `MC_TRUST_PROXY=1` on the backend — correct only because the app container
+is the sole **remote** ingress: the compose file publishes the backend API on
+host loopback only (`127.0.0.1:8080:8080`), so other machines cannot reach it
+directly (see N2 above; if you change that mapping to `"8080:8080"`, also set
+`MC_TRUST_PROXY: "0"`). Single
 replicas only; the backend is a single-process product boundary.
 
 ## All-in-one dev container (single image, easiest local testing)

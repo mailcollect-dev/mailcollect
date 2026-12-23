@@ -24,7 +24,13 @@ services:
     image: mailcollect/mailcollect:latest
     restart: unless-stopped
     ports:
-      - "8080:8080"   # HTTP API + WebSocket
+      # Loopback-only on the host: remote clients reach the API only through
+      # the app proxy (:3000), which is what makes MC_TRUST_PROXY=1 below safe
+      # (docs/DEPLOYMENT.md N2). Host-local CLI/curl still work on :8080.
+      # If you need the API reachable from other machines, map "8080:8080"
+      # AND set MC_TRUST_PROXY: "0" — otherwise clients can spoof
+      # X-Forwarded-For and split the login/create-admin limiter buckets.
+      - "127.0.0.1:8080:8080"   # HTTP API + WebSocket (host-local)
       # Deviation note: the task brief suggested "1025:25"; the container
       # listens on SMTP_PORT=1025 (nothing on 25), so the honest mapping is
       # 1025:1025. Change the LEFT side if the host port 25 is needed:

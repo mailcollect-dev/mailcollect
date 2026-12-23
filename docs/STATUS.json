@@ -1,11 +1,11 @@
 {
   "project": "mailcollect",
   "phase": "integration-hardening",
-  "updatedAt": "2026-12-17T22:12:25Z",
+  "updatedAt": "2026-12-23T21:48:40Z",
   "environment": {
-    "node": "v26.7.0",
-    "pnpm": "12.29.0",
-    "docker": "29.9.1",
+    "node": "v26.15.1 (local deep check; CI runs node 26)",
+    "pnpm": "12.15.0 (pinned in .github/workflows/ci.yml)",
+    "docker": "CI docker build + smoke job green; local host has docker CLI only (no compose plugin)",
     "sqliteDriver": "node:sqlite (built-in, WAL+busy_timeout at open)"
   },
   "modules": [
@@ -15,17 +15,15 @@
       "score": null,
       "round": 1,
       "openIssues": [],
-      "state": "green: 128 core+config tests; DB_URL default fixed at integrate"
+      "state": "green: 11/11 shared contracts smoke tests; core+config suites pass inside the backend run; DB_URL default fixed at integrate"
     },
     {
       "id": "storage",
       "path": "backend/src/storage",
       "score": null,
       "round": 1,
-      "openIssues": [
-        "PG suite needs MC_TEST_PG_URL in CI"
-      ],
-      "state": "green: 25/25 sqlite; dual-dialect migrations+bootstrap; sqliteFilePath fixed at integrate"
+      "openIssues": [],
+      "state": "green: 25/25 sqlite; dual-dialect migrations+bootstrap; the PostgreSQL suite runs in CI via MC_TEST_PG_URL and the typecheck+test job is green (self-skips locally without MC_TEST_PG_URL)"
     },
     {
       "id": "api",
@@ -33,7 +31,7 @@
       "score": 9.0,
       "round": 2,
       "openIssues": [],
-      "state": "GATE PASS (9.0). LOW backlog L1-L4 cleared 2026-12-17: group rename+409, 415 UNSUPPORTED_MEDIA_TYPE (shared ERROR_CODES extended), POST /admin/retention/run, /metrics METRICS_TOKEN gate; 279/279 tests; parity round 7c5749f (+/folders/counts, /auth/me/preferences, /live/events, FTS multi-word, inbox-at-ingest) 331/331; integ round2: strict settings schema, /admin/rules/unmatched, WebhookView canonical, mc_rt-first refresh + JWT_ACCESS_TTL, per-chain session families, MC_TRUST_PROXY XFF limiter; 338/338; pentest fixes 343/343; perf wave: FTS5 trigram search prefilter migration 0004, list search 22.3->3.2ms @2000 msgs; 349/349"
+      "state": "GATE PASS (9.0). 2026-12-23 deep check: backend 351/351 SQLite tests (25 files; +2 tests covering token-scope enforcement and the IPv4-mapped IPv6 webhook SSRF guard); typecheck green; HTTP API/CLI/web harness suites green. Historical waves: 349/349; pentest fixes verified (CORS deny-by-default, per-instance JWT secret, WS origin check, METRICS_TOKEN gate, log scrub)."
     },
     {
       "id": "smtp-jobs",
@@ -43,38 +41,60 @@
       "openIssues": [
         "POP3 DELE registry unify at IMAP era"
       ],
-      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets now post-stuffing exact; per-IP failed-auth throttle added (L6). 279/279 incl pop3 20->24 tests; MIME leniency (headers.ts salvage parser, +18 tests) closes last LOW \u2014 297/297"
+      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets post-stuffing exact; per-IP failed-auth throttle added. MIME leniency (headers.ts salvage parser) in place. NOTE (deep check): SMTP AUTH has no failed-auth throttle; webhook SSRF guard now blocks IPv4-mapped/NAT64/6to4/::/96 spellings of 169.254.0.0/16."
     },
     {
       "id": "cli",
       "path": "cli",
       "score": 9.0,
       "round": 3,
-      "openIssues": [],
-      "state": "GATE PASS (run-2 critic 9.0): envelope/flag-shadowing/garbage-shape batteries all green vs real backend; 33 unit tests"
+      "openIssues": [
+        "CLI --version reports hardcoded 0.1.0 (cli/src/exit.ts); package versions are not bumped by the release flow while tags are v1.2.0"
+      ],
+      "state": "GATE PASS (run-2 critic 9.0): envelope/flag-shadowing/garbage-shape batteries green vs real backend; 33 unit tests (verified 2026-12-23)."
     },
     {
       "id": "web",
       "path": "app",
       "score": 9.5,
       "round": 8,
-      "openIssues": [],
-      "state": "GATE PASS x2 (app critic 8.6; integration proxy-mode critic run-2 9.5 after 8.0 FAIL round: H1-H3/M1-M4/L1/L2/L4 all RESOLVER-VERIFIED; session families, strict settings contract, catch-all proxy, XFF limiter, silent refresh green; visibility 25/25, 0 pageerrors). MC_BACKEND_URL = supported deployment mode; L3 closed: 'Move to folder' UI (REPLACE semantics, optimistic + batch undo) \u2014 app tests 35/35 (+4 load-lifecycle), live mock+proxy flows, harness web 12/12; perf wave: parallel folder fetch, load coalescing + supersede-abort, brotli public assets (wire -71%, throttled TTI -54%)"
+      "openIssues": [
+        "WS upgrade is not proxied in MC_BACKEND_URL mode: app/server/api/v1/ws.ts answers 426, so the UI falls back to 3 s /api/v1/live/events polling",
+        "no component/e2e tests in CI; harness web suite (12/12) is opt-in"
+      ],
+      "state": "GATE PASS x2 (integration proxy-mode critic 9.5); MC_BACKEND_URL supported deployment mode; app tests 48/48 (7 files, verified 2026-12-23); harness web 12/12 at 1440x900 and 390x844 against the mock Nuxt app on 2026-12-23 (0 console errors / pageerrors / failed requests / overflow; ran after installing chromium_headless_shell-1259 for Playwright 1.66); perf wave: parallel folder fetch, load coalescing + supersede-abort, brotli public assets"
     },
     {
       "id": "harness",
       "path": "harness",
       "score": null,
       "round": 1,
-      "openIssues": [
-        "web runner trips on mock hydration until fix-round-3 lands"
-      ],
-      "state": "green: fixtures + api(mock+live) + cli scaffold; run-all --out fixed"
+      "openIssues": [],
+      "state": "green: mock run 2026-12-23 — api 43/43 (perf p95=32.6ms max=43.0ms over 60 mixed requests with 10k seeded messages), cli 6/6; web 12/12 (previously flagged mock-hydration issue no longer reproduces)"
     }
   ],
   "reports": [
     "docs/reports/critic-app/ (web critic 5.5/10 FAIL, screenshots, contract logs)",
     "docs/reports/live-wave2/REPORT.md (API live proof: 43/43, p95 6ms, mock regression green)",
-    "docs/reports/2026-12-15T08-29-03Z/ (harness mock-mode run green)"
-  ]
+    "docs/reports/2026-12-15T08-29-03Z/ (harness mock-mode run green)",
+    "2026-12-23 deep check: pnpm -r typecheck green; shared 11/11, cli 33/33, backend 351/351 (SQLite; PG suite in CI), app 48/48; harness mock api 43/43 + cli 6/6; harness web 12/12; notices:check accounts for 853 production packages / 16 license terms"
+  ],
+  "deepCheck": {
+    "at": "2026-12-23T21:48:40Z",
+    "fixed": [
+      "docker-compose.yml: backend API published on 127.0.0.1:8080 only (was 8080:8080) so MC_TRUST_PROXY=1 is safe; README + docs/DEPLOYMENT.md updated",
+      "webhook SSRF guard: IPv4-mapped / NAT64 / 6to4 / IPv4-compatible IPv6 spellings of 169.254.0.0/16 are refused (isLinkLocalAddress + tests)",
+      "API token scope enforced: admin power requires scope=admin AND owner role=admin (tests added)",
+      "README config table documents DB_URL, HTTP_HOST/SMTP_HOST, MAX_MESSAGE_SIZE, SMTP_TLS_CERT/KEY, POP3_* host/timeout/limits, MC_FORWARD_RELAY, JOBS_INTERVAL_MS, LOG_LEVEL",
+      "site marketing copy: removed IMAP claims (not implemented; PROJECT_NOTES keeps IMAP post-v1)"
+    ],
+    "openFindings": [
+      "v1.2.0 tag / release/1.2 CI is red on the DCO job: commit af84512 (in main + release/1.2 + tag v1.2.0) has no Signed-off-by trailer; new branches/tags cut from main will fail the audit too",
+      "verifyApiToken caches verified tokens for 30 s; disabling/demoting a user does not clear the cache (API tokens keep old role ≤30 s); access JWTs stay valid until JWT_ACCESS_TTL (10 min default)",
+      "session cookies mc_at/mc_rt have no Secure attribute",
+      "SMTP AUTH has no failed-auth throttle (POP3 does)",
+      "pnpm audit --prod reports 33 advisories (8 moderate / 25 high): domutils 3.2.2 under mailparser (runtime-reachable parsing risk), tar 7.5.24 + minimatch under Nuxt build tooling, parse5 under unhead, drizzle-orm 0.44.7 nested in db0 (unused), @nuxt/ui 3.3.7 moderate advisory (plain <form> used, path not exercised); no audit gate in CI",
+      "release versions: all package.json files + CLI_VERSION are 0.1.0 while tags are v1.2.0"
+    ]
+  }
 }

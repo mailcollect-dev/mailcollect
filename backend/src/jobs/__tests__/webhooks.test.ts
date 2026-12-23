@@ -5,7 +5,7 @@ import { createServer, type Server, type IncomingMessage, type ServerResponse } 
 import { createHmac } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { afterAll, describe, expect, it } from 'vitest'
-import { WebhookDeliveryWorker, blockedLinkLocal } from '../webhooks.js'
+import { WebhookDeliveryWorker, blockedLinkLocal, isLinkLocalAddress } from '../webhooks.js'
 import { billingMatch, createAllowRule, makeJobsStack, seedMessage, silentLogger, until } from './helpers.js'
 
 interface Receiver {
@@ -227,5 +227,26 @@ describe('WebhookDeliveryWorker', () => {
     expect(await blockedLinkLocal('127.0.0.1')).toBeNull() // self-test story
     expect(await blockedLinkLocal('10.0.0.5')).toBeNull()
     expect(await blockedLinkLocal('no-such-host.invalid')).toBeNull()
+  })
+
+  it('blockedLinkLocal: IPv6 spellings that embed 169.254.169.254 are refused (deep-check fix)', async () => {
+    // new URL('http://[::ffff:169.254.169.254]/').hostname === '[::ffff:a9fe:a9fe]'
+    expect(await blockedLinkLocal('[::ffff:169.254.169.254]')).toMatch(/link-local/)
+    expect(await blockedLinkLocal('[::ffff:a9fe:a9fe]')).toMatch(/link-local/)
+    expect(await blockedLinkLocal('::ffff:169.254.169.254')).toMatch(/link-local/)
+    expect(await blockedLinkLocal('::ffff:a9fe:a9fe')).toMatch(/link-local/)
+    expect(await blockedLinkLocal('0:0:0:0:0:ffff:a9fe:a9fe')).toMatch(/link-local/)
+    // NAT64 (64:ff9b::/96), 6to4 (2002::/16), IPv4-compatible (::/96)
+    expect(await blockedLinkLocal('64:ff9b::a9fe:a9fe')).toMatch(/link-local/)
+    expect(await blockedLinkLocal('2002:a9fe:a9fe::1')).toMatch(/link-local/)
+    expect(await blockedLinkLocal('::169.254.169.254')).toMatch(/link-local/)
+    // embedded non-link-local IPv4 + ordinary public v6 stay legal
+    expect(await blockedLinkLocal('::ffff:10.0.0.5')).toBeNull()
+    expect(await blockedLinkLocal('::ffff:127.0.0.1')).toBeNull()
+    expect(await blockedLinkLocal('64:ff9b::a00:5')).toBeNull()
+    expect(await blockedLinkLocal('2606:4700::1111')).toBeNull()
+    expect(isLinkLocalAddress('not-an-ip')).toBe(false)
+    expect(isLinkLocalAddress('169.254.0.1')).toBe(true)
+    expect(isLinkLocalAddress('fe80::1%eth0')).toBe(true)
   })
 })

@@ -204,9 +204,13 @@ export class SqlUserStore implements UserStore {
         continue
       }
       if (!ok) continue
-      // Tokens never outrank their owner: an admin-scope token owned by a normal user
-      // resolves to 'user' (the API layer stops such tokens from being created anyway).
-      const role: 'admin' | 'user' = row.user_role === 'admin' ? 'admin' : 'user'
+      // Scope is enforced, not decorative: a token only carries admin power when
+      // BOTH its own scope is 'admin' AND its owner is currently an admin.
+      // (A user's user-scope token never outranks its owner; an admin's
+      // user-scope token stays least-privilege; promotion never upgrades an
+      // existing user-scope token.)
+      const role: 'admin' | 'user' =
+        row.user_role === 'admin' && toStr(row.scope) === 'admin' ? 'admin' : 'user'
       const userId = toStr(row.user_id)
       await this.touchToken(toStr(row.id))
       this.rememberToken(token, userId, role, expiresAt)

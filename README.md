@@ -26,7 +26,7 @@ open http://localhost:3000          # send test mail to port 1025
 Production pairing (backend + UI + optional direct API/POP3) — the included compose file:
 
 ```bash
-docker compose up -d                # API/WS :8080 + SMTP :1025 + UI :3000 (proxy mode)
+docker compose up -d                # UI :3000 (proxies /api/v1) + SMTP :1025; API on 127.0.0.1:8080
 ```
 
 No auth configured → the UI boots in zero-config catch-all mode (anonymous inbox + quick-fill demo). Create an admin from the setup screen (or `POST /api/v1/auth/create-admin`) and it switches to real accounts everywhere.
@@ -55,12 +55,20 @@ Everything is env-var driven; sane zero-config defaults in bold.
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATA_DIR` | **`./.data`** (container: `/data`) | DB + raw EML + generated `jwt.secret` — one volume to back up |
+| `DB_URL` | **`sqlite://$DATA_DIR/mailcollect.db`** | `postgres://…` switches to PostgreSQL (dual-dialect; migrations run on boot) |
 | `HTTP_PORT` / `SMTP_PORT` / `POP3_PORT` | **8080 / 1025 / 1100** (`0` disables) | listeners |
+| `HTTP_HOST` / `SMTP_HOST` | **`127.0.0.1`** (images: `0.0.0.0`) | bind addresses for HTTP/WS and SMTP |
+| `MAX_MESSAGE_SIZE` | **`10485760`** (10 MiB) | SMTP SIZE limit + ingest cap |
+| `SMTP_TLS_CERT` / `SMTP_TLS_KEY` | *(unset = no STARTTLS)* | PEM file paths for opportunistic STARTTLS on the SMTP port |
+| `POP3_HOST` / `POP3_TIMEOUT_MIN` / `POP3_MAX_CONNECTIONS` | **127.0.0.1 / 10 / 64** | POP3 bind address, idle timeout (minutes), concurrency cap |
 | `JWT_SECRET` | *generated per instance* (random, persisted in `DATA_DIR/jwt.secret`) | token signing — set explicitly for multi-instance setups; **required** when `NODE_ENV=production` |
 | `JWT_ACCESS_TTL` | **10m** | access-token lifetime |
 | `MC_CORS_ORIGINS` | *(deny all)* | comma-separated browser-origin allowlist; the app is same-origin by design — only set this for a separate frontend |
 | `MC_BACKEND_URL` | *(unset = app demo mocks)* | UI container proxy mode: forwards `/api/v1/*` to the backend |
 | `MC_TRUST_PROXY` | **off** | trust `X-Forwarded-For` for rate-limit buckets — pair 1-hop with a front proxy that sets it |
+| `MC_FORWARD_RELAY` | *(unset = off)* | `host:port` outbound relay for `forward` release (replay always re-enters the local SMTP listener); `forward` answers 503 `UPSTREAM_UNAVAILABLE` while unset |
+| `JOBS_INTERVAL_MS` | **`60000`** | tick interval for the retention + webhook-delivery workers (values < 1000 ignored) |
+| `LOG_LEVEL` | **`info`** | pino log level |
 | `METRICS_TOKEN` | *(open)* | bearer token gate for `/metrics` |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | *(unset)* | optional first-admin bootstrap at boot |
 | `SMTP_AUTH` | **off** | require SMTP auth |
