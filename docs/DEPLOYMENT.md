@@ -22,6 +22,16 @@ flag stays off by default: if anything other than the trusted app proxy can
 reach the backend directly, leave `MC_TRUST_PROXY` unset and accept socket-IP
 bucketing.
 
+## Session-cookie `Secure` flag (deep-check #7)
+
+`mc_at` / `mc_rt` get the `Secure` attribute automatically when the client-facing
+request is HTTPS: either the backend socket is TLS or the request carries
+`X-Forwarded-Proto: https` (the app proxy forwards that header, so a TLS
+terminator in front of the UI enables it without config). Plain
+`http://localhost` keeps working. Force it with `MC_COOKIE_SECURE=1`
+(1/true/yes/on) or explicitly disable with `MC_COOKIE_SECURE=0`
+(0/false/no/off) — set `1` if your TLS terminator strips `X-Forwarded-Proto`.
+
 ## v1 Docker images (built on every GitHub release)
 
 The release workflow (.github/workflows/release.yml) publishes three

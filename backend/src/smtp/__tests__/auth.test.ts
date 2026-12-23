@@ -104,4 +104,25 @@ describe('smtp auth mode', () => {
     const stored = await storage.messages.getDetail(meta!.id)
     expect(stored?.subject).toBe('authenticated delivery')
   })
+
+  it('throttles failed AUTH attempts per remote IP after the free budget', async () => {
+    const client = await SmtpTestClient.connect(port)
+    await client.cmd('EHLO throttle.client', 250)
+    let delayed = false
+    let attempts = 0
+    for (let i = 0; i < 15 && !delayed; i++) {
+      attempts += 1
+      const started = Date.now()
+      await client.write(`AUTH PLAIN ${plainToken(ADMIN_EMAIL, `wrong-password-${i}`)}\r\n`)
+      const reply = await client.readAny()
+      expect(reply.code).toBe(535)
+      const elapsed = Date.now() - started
+      if (elapsed >= 180) delayed = true
+    }
+    client.quit()
+    // 10 free failures per 60 s window (previous test consumed one), then the
+    // next failure sleeps >= 250 ms before the 535.
+    expect(delayed).toBe(true)
+    expect(attempts).toBeLessThanOrEqual(13)
+  })
 })

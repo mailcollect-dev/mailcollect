@@ -53,6 +53,23 @@ jobs:
           echo "all commits in range carry Signed-off-by"
 
   # =========================================================================
+  # job 0b — release version sync (deep-check #10). A v* tag must match the
+  # package.json version across the root + all workspaces; CLI --version is
+  # derived from cli/package.json, so tag and binary can never disagree.
+  # =========================================================================
+  version:
+    name: release tag matches package version
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Check tag vs package.json version
+        run: node scripts/check-version.mjs "${{ github.ref_name }}"
+
+  # =========================================================================
   # job 1 — workspace typecheck + ALL tests (SQLite suites always; the PG
   # suite self-skips with a warning unless MC_TEST_PG_URL is set, so the
   # service container below is not optional decoration).
@@ -94,6 +111,12 @@ jobs:
       # for in THIRD-PARTY-NOTICES.md, which the published images carry. A stale
       # notices file is a shipping defect, not a documentation nit.
       - run: pnpm run notices:check
+      # Dependency audit gate (deep-check #9): fail CI on any HIGH/CRITICAL
+      # production advisory. Overrides in pnpm-workspace.yaml keep this clean;
+      # the single remaining moderate (@nuxt/ui 3.3.7 advisory, UForm/UAuthForm
+      # SSR path — plain <form> is used, fix needs the v4 major upgrade) is
+      # below the gate, deliberately ignored until that upgrade.
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm -r typecheck
       # Runs backend (sqlite+pg vitest suites), cli, app (vitest) and harness
       # (run-all --mode mock; the Playwright web suite stays opt-in live-only).

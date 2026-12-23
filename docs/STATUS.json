@@ -1,7 +1,7 @@
 {
   "project": "mailcollect",
   "phase": "integration-hardening",
-  "updatedAt": "2026-12-23T22:37:00Z",
+  "updatedAt": "2026-12-23T22:47:17Z",
   "environment": {
     "node": "v26.15.1 (local deep check; CI runs node 26)",
     "pnpm": "12.15.0 (pinned in .github/workflows/ci.yml)",
@@ -31,7 +31,7 @@
       "score": 9.0,
       "round": 2,
       "openIssues": [],
-      "state": "GATE PASS (9.0). 2026-12-23 deep check: backend 351/351 SQLite tests (25 files; +2 tests covering token-scope enforcement and the IPv4-mapped IPv6 webhook SSRF guard); typecheck green; HTTP API/CLI/web harness suites green. Historical waves: 349/349; pentest fixes verified (CORS deny-by-default, per-instance JWT secret, WS origin check, METRICS_TOKEN gate, log scrub)."
+      "state": "GATE PASS (9.0). 2026-12-23 deep check: backend 355/355 SQLite tests (25 files; added tests for token-scope enforcement, IPv4-mapped IPv6 webhook SSRF guard, JWT live account re-check + API-token verify-cache invalidation, cookie Secure flag, SMTP AUTH throttle); typecheck green; HTTP API/CLI/web harness suites green. Historical waves: 349/349; pentest fixes verified (CORS deny-by-default, per-instance JWT secret, WS origin check, METRICS_TOKEN gate, log scrub)."
     },
     {
       "id": "smtp-jobs",
@@ -41,17 +41,15 @@
       "openIssues": [
         "POP3 DELE registry unify at IMAP era"
       ],
-      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets post-stuffing exact; per-IP failed-auth throttle added. MIME leniency (headers.ts salvage parser) in place. NOTE (deep check): SMTP AUTH has no failed-auth throttle; webhook SSRF guard now blocks IPv4-mapped/NAT64/6to4/::/96 spellings of 169.254.0.0/16."
+      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets post-stuffing exact; per-IP failed-auth throttle added. MIME leniency (headers.ts salvage parser) in place. Deep check: SMTP AUTH now has the same per-IP failed-auth throttle as POP3 (10 free/60 s then +250 ms per excess, cap 3 s); webhook SSRF guard blocks IPv4-mapped/NAT64/6to4/::/96 spellings of 169.254.0.0/16."
     },
     {
       "id": "cli",
       "path": "cli",
       "score": 9.0,
       "round": 3,
-      "openIssues": [
-        "CLI --version reports hardcoded 0.1.0 (cli/src/exit.ts); package versions are not bumped by the release flow while tags are v1.2.0"
-      ],
-      "state": "GATE PASS (run-2 critic 9.0): envelope/flag-shadowing/garbage-shape batteries green vs real backend; 33 unit tests (verified 2026-12-23)."
+      "openIssues": [],
+      "state": "GATE PASS (run-2 critic 9.0): envelope/flag-shadowing/garbage-shape batteries green vs real backend; 33 unit tests (verified 2026-12-23). CLI --version now reads cli/package.json at runtime (reports 1.2.0); package versions track the release tag via scripts/bump-version.mjs + CI check-version."
     },
     {
       "id": "web",
@@ -77,24 +75,29 @@
     "docs/reports/critic-app/ (web critic 5.5/10 FAIL, screenshots, contract logs)",
     "docs/reports/live-wave2/REPORT.md (API live proof: 43/43, p95 6ms, mock regression green)",
     "docs/reports/2026-12-15T08-29-03Z/ (harness mock-mode run green)",
-    "2026-12-23 deep check: pnpm -r typecheck green; shared 11/11, cli 33/33, backend 351/351 (SQLite; PG suite in CI), app 48/48; harness mock api 43/43 + cli 6/6; harness web 12/12; notices:check accounts for 853 production packages / 16 license terms"
+    "2026-12-23 deep check: pnpm -r typecheck green; shared 11/11, cli 33/33, backend 351→355/355 (SQLite; PG suite in CI), app 48/48; harness mock api 43/43 + cli 6/6; harness web 12/12; notices:check accounts for 853 production packages / 16 license terms",
+    "2026-12-23 fix wave 2 (#6-#10): dependency overrides (domutils 4.1.2, parse5 8.1.1, drizzle-orm 0.45.4, tar 8.2.0, minimatch 11.0.22) → pnpm audit --prod 0 high/critical + 1 moderate (@nuxt/ui, below CI gate), notices regenerated (853 packages); app build + harness web 12/12 re-verified after overrides; backend 355/355, app 48/48, cli 33/33; CLI --version = 1.2.0 (package-derived)"
   ],
   "deepCheck": {
-    "at": "2026-12-23T22:37:00Z",
+    "at": "2026-12-23T22:47:17Z",
     "fixed": [
       "v1.2.0 DCO: history from af84512 onward rewritten to add Signed-off-by (new chain af84512→4b052a6, release/1.2→9043b41, main→82576f5), tag v1.2.0 recreated (tagger date preserved; tag object ac1f4b7) and GitHub release republished; CI on main, release/1.2 and v1.2.0 is green (DCO job passes), Release workflow rebuilt/published Docker Hub images for v1.2.0",
       "docker-compose.yml: backend API published on 127.0.0.1:8080 only (was 8080:8080) so MC_TRUST_PROXY=1 is safe; README + docs/DEPLOYMENT.md updated",
       "webhook SSRF guard: IPv4-mapped / NAT64 / 6to4 / IPv4-compatible IPv6 spellings of 169.254.0.0/16 are refused (isLinkLocalAddress + tests)",
       "API token scope enforced: admin power requires scope=admin AND owner role=admin (tests added)",
-      "README config table documents DB_URL, HTTP_HOST/SMTP_HOST, MAX_MESSAGE_SIZE, SMTP_TLS_CERT/KEY, POP3_* host/timeout/limits, MC_FORWARD_RELAY, JOBS_INTERVAL_MS, LOG_LEVEL",
+      "#6 revocation lags: JWT auth now re-checks the live account on every request (disabled/deleted → 401 immediately; role read from DB so demotion is immediate), and updateUser() clears the 30 s verifyApiToken cache on any account edit (tests added)",
+      "#7 session cookies: mc_at/mc_rt get Secure automatically on HTTPS requests (X-Forwarded-Proto or direct TLS) with MC_COOKIE_SECURE=1/0 override; plain-HTTP localhost unaffected (tests added)",
+      "#8 SMTP AUTH: per-IP failed-auth throttle (10 free/60 s, +250 ms per excess up to 3 s), same shape as POP3 (test added)",
+      "#9 dependencies: pnpm-workspace overrides pin domutils 4.1.2 (mailparser runtime), parse5 8.1.1, drizzle-orm 0.45.4 (nested db0), tar 8.2.0, minimatch 11.0.22 → pnpm audit --prod: 0 high/critical, 1 moderate (@nuxt/ui, below gate); CI now runs pnpm audit --prod --audit-level high; THIRD-PARTY-NOTICES regenerated and notarised (853 packages); mailparser HTML probe identical before/after override",
+      "#10 versions: all package.json files bumped to 1.2.0 (matching the release tag); CLI_VERSION now reads cli/package.json at runtime (mailcollect --version = 1.2.0); scripts/bump-version.mjs + scripts/check-version.mjs; CI version job verifies tag == package version; RELEASE-FLOW.md updated",
+      "README config table documents DB_URL, HTTP_HOST/SMTP_HOST, MAX_MESSAGE_SIZE, SMTP_TLS_CERT/KEY, POP3_* host/timeout/limits, MC_FORWARD_RELAY, JOBS_INTERVAL_MS, LOG_LEVEL, MC_COOKIE_SECURE",
       "site marketing copy: removed IMAP claims (not implemented; PROJECT_NOTES keeps IMAP post-v1)"
     ],
     "openFindings": [
-      "verifyApiToken caches verified tokens for 30 s; disabling/demoting a user does not clear the cache (API tokens keep old role ≤30 s); access JWTs stay valid until JWT_ACCESS_TTL (10 min default)",
-      "session cookies mc_at/mc_rt have no Secure attribute",
-      "SMTP AUTH has no failed-auth throttle (POP3 does)",
-      "pnpm audit --prod reports 33 advisories (8 moderate / 25 high): domutils 3.2.2 under mailparser (runtime-reachable parsing risk), tar 7.5.24 + minimatch under Nuxt build tooling, parse5 under unhead, drizzle-orm 0.44.7 nested in db0 (unused), @nuxt/ui 3.3.7 moderate advisory (plain <form> used, path not exercised); no audit gate in CI",
-      "release versions: all package.json files + CLI_VERSION are 0.1.0 while tags are v1.2.0"
+      "@nuxt/ui 3.3.7 moderate advisory (UAuthForm/UForm SSR method omission — the app uses plain <form>, path not exercised); fix requires the Nuxt UI v4 major upgrade, deferred",
+      "WS upgrade is not proxied in MC_BACKEND_URL mode (Nitro answers 426, UI falls back to 3 s /live/events polling)",
+      "no component/e2e tests in CI; harness web suite (12/12) is opt-in",
+      "docker-compose analysis profile (rspamd + chromium renderer) remains placeholder only"
     ]
   }
 }

@@ -170,7 +170,14 @@ async function resolveViewer(
     if (payload.anon === true) {
       return { kind: 'anonymous', userId: ANONYMOUS_USER_ID, role: 'user', via: candidate.via }
     }
-    const role: 'admin' | 'user' = payload.role === 'admin' ? 'admin' : 'user'
+    // Deep-check #6: a JWT is only a signature over a short-lived claim — the
+    // ACCOUNT is the authority. Re-check the user row on every request so a
+    // disabled or deleted account is cut off immediately (not after the 10 min
+    // token TTL), and take the role from the DB so a demotion is immediate too.
+    // A missing/disabled user falls through to the "no valid credential" path.
+    const account = await users.getUserById(payload.sub)
+    if (!account || !account.enabled) continue
+    const role: 'admin' | 'user' = account.role === 'admin' ? 'admin' : 'user'
     return { kind: 'user', userId: payload.sub, role, via: candidate.via }
   }
 

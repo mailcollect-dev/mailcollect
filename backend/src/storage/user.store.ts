@@ -298,6 +298,12 @@ export class SqlUserStore implements UserStore {
       // Credential change or disable must kill live sessions (PROJECT_NOTES: REST API auth).
       await this.revokeAllSessions(id)
     }
+    if (sets.length > 0) {
+      // Deep-check #6: the 30 s verifyApiToken cache must not outlive a role or
+      // enabled change (or any account edit) — drop it so the next request
+      // re-reads the live row and picks up the new role/enabled state.
+      this.verifyCache.clear()
+    }
     return this.getUserById(id)
   }
 

@@ -320,6 +320,76 @@ describe('auth routes', () => {
     expect((await call(api.app, 'GET', '/api/v1/admin/rules', { token: bobAdminTok })).statusCode).toBe(200)
   })
 
+  it('JWT auth re-checks the account on every request: disable cuts off instantly, DB role wins', async () => {
+    api = await makeApi()
+    const bob = await makeUser(api, 'bob-jwt@api.test')
+    const login = await call(api.app, 'POST', '/api/v1/auth/login', {
+      body: { email: bob.email, password: 'user-pass-123' },
+    })
+    expect(login.statusCode).toBe(200)
+    const token = body(login).accessToken as string
+    expect((await call(api.app, 'GET', '/api/v1/auth/me', { token })).statusCode).toBe(200)
+
+    // Disable: the already-issued access token stops working immediately (no TTL wait).
+    await api.storage.users.updateUser(bob.id, { enabled: false })
+    expectEnvelope(await call(api.app, 'GET', '/api/v1/auth/me', { token }), 401, 'AUTH_INVALID')
+    expectEnvelope(await call(api.app, 'GET', '/api/v1/messages', { token }), 401, 'AUTH_INVALID')
+
+    // Re-enable + promote: the SAME token's stale role claim is ignored; DB role wins.
+    await api.storage.users.updateUser(bob.id, { enabled: true, role: 'admin' })
+    expect((await call(api.app, 'GET', '/api/v1/admin/rules', { token })).statusCode).toBe(200)
+
+    // Demote: admin surfaces close immediately for that token as well.
+    await api.storage.users.updateUser(bob.id, { role: 'user' })
+    expectEnvelope(await call(api.app, 'GET', '/api/v1/admin/rules', { token }), 403, 'FORBIDDEN')
+  })
+
+  it('account edits invalidate the API-token verify cache immediately (no 30 s stale window)', async () => {
+    api = await makeApi()
+    const bob = await makeUser(api, 'bob-cache@api.test')
+    const bobTok = await issueToken(api, bob.id, 'user')
+    // Warm the 30 s verify cache with a valid call.
+    expect((await call(api.app, 'GET', '/api/v1/auth/me', { token: bobTok })).statusCode).toBe(200)
+    await api.storage.users.updateUser(bob.id, { enabled: false })
+    // updateUser clears the cache -> the disabled token is refused right away.
+    expectEnvelope(await call(api.app, 'GET', '/api/v1/messages', { token: bobTok }), 401, 'AUTH_INVALID')
+
+    // Same for a role change: admin-scope token of a demoted admin loses admin power at once.
+    const carol = await makeUser(api, 'carol-cache@api.test')
+    await api.storage.users.updateUser(carol.id, { role: 'admin' })
+    const carolTok = await issueToken(api, carol.id, 'admin')
+    expect((await call(api.app, 'GET', '/api/v1/admin/rules', { token: carolTok })).statusCode).toBe(200)
+    await api.storage.users.updateUser(carol.id, { role: 'user' })
+    expectEnvelope(await call(api.app, 'GET', '/api/v1/admin/rules', { token: carolTok }), 403, 'FORBIDDEN')
+  })
+
+  it('session cookies: Secure on HTTPS requests (X-Forwarded-Proto) and with MC_COOKIE_SECURE=1', async () => {
+    api = await makeApi()
+    const plain = await call(api.app, 'POST', '/api/v1/auth/login', {
+      body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+    })
+    const plainFlat = ([] as string[]).concat(plain.headers['set-cookie'] as unknown as string[]).join('\n')
+    expect(plainFlat).not.toMatch(/;\s*Secure(?:;|$)/i)
+
+    const https = await call(api.app, 'POST', '/api/v1/auth/login', {
+      body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+      headers: { 'x-forwarded-proto': 'https' },
+    })
+    const httpsFlat = ([] as string[]).concat(https.headers['set-cookie'] as unknown as string[]).join('\n')
+    expect((httpsFlat.match(/;\s*Secure(?:;|$)/gi) ?? []).length).toBe(2)
+
+    process.env.MC_COOKIE_SECURE = '1'
+    try {
+      const forced = await call(api.app, 'POST', '/api/v1/auth/login', {
+        body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+      })
+      const forcedFlat = ([] as string[]).concat(forced.headers['set-cookie'] as unknown as string[]).join('\n')
+      expect(forcedFlat).toMatch(/;\s*Secure(?:;|$)/i)
+    } finally {
+      delete process.env.MC_COOKIE_SECURE
+    }
+  })
+
   it('requireUser routes reject anonymous with AUTH_REQUIRED, non-admins reach admin gates as FORBIDDEN', async () => {
     api = await makeApi()
     const bob = await makeUser(api, 'bob@api.test')
