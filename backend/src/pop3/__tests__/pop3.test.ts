@@ -405,8 +405,8 @@ describe('pop3 TOP framing', () => {
   })
 })
 
-describe('pop3 DELE / RSET / QUIT (POP3-view-only deletions)', () => {
-  it('DELE hides within the session, RSET restores, QUIT persists for later POP3 sessions', async () => {
+describe('pop3 DELE / RSET / QUIT (durable per-user deletions)', () => {
+  it('DELE hides within the session, RSET restores, QUIT soft-deletes for REST and later POP3 sessions', async () => {
     const victim = fixtures[1]!
 
     const a = await adminSession()
@@ -446,13 +446,20 @@ describe('pop3 DELE / RSET / QUIT (POP3-view-only deletions)', () => {
     expect((await b.cmd('STAT')).firstLine).toBe(`+OK 2 ${total() - victim.raw.length}`)
     b.quit()
 
-    // server-side state untouched: the REST /messages path (MessageStore.list,
-    // the exact call behind the route) still shows the message, and the
-    // user's per-message soft-delete flag is still false.
+    // unified delete semantics: QUIT wrote a per-user soft-delete — the same
+    // state DELETE /messages/:id and IMAP EXPUNGE write. The REST /messages
+    // path (MessageStore.list, the exact call behind the route) no longer
+    // shows the message, and the soft-delete flag is set (no resurrection).
     const rest = await storage.messages.list(adminId, { limit: 200 })
-    expect(rest.items.map((i) => i.id)).toContain(victim.id)
+    expect(rest.items.map((i) => i.id)).not.toContain(victim.id)
     const st = await storage.messages.state(adminId, victim.id)
-    expect(st?.deleted ?? false).toBe(false)
+    expect(st?.deleted ?? false).toBe(true)
+
+    // a fresh POP3 login does not see the message either
+    const c = await adminSession()
+    const listC = await c.cmdMulti('LIST')
+    expect(listC.lines).toEqual([`1 ${sizes()[0]}`, `2 ${sizes()[2]}`])
+    c.quit()
   })
 })
 

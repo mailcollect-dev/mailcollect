@@ -3,7 +3,7 @@
 // is a generated `tsvector` column + GIN index (DDL mirrored in migrations/pg/).
 import { sql } from 'drizzle-orm'
 import {
-  boolean, index, integer, jsonb, pgTable, text, uniqueIndex,
+  boolean, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
 export const users = pgTable('users', {
@@ -231,8 +231,48 @@ export const files = pgTable('files', {
   index('files_sha_idx').on(t.sha256),
 ])
 
+// feat/imap-server: IMAP mailbox metadata + per-folder UID map (migration 0005).
+export const imapMailboxes = pgTable('imap_mailboxes', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  folderId: text('folder_id').notNull().references(() => folders.id, { onDelete: 'cascade' }),
+  uidvalidity: integer('uidvalidity').notNull(),
+  uidnext: integer('uidnext').notNull().default(1),
+  subscribed: boolean('subscribed').notNull().default(true),
+  highestmodseq: integer('highestmodseq').notNull().default(1),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.folderId] }),
+])
+
+export const imapUids = pgTable('imap_uids', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  folderId: text('folder_id').notNull().references(() => folders.id, { onDelete: 'cascade' }),
+  messageId: text('message_id').notNull().references(() => messages.id, { onDelete: 'cascade' }),
+  uid: integer('uid').notNull(),
+  deleted: boolean('deleted').notNull().default(false),
+  createdAt: text('created_at').notNull(),
+  present: boolean('present').notNull().default(true),
+  seen: boolean('seen').notNull().default(false),
+  flagged: boolean('flagged').notNull().default(false),
+  modseq: integer('modseq').notNull().default(1),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.folderId, t.messageId] }),
+  uniqueIndex('imap_uids_user_folder_uid_idx').on(t.userId, t.folderId, t.uid),
+  index('imap_uids_user_message_idx').on(t.userId, t.messageId),
+])
+
+export const imapExpunged = pgTable('imap_expunged', {
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  folderId: text('folder_id').notNull().references(() => folders.id, { onDelete: 'cascade' }),
+  uid: integer('uid').notNull(),
+  modseq: integer('modseq').notNull(),
+  expungedAt: text('expunged_at').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.folderId, t.uid] }),
+  index('imap_expunged_user_folder_modseq_idx').on(t.userId, t.folderId, t.modseq),
+])
+
 export const schema = {
   users, userGroups, groupMembers, refreshSessions, apiTokens, messages, attachments,
   messageSearch, folders, messageFolders, messageState, visibilityRules, messageFilters,
-  webhooks, webhookDeliveries, auditLog, settings, files,
+  webhooks, webhookDeliveries, auditLog, settings, files, imapMailboxes, imapUids, imapExpunged,
 } as const

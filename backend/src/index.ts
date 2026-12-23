@@ -15,6 +15,7 @@ import { openStorage, type StorageHandles } from './storage/index.js'
 import { buildApp, WsHub, type ApiBundle, type Releaser } from './api/index.js'
 import { SmtpListener } from './smtp/index.js'
 import { Pop3Listener, readPop3Settings } from './pop3/index.js'
+import { ImapListener, readImapSettings } from './imap/index.js'
 import {
   RetentionWorker,
   WebhookDeliveryWorker,
@@ -126,6 +127,25 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
         }
       } else {
         logger.info('POP3 listener disabled (POP3_PORT=0)')
+      }
+      // IMAP listener (feat/imap-server, additive): per-user mailbox access for
+      // standard mail clients. Config read from process.env here (IMAP_PORT
+      // default 1143, 0 disables; optional implicit TLS via IMAP_TLS_PORT +
+      // IMAP_TLS_CERT/KEY). Same containment policy as POP3: a listener that
+      // cannot bind logs loudly and boots the catcher without it.
+      const imapSettings = readImapSettings(process.env)
+      if (imapSettings) {
+        const imap = new ImapListener({ ...imapSettings, storage, bus, logger })
+        onShutdown.push(() => imap.stop())
+        try {
+          const imapAddress = await imap.start()
+          logger.info(imapAddress, 'mailcollect IMAP listening')
+        } catch (err) {
+          logger.error({ err: String(err), host: imapSettings.host, port: imapSettings.port },
+            'IMAP listener failed to start (continuing without IMAP; set IMAP_PORT to a free port or 0 to disable)')
+        }
+      } else {
+        logger.info('IMAP listener disabled (IMAP_PORT=0)')
       }
       // SMTP listener (smtp wave): starts after HTTP and registers its close
       // hook so SIGTERM drains HTTP -> SMTP -> bus -> storage (in-flight

@@ -16,13 +16,12 @@
 //    The shared `anonymous` identity keeps an unusable sentinel hash, so
 //    anonymous POP3 access would need per-POP3 credentials (users-wave
 //    contract change request) — out of scope here.
-//  * DELE is POP3-VIEW ONLY: marks are session-scoped (RSET unmarks), and
-//    QUIT commits them into an in-process per-user registry (Pop3Deletion-
-//    Registry) that hides those messages from later POP3 sessions. Server-
-//    state is never touched — REST/UI still show the message — and the
-//    registry is not persisted across restarts. A restart restores the full
-//    view by design: the catcher's DB is the source of truth, IMAP later
-//    brings real mailbox semantics.
+//  * DELE marks are session-scoped (RSET unmarks), and QUIT commits them as
+//    durable per-user soft-deletes (MessageStore.softDelete) — the same state
+//    DELETE /messages/:id and IMAP EXPUNGE write. REST/UI and later POP3
+//    sessions hide the message, and the deletion survives restarts. (This
+//    replaced the old in-memory POP3-view-only registry, unifying delete
+//    semantics across HTTP, POP3 and IMAP.)
 //  * RETR dot-stuffs body lines that begin with '.' (RFC 1939 §3). The brief
 //    assumed RETR needed no stuffing; without it a raw body line starting
 //    with '.' would break <CRLF>.<CRLF> framing and corrupt every later
@@ -47,7 +46,7 @@
 import { createServer, type Server, type Socket } from 'node:net'
 import { verify as verifyArgon2 } from '@node-rs/argon2'
 import type { StorageHandles } from '../storage/index.js'
-import { loadPop3Mailbox, Pop3DeletionRegistry, type Pop3MailboxEntry } from './mailbox.js'
+import { loadPop3Mailbox, type Pop3MailboxEntry } from './mailbox.js'
 import { dotStuff, dotStuffLine, joinCrlf, splitEolLines } from './wire.js'
 
 export interface Pop3Logger {
@@ -102,7 +101,6 @@ export class Pop3Listener {
   private readonly timeoutMs: number
   private readonly maxConnections: number
   private readonly sessions = new Set<Pop3Session>()
-  private readonly deletions = new Pop3DeletionRegistry()
   private server?: Server
   private actualPort = 0
 
@@ -327,12 +325,7 @@ export class Pop3Listener {
       if (!ok) {
         return this.failLogin(s, s.pendingUser.trim())
       }
-      s.mailbox = await loadPop3Mailbox(
-        this.opts.storage.messages,
-        this.opts.storage.files,
-        user.id,
-        this.deletions.hiddenFor(user.id),
-      )
+      s.mailbox = await loadPop3Mailbox(this.opts.storage.messages, this.opts.storage.files, user.id)
       s.user = { id: user.id, email: user.email }
       s.state = 'transaction'
       const total = s.mailbox.reduce((acc, e) => acc + e.octets, 0)
@@ -436,12 +429,25 @@ export class Pop3Listener {
     this.send(s, `+OK maildrop has ${s.mailbox.length} messages (${total} octets)`)
   }
 
-  private cmdQuit(s: Pop3Session): void {
-    // Commit POP3-view deletions (registry is per-listener-process by design;
-    // see Pop3DeletionRegistry). The messages themselves are untouched.
+  private async cmdQuit(s: Pop3Session): Promise<void> {
+    // QUIT commits session deletions as durable per-user soft-deletes, unified
+    // with DELETE /messages/:id and IMAP EXPUNGE: the webmail/REST view and
+    // later POP3 sessions hide the message, and a restart no longer resurrects it.
     if (s.user) {
-      const ids = s.mailbox.filter((e) => e.deleted).map((e) => e.id)
-      if (ids.length > 0) this.deletions.commit(s.user.id, ids)
+      const deleted = s.mailbox.filter((e) => e.deleted)
+      for (const e of deleted) {
+        try {
+          await this.opts.storage.messages.softDelete(s.user.id, e.id)
+        } catch (err) {
+          this.opts.logger.error(
+            { err: String(err), messageId: e.id, user: s.user.email },
+            'pop3 quit soft-delete failed',
+          )
+        }
+      }
+      if (deleted.length > 0) {
+        this.opts.logger.info({ user: s.user.email, messages: deleted.length }, 'pop3 quit committed deletions')
+      }
     }
     this.send(s, '+OK mailcollect POP3 server signing off')
     this.closeSession(s)

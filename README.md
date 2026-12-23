@@ -46,7 +46,7 @@ mailcollect wait --subject deploy --timeout 60 --json   # scriptable ingestion
 - **Users & visibility** — multiple accounts; visibility rules decide what each user can see; admins see everything; audit log of admin actions.
 - **Rules & filters** — allow/deny rules (subject/from/to/attachments…), saved filters, an "unmatched messages" workbench.
 - **Automation** — HMAC-SHA256-signed webhooks with per-binding secrets, SSRF-guarded delivery (link-local/IMDS refused), WebSocket live updates (or documented polling fallback), REST API (`/api/v1/*`) with the same contracts the UI and CLI use.
-- **Ops** — retention jobs, `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`), structured JSON logs.
+- **Ops** — retention jobs, `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`), IMAP4rev1 server for standard clients (`:1143` plaintext, optional implicit TLS `:1993`; disable with `IMAP_PORT=0`, see [docs/IMAP.md](docs/IMAP.md)), structured JSON logs.
 
 ## Configuration
 
@@ -61,6 +61,11 @@ Everything is env-var driven; sane zero-config defaults in bold.
 | `MAX_MESSAGE_SIZE` | **`10485760`** (10 MiB) | SMTP SIZE limit + ingest cap |
 | `SMTP_TLS_CERT` / `SMTP_TLS_KEY` | *(unset = no STARTTLS)* | PEM file paths for opportunistic STARTTLS on the SMTP port |
 | `POP3_HOST` / `POP3_TIMEOUT_MIN` / `POP3_MAX_CONNECTIONS` | **127.0.0.1 / 10 / 64** | POP3 bind address, idle timeout (minutes), concurrency cap |
+| `IMAP_PORT` / `IMAP_HOST` | **1143 / 127.0.0.1** (`0` disables IMAP) | plaintext IMAP4rev1 listener (see [docs/IMAP.md](docs/IMAP.md)) |
+| `IMAP_TLS_PORT` / `IMAP_TLS_CERT` / `IMAP_TLS_KEY` | **1993** *(TLS listener off without cert+key)* | implicit-TLS (IMAPS) listener; `IMAP_TLS_PORT=0` disables it |
+| `IMAP_TIMEOUT_MIN` / `IMAP_MAX_CONNECTIONS` | **30 / 64** | IMAP idle timeout (minutes), concurrent-session cap |
+| `IMAP_MAX_MESSAGE_SIZE` | **`MAX_MESSAGE_SIZE` or 10485760** | APPEND literal size cap (bytes) |
+| `IMAP_ANONYMOUS_PASSWORD` | *(unset = disabled)* | shared password for IMAP login as `anonymous` |
 | `JWT_SECRET` | *generated per instance* (random, persisted in `DATA_DIR/jwt.secret`) | token signing — set explicitly for multi-instance setups; **required** when `NODE_ENV=production` |
 | `JWT_ACCESS_TTL` | **10m** | access-token lifetime |
 | `MC_CORS_ORIGINS` | *(deny all)* | comma-separated browser-origin allowlist; the app is same-origin by design — only set this for a separate frontend |
@@ -81,7 +86,7 @@ Everything is env-var driven; sane zero-config defaults in bold.
 SMTP :1025 ─┐                       ┌─ Nuxt UI :3000 (SSR + /api/v1 proxy, WS or polling)
             ├─ backend (Fastify) ───┤
 mail via    │   SQLite + FTS5       ├─ REST /api/v1 (users, messages, rules, webhooks…)
-the world ──┘   raw EML on disk     └─ POP3 :1100 · webhooks out · metrics
+the world ──┘   raw EML on disk     └─ POP3 :1100 · IMAP :1143 · webhooks out · metrics
 ```
 
 Monorepo: `backend/` (Fastify + Drizzle + node:sqlite), `app/` (Nuxt + Nuxt UI), `cli/` (commander), `shared/` (zod contracts every surface reuses), `harness/` (contract/integration suites). Details: [ARCHITECTURE.md](ARCHITECTURE.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -101,7 +106,7 @@ Multi-arch (`linux/amd64` + `linux/arm64`) images publish automatically on every
 ```bash
 pnpm install
 pnpm run typecheck                     # all packages
-pnpm --filter @mailcollect/backend exec vitest run   # backend 349 tests
+pnpm --filter @mailcollect/backend exec vitest run   # backend 408 tests
 pnpm --filter @mailcollect/app exec vitest run --config vitest.config.ts
 node harness/run-all.mjs --mode mock   # contract suites (api/cli)
 node harness/run-all.mjs --mode web --base-url http://127.0.0.1:3137  # Playwright web suite

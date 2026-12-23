@@ -12,8 +12,4 @@ export {
   DEFAULT_POP3_MAX_CONNECTIONS,
   type Pop3Settings,
 } from './config.js'
-export {
-  loadPop3Mailbox,
-  Pop3DeletionRegistry,
-  type Pop3MailboxEntry,
-} from './mailbox.js'
+export { loadPop3Mailbox, type Pop3MailboxEntry } from './mailbox.js'

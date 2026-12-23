@@ -115,6 +115,36 @@ export interface MessageStateCols {
   updatedAt: Column
 }
 
+export interface ImapMailboxesCols {
+  userId: Column
+  folderId: Column
+  uidvalidity: Column
+  uidnext: Column
+  subscribed: Column
+  highestmodseq: Column
+}
+
+export interface ImapUidsCols {
+  userId: Column
+  folderId: Column
+  messageId: Column
+  uid: Column
+  deleted: Column
+  createdAt: Column
+  present: Column
+  seen: Column
+  flagged: Column
+  modseq: Column
+}
+
+export interface ImapExpungedCols {
+  userId: Column
+  folderId: Column
+  uid: Column
+  modseq: Column
+  expungedAt: Column
+}
+
 export interface VisibilityRulesCols {
   id: Column
   kind: Column
@@ -209,4 +239,7 @@ export interface StorageSchema extends QuerySchema {
   auditLog: AuditLogCols
   settings: SettingsCols
   files: FilesCols
+  imapMailboxes: ImapMailboxesCols
+  imapUids: ImapUidsCols
+  imapExpunged: ImapExpungedCols
 }
