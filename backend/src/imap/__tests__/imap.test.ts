@@ -229,8 +229,11 @@ describe('greeting, capabilities, ID, LOGOUT', () => {
     for (const name of ['IMAP4rev1', 'IDLE', 'UIDPLUS', 'MOVE', 'SPECIAL-USE', 'LITERAL+', 'UNSELECT', 'NAMESPACE', 'ID', 'SASL-IR', 'AUTH=PLAIN']) {
       expect(capLine).toContain(name)
     }
+    expect(capLine).toContain('ESEARCH')
+    expect(capLine).toContain('CONDSTORE')
+    expect(capLine).toContain('QRESYNC')
+    expect(capLine).toContain('ENABLE')
     expect(capLine).not.toContain('STARTTLS')
-    expect(capLine).not.toContain('CONDSTORE')
 
     const id = await c.cmd('A2', 'ID ("name" "test-client")')
     expect(id.status).toBe('OK')

@@ -4,20 +4,25 @@
 //  * mailboxes = MailCollect folders (system Inbox/Starred/Archive + user folders);
 //    the INBOX view keeps the webmail archive exclusion (messages carrying an
 //    Archive assignment are hidden from INBOX, exactly like GET /messages?folder=inbox).
-//  * UID space lives in imap_uids/imap_mailboxes (migration 0005): UIDs are
+//  * UID space lives in imap_uids/imap_mailboxes (migrations 0005/0006): UIDs are
 //    allocated lazily in arrival order (receivedAt, id) and never reused;
 //    UIDVALIDITY is created once per mailbox row and changes only if the
 //    mailbox (folder) is deleted and recreated.
 //  * Flags: \Seen <-> message_state.read, \Flagged <-> message_state.starred,
 //    \Deleted <-> imap_uids.deleted (per mailbox, shared across sessions).
-//  * EXPUNGE = delete-for-this-user: softDelete() + drop the mailbox UID row, so
-//    the REST/UI view and every folder hide the message (same semantics as
-//    DELETE /messages/:id and as POP3 honoring REST soft-deletes).
+//  * EXPUNGE = delete-for-this-user: softDelete() + mark the mailbox UID row
+//    absent + remember the expunged UID with its mod-sequence (QRESYNC). The
+//    REST/UI view and every folder hide the message (same semantics as
+//    DELETE /messages/:id).
 //  * Starred is a virtual flag mailbox: COPY/MOVE into or out of it toggles the
 //    starred flag instead of raw membership rows.
+//  * CONDSTORE/QRESYNC: every mailbox has a monotonic highestmodseq; every
+//    message row caches seen/flagged/present plus its own modseq. syncMailbox
+//    reconciles the cached state against the live view, so flag/folder changes
+//    made outside IMAP (web UI / REST) get a mod-sequence too.
 
 import { randomInt } from 'node:crypto'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import type { Folder, MessageSummary } from '@mailcollect/shared'
 import type { StorageHandles } from '../storage/index.js'
 import type { EventBus } from '../contracts.js'
@@ -43,6 +48,7 @@ export interface ImapEntry {
   read: boolean
   starred: boolean
   deleted: boolean // \Deleted flag in this mailbox
+  modseq: number // per-message mod-sequence in this mailbox (CONDSTORE)
 }
 
 export interface ImapMailboxView {
@@ -50,11 +56,12 @@ export interface ImapMailboxView {
   uidvalidity: number
   uidnext: number
   subscribed: boolean
+  highestmodseq: number
   entries: ImapEntry[]
 }
 
 // One in-process lock per (user, folder) so concurrent sessions cannot allocate
-// overlapping UID sequences.
+// overlapping UID sequences or race the sync reconciliation.
 const locks = new Map<string, Promise<unknown>>()
 
 async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -80,6 +87,33 @@ interface MailboxRow {
   uidvalidity: number
   uidnext: number
   subscribed: boolean
+  highestmodseq: number
+}
+
+interface Queryable {
+  get(query: SQL): Promise<Record<string, unknown> | undefined>
+}
+
+/** Atomically bump a mailbox's mod-sequence counter and return the new value. */
+async function nextModseq(
+  q: Queryable,
+  schema: ImapStorage['schema'],
+  userId: string,
+  folderId: string,
+): Promise<number> {
+  const mbox = schema.imapMailboxes
+  const row = await q.get(
+    sql`update ${mbox} set ${bare(mbox.highestmodseq)} = ${bare(mbox.highestmodseq)} + 1
+        where ${mbox.userId} = ${userId} and ${mbox.folderId} = ${folderId}
+        returning ${mbox.highestmodseq} as highestmodseq`,
+  )
+  if (!row) throw new Error('imap_mailboxes row missing for modseq bump')
+  return toInt(row.highestmodseq, 1)
+}
+
+export async function currentHighestModseq(storage: ImapStorage, userId: string, folderId: string): Promise<number> {
+  const row = await ensureMailboxRow(storage, userId, folderId)
+  return row.highestmodseq
 }
 
 async function ensureMailboxRow(
@@ -91,7 +125,8 @@ async function ensureMailboxRow(
   const mb = storage.schema.imapMailboxes
   const read = async (): Promise<MailboxRow | null> => {
     const row = await storage.db.get(
-      sql`select ${mb.uidvalidity} as uidvalidity, ${mb.uidnext} as uidnext, ${mb.subscribed} as subscribed
+      sql`select ${mb.uidvalidity} as uidvalidity, ${mb.uidnext} as uidnext, ${mb.subscribed} as subscribed,
+                ${mb.highestmodseq} as highestmodseq
           from ${mb} where ${mb.userId} = ${userId} and ${mb.folderId} = ${folderId}`,
     )
     if (!row) return null
@@ -99,14 +134,15 @@ async function ensureMailboxRow(
       uidvalidity: toInt(row.uidvalidity, 1),
       uidnext: toInt(row.uidnext, 1),
       subscribed: toBool(row.subscribed),
+      highestmodseq: toInt(row.highestmodseq, 1),
     }
   }
   const existing = await read()
   if (existing) return existing
   const uidvalidity = randomInt(1, 2147483647)
   await storage.db.run(
-    sql`insert into ${mb} (${bare(mb.userId)}, ${bare(mb.folderId)}, ${bare(mb.uidvalidity)}, ${bare(mb.uidnext)}, ${bare(mb.subscribed)})
-        values (${userId}, ${folderId}, ${uidvalidity}, ${1}, ${defaultSubscribed})
+    sql`insert into ${mb} (${bare(mb.userId)}, ${bare(mb.folderId)}, ${bare(mb.uidvalidity)}, ${bare(mb.uidnext)}, ${bare(mb.subscribed)}, ${bare(mb.highestmodseq)})
+        values (${userId}, ${folderId}, ${uidvalidity}, ${1}, ${defaultSubscribed}, ${1})
         on conflict (${bare(mb.userId)}, ${bare(mb.folderId)}) do nothing`,
   )
   const created = await read()
@@ -166,7 +202,21 @@ function sortArrival(a: { receivedAt: string; id: string }, b: { receivedAt: str
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-/** Load a folder's IMAP view, allocating UIDs for newly visible messages. */
+interface UidRowState {
+  uid: number
+  deleted: boolean
+  present: boolean
+  seen: boolean
+  flagged: boolean
+  modseq: number
+}
+
+/**
+ * Load a folder's IMAP view, allocating UIDs for newly visible messages and
+ * reconciling mod-sequences against the live view. This is the single place
+ * where changes made outside IMAP (web UI / REST / ingest) are turned into
+ * mailbox and per-message mod-sequence bumps.
+ */
 export async function syncMailbox(
   storage: ImapStorage,
   userId: string,
@@ -176,56 +226,157 @@ export async function syncMailbox(
     const meta = await ensureMailboxRow(storage, userId, folder.id)
     const visible = await collectVisible(storage, userId, folder)
     const sorted = [...visible].sort(sortArrival)
+    const visibleById = new Map(sorted.map((m) => [m.id, m]))
 
     const uidTable = storage.schema.imapUids
     const mbox = storage.schema.imapMailboxes
+    const expTable = storage.schema.imapExpunged
     const rows = await storage.db.all(
-      sql`select ${uidTable.messageId} as message_id, ${uidTable.uid} as uid, ${uidTable.deleted} as deleted
+      sql`select ${uidTable.messageId} as message_id, ${uidTable.uid} as uid, ${uidTable.deleted} as deleted,
+                ${uidTable.present} as present, ${uidTable.seen} as seen, ${uidTable.flagged} as flagged,
+                ${uidTable.modseq} as modseq
           from ${uidTable} where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id}`,
     )
-    const byMessage = new Map<string, { uid: number; deleted: boolean }>()
-    for (const r of rows) byMessage.set(toStr(r.message_id), { uid: toInt(r.uid), deleted: toBool(r.deleted) })
-
-    const missing = sorted.filter((m) => !byMessage.has(m.id))
-    let uidnext = meta.uidnext
-    if (missing.length > 0) {
-      await storage.db.transaction(async (tx) => {
-        const cur = await tx.get(
-          sql`select ${mbox.uidnext} as uidnext from ${mbox}
-              where ${mbox.userId} = ${userId} and ${mbox.folderId} = ${folder.id}`,
-        )
-        const maxRow = await tx.get(
-          sql`select max(${uidTable.uid}) as maxuid from ${uidTable}
-              where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id}`,
-        )
-        let next = Math.max(toInt(cur?.uidnext, 1), toInt(maxRow?.maxuid, 0) + 1)
-        const created = nowIso()
-        for (const m of missing) {
-          if (next > UID_MAX) throw new Error('IMAP UID space exhausted')
-          const uid = next
-          next += 1
-          await tx.run(
-            sql`insert into ${uidTable} (${bare(uidTable.userId)}, ${bare(uidTable.folderId)}, ${bare(uidTable.messageId)}, ${bare(uidTable.uid)}, ${bare(uidTable.deleted)}, ${bare(uidTable.createdAt)})
-                values (${userId}, ${folder.id}, ${m.id}, ${uid}, ${false}, ${created})
-                on conflict (${bare(uidTable.userId)}, ${bare(uidTable.folderId)}, ${bare(uidTable.messageId)}) do nothing`,
-          )
-          byMessage.set(m.id, { uid, deleted: false })
-        }
-        await tx.run(
-          sql`update ${mbox} set ${bare(mbox.uidnext)} = ${next}
-              where ${mbox.userId} = ${userId} and ${mbox.folderId} = ${folder.id}`,
-        )
-        uidnext = next
+    const byMessage = new Map<string, UidRowState>()
+    for (const r of rows) {
+      byMessage.set(toStr(r.message_id), {
+        uid: toInt(r.uid),
+        deleted: toBool(r.deleted),
+        present: toBool(r.present),
+        seen: toBool(r.seen),
+        flagged: toBool(r.flagged),
+        modseq: toInt(r.modseq, 1),
       })
     }
 
+    let uidnext = meta.uidnext
+    let highest = meta.highestmodseq
+    await storage.db.transaction(async (tx) => {
+      const cur = await tx.get(
+        sql`select ${mbox.uidnext} as uidnext, ${mbox.highestmodseq} as highestmodseq from ${mbox}
+            where ${mbox.userId} = ${userId} and ${mbox.folderId} = ${folder.id}`,
+      )
+      const maxRow = await tx.get(
+        sql`select max(${uidTable.uid}) as maxuid from ${uidTable}
+            where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id}`,
+      )
+      let nextUid = Math.max(toInt(cur?.uidnext, 1), toInt(maxRow?.maxuid, 0) + 1)
+      const startUidnext = toInt(cur?.uidnext, 1)
+      highest = Math.max(highest, toInt(cur?.highestmodseq, 1))
+      const bump = async (): Promise<number> => {
+        const m = await nextModseq(tx, storage.schema, userId, folder.id)
+        highest = Math.max(highest, m)
+        return m
+      }
+      const created = nowIso()
+
+      const touchRow = async (
+        messageId: string,
+        sets: {
+          uid?: number
+          present?: boolean
+          deleted?: boolean
+          seen?: boolean
+          flagged?: boolean
+          modseq: number
+          resetDeleted?: boolean
+        },
+      ): Promise<void> => {
+        if (sets.uid !== undefined) {
+          await tx.run(
+            sql`insert into ${uidTable} (${bare(uidTable.userId)}, ${bare(uidTable.folderId)}, ${bare(uidTable.messageId)}, ${bare(uidTable.uid)}, ${bare(uidTable.deleted)}, ${bare(uidTable.createdAt)}, ${bare(uidTable.present)}, ${bare(uidTable.seen)}, ${bare(uidTable.flagged)}, ${bare(uidTable.modseq)})
+                values (${userId}, ${folder.id}, ${messageId}, ${sets.uid}, ${false}, ${created}, ${true}, ${sets.seen ?? false}, ${sets.flagged ?? false}, ${sets.modseq})
+                on conflict (${bare(uidTable.userId)}, ${bare(uidTable.folderId)}, ${bare(uidTable.messageId)}) do nothing`,
+          )
+        } else {
+          await tx.run(
+            sql`update ${uidTable} set
+                  ${bare(uidTable.present)} = ${sets.present ?? true},
+                  ${bare(uidTable.deleted)} = ${sets.resetDeleted ? false : (sets.deleted ?? false)},
+                  ${bare(uidTable.seen)} = ${sets.seen ?? false},
+                  ${bare(uidTable.flagged)} = ${sets.flagged ?? false},
+                  ${bare(uidTable.modseq)} = ${sets.modseq}
+                where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${messageId}`,
+          )
+        }
+      }
+
+      // 1. Newly visible messages without a UID row.
+      for (const m of sorted) {
+        if (byMessage.has(m.id)) continue
+        if (nextUid > UID_MAX) throw new Error('IMAP UID space exhausted')
+        const uid = nextUid
+        nextUid += 1
+        const modseq = await bump()
+        await touchRow(m.id, { uid, seen: m.read, flagged: m.starred, modseq })
+        byMessage.set(m.id, { uid, deleted: false, present: true, seen: m.read, flagged: m.starred, modseq })
+      }
+
+      // 2. Existing rows: returning messages, flag drift, vanished messages.
+      for (const [msgId, row] of byMessage) {
+        const item = visibleById.get(msgId)
+        if (item && !row.present) {
+          const modseq = await bump()
+          await touchRow(msgId, {
+            present: true,
+            resetDeleted: true,
+            seen: item.read,
+            flagged: item.starred,
+            modseq,
+          })
+          await tx.run(
+            sql`delete from ${expTable} where ${expTable.userId} = ${userId} and ${expTable.folderId} = ${folder.id} and ${expTable.uid} = ${row.uid}`,
+          )
+          row.present = true
+          row.deleted = false
+          row.seen = item.read
+          row.flagged = item.starred
+          row.modseq = modseq
+        } else if (item && row.present) {
+          if (row.seen !== item.read || row.flagged !== item.starred) {
+            const modseq = await bump()
+            await tx.run(
+              sql`update ${uidTable} set ${bare(uidTable.seen)} = ${item.read}, ${bare(uidTable.flagged)} = ${item.starred}, ${bare(uidTable.modseq)} = ${modseq}
+                  where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${msgId}`,
+            )
+            row.seen = item.read
+            row.flagged = item.starred
+            row.modseq = modseq
+          }
+        } else if (!item && row.present) {
+          const modseq = await bump()
+          await tx.run(
+            sql`update ${uidTable} set ${bare(uidTable.present)} = ${false}, ${bare(uidTable.deleted)} = ${false}, ${bare(uidTable.modseq)} = ${modseq}
+                where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${msgId}`,
+          )
+          await tx.run(
+            sql`insert into ${expTable} (${bare(expTable.userId)}, ${bare(expTable.folderId)}, ${bare(expTable.uid)}, ${bare(expTable.modseq)}, ${bare(expTable.expungedAt)})
+                values (${userId}, ${folder.id}, ${row.uid}, ${modseq}, ${nowIso()})
+                on conflict (${bare(expTable.userId)}, ${bare(expTable.folderId)}, ${bare(expTable.uid)}) do update set
+                  ${bare(expTable.modseq)} = ${modseq}, ${bare(expTable.expungedAt)} = ${nowIso()}`,
+          )
+          row.present = false
+          row.deleted = false
+          row.modseq = modseq
+        }
+      }
+
+      if (nextUid !== startUidnext) {
+        await tx.run(
+          sql`update ${mbox} set ${bare(mbox.uidnext)} = ${nextUid}
+              where ${mbox.userId} = ${userId} and ${mbox.folderId} = ${folder.id}`,
+        )
+      }
+      uidnext = nextUid
+    })
+
     const entries: ImapEntry[] = []
     for (const m of sorted) {
-      const u = byMessage.get(m.id)
-      if (!u) continue
+      const row = byMessage.get(m.id)
+      if (!row) continue
       entries.push({
         seq: 0,
-        uid: u.uid,
+        uid: row.uid,
         id: m.id,
         receivedAt: m.receivedAt,
         size: m.size,
@@ -233,7 +384,8 @@ export async function syncMailbox(
         from: m.from,
         read: m.read,
         starred: m.starred,
-        deleted: u.deleted,
+        deleted: row.deleted,
+        modseq: row.modseq,
       })
     }
     entries.sort((a, b) => a.uid - b.uid)
@@ -245,28 +397,52 @@ export async function syncMailbox(
       uidvalidity: meta.uidvalidity,
       uidnext,
       subscribed: meta.subscribed,
+      highestmodseq: highest,
       entries,
     }
   })
 }
 
-/** Allocate (or fetch) the UID of one message in a folder, even if not currently visible. */
+/**
+ * Allocate (or fetch) the UID of one message in a folder, even if not currently
+ * visible. Re-adding a message that was marked absent sets present=1, clears
+ * its expunged record and bumps the mailbox mod-sequence (CONDSTORE add).
+ */
 export async function ensureUidForMessage(
   storage: ImapStorage,
   userId: string,
   folder: Folder,
   messageId: string,
-): Promise<{ uid: number; uidvalidity: number }> {
+): Promise<{ uid: number; uidvalidity: number; modseq: number }> {
   return withLock(`${userId}:${folder.id}`, async () => {
     const meta = await ensureMailboxRow(storage, userId, folder.id)
     const uidTable = storage.schema.imapUids
     const mbox = storage.schema.imapMailboxes
+    const expTable = storage.schema.imapExpunged
     const existing = await storage.db.get(
-      sql`select ${uidTable.uid} as uid from ${uidTable}
+      sql`select ${uidTable.uid} as uid, ${uidTable.present} as present, ${uidTable.modseq} as modseq
+          from ${uidTable}
           where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${messageId}`,
     )
-    if (existing) return { uid: toInt(existing.uid), uidvalidity: meta.uidvalidity }
-    const uid = await storage.db.transaction(async (tx) => {
+    const state = await storage.messages.state(userId, messageId)
+    const seenNow = state?.read ?? false
+    const flaggedNow = state?.starred ?? false
+
+    const result = await storage.db.transaction(async (tx) => {
+      if (existing) {
+        const uid = toInt(existing.uid)
+        if (toBool(existing.present)) return { uid, modseq: toInt(existing.modseq, 1) }
+        const modseq = await nextModseq(tx, storage.schema, userId, folder.id)
+        await tx.run(
+          sql`update ${uidTable} set ${bare(uidTable.present)} = ${true}, ${bare(uidTable.deleted)} = ${false},
+                ${bare(uidTable.seen)} = ${seenNow}, ${bare(uidTable.flagged)} = ${flaggedNow}, ${bare(uidTable.modseq)} = ${modseq}
+              where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${messageId}`,
+        )
+        await tx.run(
+          sql`delete from ${expTable} where ${expTable.userId} = ${userId} and ${expTable.folderId} = ${folder.id} and ${expTable.uid} = ${uid}`,
+        )
+        return { uid, modseq }
+      }
       const cur = await tx.get(
         sql`select ${mbox.uidnext} as uidnext from ${mbox}
             where ${mbox.userId} = ${userId} and ${mbox.folderId} = ${folder.id}`,
@@ -277,18 +453,19 @@ export async function ensureUidForMessage(
       )
       const next = Math.max(toInt(cur?.uidnext, 1), toInt(maxRow?.maxuid, 0) + 1)
       if (next > UID_MAX) throw new Error('IMAP UID space exhausted')
+      const modseq = await nextModseq(tx, storage.schema, userId, folder.id)
       await tx.run(
-        sql`insert into ${uidTable} (${bare(uidTable.userId)}, ${bare(uidTable.folderId)}, ${bare(uidTable.messageId)}, ${bare(uidTable.uid)}, ${bare(uidTable.deleted)}, ${bare(uidTable.createdAt)})
-            values (${userId}, ${folder.id}, ${messageId}, ${next}, ${false}, ${nowIso()})
+        sql`insert into ${uidTable} (${bare(uidTable.userId)}, ${bare(uidTable.folderId)}, ${bare(uidTable.messageId)}, ${bare(uidTable.uid)}, ${bare(uidTable.deleted)}, ${bare(uidTable.createdAt)}, ${bare(uidTable.present)}, ${bare(uidTable.seen)}, ${bare(uidTable.flagged)}, ${bare(uidTable.modseq)})
+            values (${userId}, ${folder.id}, ${messageId}, ${next}, ${false}, ${nowIso()}, ${true}, ${seenNow}, ${flaggedNow}, ${modseq})
             on conflict (${bare(uidTable.userId)}, ${bare(uidTable.folderId)}, ${bare(uidTable.messageId)}) do nothing`,
       )
       await tx.run(
         sql`update ${mbox} set ${bare(mbox.uidnext)} = ${next + 1}
             where ${mbox.userId} = ${userId} and ${mbox.folderId} = ${folder.id}`,
       )
-      return next
+      return { uid: next, modseq }
     })
-    return { uid, uidvalidity: meta.uidvalidity }
+    return { uid: result.uid, uidvalidity: meta.uidvalidity, modseq: result.modseq }
   })
 }
 
@@ -308,46 +485,160 @@ export interface FlagChanges {
   deleted?: boolean
 }
 
+/**
+ * Apply flag changes to a message in a mailbox. No-op changes do not bump the
+ * mod-sequence (RFC 7162 §3.1.11). Returns the new modseq, or null if nothing
+ * changed.
+ */
 export async function applyFlagChanges(
   storage: ImapStorage,
   userId: string,
   folder: Folder,
   entry: ImapEntry,
   changes: FlagChanges,
-): Promise<void> {
+): Promise<number | null> {
+  return withLock(`${userId}:${folder.id}`, async () => {
+  const nextRead = changes.read ?? entry.read
+  const nextStarred = changes.starred ?? entry.starred
+  const nextDeleted = changes.deleted ?? entry.deleted
+  const readChanged = nextRead !== entry.read
+  const starredChanged = nextStarred !== entry.starred
+  const deletedChanged = nextDeleted !== entry.deleted
+  if (!readChanged && !starredChanged && !deletedChanged) return null
   const patch: { read?: boolean; starred?: boolean } = {}
-  if (changes.read !== undefined && changes.read !== entry.read) patch.read = changes.read
-  if (changes.starred !== undefined && changes.starred !== entry.starred) patch.starred = changes.starred
+  if (readChanged) patch.read = nextRead
+  if (starredChanged) patch.starred = nextStarred
   if (Object.keys(patch).length > 0) {
     await storage.messages.setState(userId, entry.id, patch)
   }
-  if (changes.deleted !== undefined && changes.deleted !== entry.deleted) {
-    const uidTable = storage.schema.imapUids
-    await storage.db.run(
-      sql`update ${uidTable} set ${bare(uidTable.deleted)} = ${changes.deleted}
+  const uidTable = storage.schema.imapUids
+  const modseq = await storage.db.transaction(async (tx) => {
+    const m = await nextModseq(tx, storage.schema, userId, folder.id)
+    await tx.run(
+      sql`update ${uidTable} set ${bare(uidTable.seen)} = ${nextRead}, ${bare(uidTable.flagged)} = ${nextStarred},
+            ${bare(uidTable.deleted)} = ${nextDeleted}, ${bare(uidTable.modseq)} = ${m}
           where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${entry.id}`,
     )
-  }
-  if (changes.read !== undefined) entry.read = changes.read
-  if (changes.starred !== undefined) entry.starred = changes.starred
-  if (changes.deleted !== undefined) entry.deleted = changes.deleted
+    return m
+  })
+  entry.read = nextRead
+  entry.starred = nextStarred
+  entry.deleted = nextDeleted
+  entry.modseq = modseq
+  return modseq
+
+  })
 }
 
-/** EXPUNGE semantics: delete-for-this-user (soft delete) + drop the mailbox UID row. */
+export interface ExpungeResult {
+  highestmodseq: number
+  expunged: Array<{ uid: number; modseq: number }>
+}
+
+/**
+ * EXPUNGE semantics: delete-for-this-user (soft delete) + mark the mailbox UID
+ * row absent + remember the expunged UID with its mod-sequence for QRESYNC.
+ */
 export async function expungeEntries(
   storage: ImapStorage,
   userId: string,
   folder: Folder,
   entries: ImapEntry[],
-): Promise<void> {
+): Promise<ExpungeResult> {
+  return withLock(`${userId}:${folder.id}`, async () => {
   const uidTable = storage.schema.imapUids
+  const expTable = storage.schema.imapExpunged
+  const expunged: Array<{ uid: number; modseq: number }> = []
+  let highestmodseq = 0
   for (const e of entries) {
     await storage.messages.softDelete(userId, e.id)
-    await storage.db.run(
-      sql`delete from ${uidTable}
-          where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${e.id}`,
-    )
+    const res = await storage.db.transaction(async (tx) => {
+      const row = await tx.get(
+        sql`select ${uidTable.uid} as uid from ${uidTable}
+            where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${e.id}`,
+      )
+      if (!row) return null
+      const uid = toInt(row.uid)
+      const modseq = await nextModseq(tx, storage.schema, userId, folder.id)
+      await tx.run(
+        sql`update ${uidTable} set ${bare(uidTable.present)} = ${false}, ${bare(uidTable.deleted)} = ${false}, ${bare(uidTable.modseq)} = ${modseq}
+            where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${e.id}`,
+      )
+      await tx.run(
+        sql`insert into ${expTable} (${bare(expTable.userId)}, ${bare(expTable.folderId)}, ${bare(expTable.uid)}, ${bare(expTable.modseq)}, ${bare(expTable.expungedAt)})
+            values (${userId}, ${folder.id}, ${uid}, ${modseq}, ${nowIso()})
+            on conflict (${bare(expTable.userId)}, ${bare(expTable.folderId)}, ${bare(expTable.uid)}) do update set
+              ${bare(expTable.modseq)} = ${modseq}, ${bare(expTable.expungedAt)} = ${nowIso()}`,
+      )
+      return { uid, modseq }
+    })
+    if (res) {
+      expunged.push(res)
+      e.modseq = res.modseq
+      highestmodseq = Math.max(highestmodseq, res.modseq)
+    }
   }
+  return { highestmodseq, expunged }
+
+  })
+}
+
+/**
+ * Record that a message left a mailbox without being deleted (MOVE source /
+ * membership removal): mark the UID row absent and remember it as expunged.
+ */
+export async function markVanished(
+  storage: ImapStorage,
+  userId: string,
+  folder: Folder,
+  messageId: string,
+): Promise<{ uid: number; modseq: number } | null> {
+  return withLock(`${userId}:${folder.id}`, async () => {
+  const uidTable = storage.schema.imapUids
+  const expTable = storage.schema.imapExpunged
+  const row = await storage.db.get(
+    sql`select ${uidTable.uid} as uid, ${uidTable.present} as present from ${uidTable}
+        where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${messageId}`,
+  )
+  if (!row) return null
+  const uid = toInt(row.uid)
+  const modseq = await storage.db.transaction(async (tx) => {
+    const m = await nextModseq(tx, storage.schema, userId, folder.id)
+    await tx.run(
+      sql`update ${uidTable} set ${bare(uidTable.present)} = ${false}, ${bare(uidTable.deleted)} = ${false}, ${bare(uidTable.modseq)} = ${m}
+          where ${uidTable.userId} = ${userId} and ${uidTable.folderId} = ${folder.id} and ${uidTable.messageId} = ${messageId}`,
+    )
+    await tx.run(
+      sql`insert into ${expTable} (${bare(expTable.userId)}, ${bare(expTable.folderId)}, ${bare(expTable.uid)}, ${bare(expTable.modseq)}, ${bare(expTable.expungedAt)})
+          values (${userId}, ${folder.id}, ${uid}, ${m}, ${nowIso()})
+          on conflict (${bare(expTable.userId)}, ${bare(expTable.folderId)}, ${bare(expTable.uid)}) do update set
+            ${bare(expTable.modseq)} = ${m}, ${bare(expTable.expungedAt)} = ${nowIso()}`,
+    )
+    return m
+  })
+  return { uid, modseq }
+
+  })
+}
+
+export interface ExpungedUid {
+  uid: number
+  modseq: number
+}
+
+export async function getExpungedSince(
+  storage: ImapStorage,
+  userId: string,
+  folderId: string,
+  modseq: number,
+): Promise<ExpungedUid[]> {
+  const expTable = storage.schema.imapExpunged
+  const rows = await storage.db.all(
+    sql`select ${expTable.uid} as uid, ${expTable.modseq} as modseq from ${expTable}
+        where ${expTable.userId} = ${userId} and ${expTable.folderId} = ${folderId} and ${expTable.modseq} > ${modseq}
+        order by ${expTable.uid} asc`,
+  )
+  return rows.map((r) => ({ uid: toInt(r.uid), modseq: toInt(r.modseq) }))
 }
 
 async function addToFolder(storage: ImapStorage, userId: string, folder: Folder, messageId: string): Promise<void> {
@@ -381,12 +672,20 @@ export async function moveMessages(
   src: Folder,
   dst: Folder,
   entries: ImapEntry[],
-): Promise<void> {
-  if (src.id === dst.id) return
+): Promise<{ expunged: Array<{ uid: number; modseq: number }>; highestmodseq: number }> {
+  const expunged: Array<{ uid: number; modseq: number }> = []
+  let highestmodseq = 0
+  if (src.id === dst.id) return { expunged, highestmodseq }
   for (const e of entries) {
     await addToFolder(storage, userId, dst, e.id)
     await removeFromFolder(storage, userId, src, e.id)
+    const gone = await markVanished(storage, userId, src, e.id)
+    if (gone) {
+      expunged.push(gone)
+      highestmodseq = Math.max(highestmodseq, gone.modseq)
+    }
   }
+  return { expunged, highestmodseq }
 }
 
 // ---------------- mailbox management ----------------
@@ -429,7 +728,7 @@ export async function renameMailbox(
   if (existing && existing.id !== from.id) return { ok: false, code: 'ALREADYEXISTS' }
   const renamed = await storage.folders.renameFolder(userId, from.id, trimmed)
   if (!renamed) return { ok: false, code: 'NONEXISTENT' }
-  // UIDVALIDITY and UID rows ride on the stable folder id — nothing to migrate.
+  // UIDVALIDITY, UID map and mod-sequences ride on the stable folder id.
   return { ok: true, folder: renamed }
 }
 

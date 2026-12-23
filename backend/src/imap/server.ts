@@ -60,8 +60,16 @@ interface SelectedMailbox {
   folder: Folder
   uidvalidity: number
   uidnext: number
+  highestmodseq: number
   readOnly: boolean
   entries: mb.ImapEntry[]
+}
+
+interface QresyncRequest {
+  uidvalidity: number
+  modseq: number
+  knownUids: string | null
+  seqMatch: { seqs: string; uids: string } | null
 }
 
 interface IdleState {
@@ -84,6 +92,80 @@ interface ImapSession {
   tail: Promise<void>
   closed: boolean
   refreshing: boolean
+  /** CONDSTORE enabled for this connection (RFC 7162 §3.1 enabling commands) */
+  condstore: boolean
+  /** QRESYNC enabled via ENABLE QRESYNC (implies condstore) */
+  qresync: boolean
+}
+
+/** One inclusive numeric range from an IMAP sequence-set (already resolved: '*' → max). */
+interface SeqRange {
+  lo: number
+  hi: number
+}
+
+/** Parse an IMAP sequence-set into inclusive ranges; null on syntax error. */
+function parseSetRanges(text: string, max: number): SeqRange[] | null {
+  const parts = text.split(',')
+  if (text.trim() === '' || parts.some((p) => p.trim() === '')) return null
+  const out: SeqRange[] = []
+  for (const part of parts) {
+    const range = part.split(':')
+    if (range.length > 2) return null
+    const parseNum = (v: string): number | null => {
+      if (v === '*') return max
+      if (!/^\d+$/.test(v)) return null
+      const n = Number(v)
+      return Number.isSafeInteger(n) && n >= 0 ? n : null
+    }
+    const a = parseNum(range[0]!.trim())
+    if (a === null) return null
+    let b = a
+    if (range.length === 2) {
+      const bb = parseNum(range[1]!.trim())
+      if (bb === null) return null
+      b = bb
+    }
+    if (a === 0 && b === 0) continue
+    out.push({ lo: Math.min(a, b), hi: Math.max(a, b) })
+  }
+  return out
+}
+
+function rangesContain(ranges: SeqRange[], n: number): boolean {
+  for (const r of ranges) if (n >= r.lo && n <= r.hi) return true
+  return false
+}
+
+/**
+ * QRESYNC message-sequence match data (RFC 7162 §3.2.5.2): pair the client's
+ * ascending sequence-number and UID ranges; the largest UID in the matching
+ * prefix is the floor below which no expunged UID needs reporting.
+ */
+function seqMatchFloor(seqRanges: SeqRange[], uidRanges: SeqRange[], entries: mb.ImapEntry[]): number {
+  let si = 0
+  let ui = 0
+  let sVal = seqRanges[0]?.lo ?? 0
+  let uVal = uidRanges[0]?.lo ?? 0
+  let floor = 0
+  let guard = 0
+  while (si < seqRanges.length && ui < uidRanges.length && guard < 200_000) {
+    guard += 1
+    const entry = entries[sVal - 1]
+    if (!entry || entry.uid !== uVal) break
+    floor = uVal
+    if (sVal < seqRanges[si]!.hi) sVal += 1
+    else {
+      si += 1
+      sVal = seqRanges[si]?.lo ?? 0
+    }
+    if (uVal < uidRanges[ui]!.hi) uVal += 1
+    else {
+      ui += 1
+      uVal = uidRanges[ui]?.lo ?? 0
+    }
+  }
+  return floor
 }
 
 const DEFAULT_TIMEOUT_MIN = 30
@@ -263,7 +345,7 @@ export class ImapListener {
   // ---------------- connection plumbing ----------------
 
   private capabilityLine(): string {
-    return 'IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT NAMESPACE ID SASL-IR AUTH=PLAIN'
+    return 'IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT NAMESPACE ID SASL-IR AUTH=PLAIN ESEARCH CONDSTORE QRESYNC ENABLE'
   }
 
   private onConnection(socket: Socket): void {
@@ -286,6 +368,8 @@ export class ImapListener {
       tail: Promise.resolve(),
       closed: false,
       refreshing: false,
+      condstore: false,
+      qresync: false,
     }
     this.sessions.add(s)
 
@@ -537,6 +621,8 @@ export class ImapListener {
           return this.writeLine(s, `${tag} OK NAMESPACE completed`)
         case 'STARTTLS':
           return this.writeLine(s, `${tag} NO [CANNOT] STARTTLS is not supported; use the implicit TLS port or plaintext`)
+        case 'ENABLE':
+          return await this.cmdEnable(s, tag, cur)
         case 'LOGIN':
           return await this.cmdLogin(s, tag, cur)
         case 'AUTHENTICATE':
@@ -635,6 +721,54 @@ export class ImapListener {
     return s.selected
   }
 
+  // ---------------- CONDSTORE / QRESYNC helpers ----------------
+
+  /** Mark the connection CONDSTORE-aware; true when this was the first enabling command. */
+  private enableCondstore(s: ImapSession): boolean {
+    if (s.condstore) return false
+    s.condstore = true
+    return true
+  }
+
+  /**
+   * RFC 7162 §3.1: the first CONDSTORE enabling command executed while a
+   * mailbox is selected must report that mailbox's HIGHESTMODSEQ.
+   */
+  private announceHighest(s: ImapSession, newlyEnabled: boolean): void {
+    if (newlyEnabled && s.selected && !s.closed) {
+      this.writeLine(s, `* OK [HIGHESTMODSEQ ${s.selected.highestmodseq}] highest mod-sequence`)
+    }
+  }
+
+  private bumpSelHighest(s: ImapSession, modseq: number): void {
+    if (s.selected && modseq > s.selected.highestmodseq) s.selected.highestmodseq = modseq
+  }
+
+  /** ENABLE (RFC 5161) — only accepted before a mailbox is selected. */
+  private async cmdEnable(s: ImapSession, tag: string, cur: TokenCursor): Promise<void> {
+    if (!this.requireAuth(s, tag)) return
+    if (s.state === 'selected') {
+      return this.writeLine(s, `${tag} BAD ENABLE is only valid in authenticated state`)
+    }
+    const enabled: string[] = []
+    while (!cur.atEnd()) {
+      const a = cur.atom()
+      if (a === null) return this.writeLine(s, `${tag} BAD ENABLE requires capability names`)
+      const up = a.toUpperCase()
+      if (up === 'QRESYNC') {
+        this.enableCondstore(s)
+        s.qresync = true
+        if (!enabled.includes('QRESYNC')) enabled.push('QRESYNC')
+      } else if (up === 'CONDSTORE') {
+        this.enableCondstore(s)
+        if (!enabled.includes('CONDSTORE')) enabled.push('CONDSTORE')
+      }
+      // Unknown capabilities are ignored per RFC 5161.
+    }
+    this.writeLine(s, enabled.length > 0 ? `* ENABLED ${enabled.join(' ')}` : '* ENABLED')
+    this.writeLine(s, `${tag} OK ENABLE completed`)
+  }
+
   // ---------------- simple commands ----------------
 
   private cmdCapability(s: ImapSession, tag: string): void {
@@ -702,18 +836,88 @@ export class ImapListener {
     if (!this.requireAuth(s, tag)) return
     const rawName = cur.string()
     if (rawName === null) return this.writeLine(s, `${tag} BAD mailbox name required`)
+
+    // Optional SELECT/EXAMINE parameters: (CONDSTORE) and/or (QRESYNC (...)).
+    let wantCondstore = false
+    let qresyncReq: QresyncRequest | null = null
+    if (!cur.atEnd()) {
+      const pt = cur.peek()
+      if (!pt || pt.type !== 'lparen') return this.writeLine(s, `${tag} BAD unexpected SELECT argument`)
+      const params = cur.list() ?? []
+      const pc = new TokenCursor(params)
+      while (!pc.atEnd()) {
+        const a = pc.atom()
+        if (!a) return this.writeLine(s, `${tag} BAD invalid SELECT parameter`)
+        const key = a.toUpperCase()
+        if (key === 'CONDSTORE') {
+          wantCondstore = true
+          continue
+        }
+        if (key === 'QRESYNC') {
+          if (!s.qresync) return this.writeLine(s, `${tag} BAD QRESYNC not enabled (send ENABLE QRESYNC first)`)
+          const inner = pc.list()
+          if (!inner) return this.writeLine(s, `${tag} BAD QRESYNC requires a parameter list`)
+          const qc = new TokenCursor(inner)
+          const uvTok = qc.string()
+          const msTok = qc.string()
+          const uv = Number(uvTok)
+          const ms = Number(msTok)
+          if (uvTok === null || msTok === null || !/^\d+$/.test(uvTok) || !/^\d+$/.test(msTok) || !Number.isSafeInteger(uv) || !Number.isSafeInteger(ms)) {
+            return this.writeLine(s, `${tag} BAD malformed QRESYNC parameters`)
+          }
+          let knownUids: string | null = null
+          if (!qc.atEnd()) {
+            const k = qc.string()
+            if (k === null || parseSetRanges(k, 1) === null) {
+              return this.writeLine(s, `${tag} BAD malformed QRESYNC known-uids`)
+            }
+            knownUids = k
+          }
+          let seqMatch: { seqs: string; uids: string } | null = null
+          if (!qc.atEnd()) {
+            const sm = qc.list()
+            if (!sm) return this.writeLine(s, `${tag} BAD malformed QRESYNC sequence match data`)
+            const smc = new TokenCursor(sm)
+            const seqs = smc.string()
+            const uids = smc.string()
+            if (
+              seqs === null ||
+              uids === null ||
+              !smc.atEnd() ||
+              parseSetRanges(seqs, 1) === null ||
+              parseSetRanges(uids, 1) === null
+            ) {
+              return this.writeLine(s, `${tag} BAD malformed QRESYNC sequence match data`)
+            }
+            seqMatch = { seqs, uids }
+          }
+          if (!qc.atEnd()) return this.writeLine(s, `${tag} BAD malformed QRESYNC parameters`)
+          qresyncReq = { uidvalidity: uv, modseq: ms, knownUids, seqMatch }
+          continue
+        }
+        return this.writeLine(s, `${tag} BAD unsupported SELECT parameter '${a}'`)
+      }
+    }
+
     const name = decodeUtf7(rawName)
     const folder = await mb.resolveFolder(this.opts.storage, s.user!.id, name)
     if (!folder) return this.writeLine(s, `${tag} NO [NONEXISTENT] no such mailbox`)
+    const hadSelected = s.selected !== null
+    if (wantCondstore || qresyncReq) {
+      // SELECT/EXAMINE parameters are CONDSTORE enabling commands.
+      this.enableCondstore(s)
+    }
     const view = await mb.syncMailbox(this.opts.storage, s.user!.id, folder)
     s.state = 'selected'
     s.selected = {
       folder,
       uidvalidity: view.uidvalidity,
       uidnext: view.uidnext,
+      highestmodseq: view.highestmodseq,
       readOnly,
       entries: view.entries,
     }
+    if (hadSelected) this.writeLine(s, '* OK [CLOSED] Previous mailbox closed')
     const entries = view.entries
     this.writeLine(s, `* ${entries.length} EXISTS`)
     this.writeLine(s, '* 0 RECENT')
@@ -725,9 +929,53 @@ export class ImapListener {
     }
     this.writeLine(s, `* OK [UIDVALIDITY ${view.uidvalidity}] UIDs valid`)
     this.writeLine(s, `* OK [UIDNEXT ${view.uidnext}] predicted next UID`)
+    this.writeLine(s, `* OK [HIGHESTMODSEQ ${view.highestmodseq}] highest mod-sequence`)
     const firstUnseen = entries.find((e) => !e.read)
     if (firstUnseen) this.writeLine(s, `* OK [UNSEEN ${firstUnseen.seq}] first unseen`)
-    this.writeLine(s, `${tag} OK [${readOnly ? 'READ-ONLY' : 'READ-WRITE'}] ${readOnly ? 'EXAMINE' : 'SELECT'} completed`)
+    let uidvalidityMismatch = false
+    if (qresyncReq) {
+      if (qresyncReq.uidvalidity !== view.uidvalidity) {
+        uidvalidityMismatch = true
+      } else {
+        await this.writeQresyncChanges(s, s.selected, entries, qresyncReq)
+      }
+    }
+    this.writeLine(
+      s,
+      `${tag} OK [${readOnly ? 'READ-ONLY' : 'READ-WRITE'}] ${readOnly ? 'EXAMINE' : 'SELECT'} completed${uidvalidityMismatch ? ' (UIDVALIDITY mismatch)' : ''}`,
+    )
+  }
+
+  /**
+   * Emit the QRESYNC SELECT/EXAMINE catch-up: VANISHED (EARLIER) for UIDs
+   * expunged since the client's mod-sequence, then FETCH + FLAGS + MODSEQ for
+   * messages whose flags changed (filtered by known-uids / seq-match data).
+   */
+  private async writeQresyncChanges(
+    s: ImapSession,
+    sel: SelectedMailbox,
+    entries: mb.ImapEntry[],
+    req: QresyncRequest,
+  ): Promise<void> {
+    const maxUid = Math.max(0, sel.uidnext - 1)
+    let knownRanges: SeqRange[] | null = null
+    if (req.knownUids !== null) knownRanges = parseSetRanges(req.knownUids, maxUid)
+    let floor = 0
+    if (req.seqMatch) {
+      const seqRanges = parseSetRanges(req.seqMatch.seqs, entries.length)
+      const uidRanges = parseSetRanges(req.seqMatch.uids, maxUid)
+      if (seqRanges && uidRanges) floor = seqMatchFloor(seqRanges, uidRanges, entries)
+    }
+    const expunged = await mb.getExpungedSince(this.opts.storage, s.user!.id, sel.folder.id, req.modseq)
+    const vanished = expunged
+      .filter((e) => e.uid <= maxUid && e.uid > floor && (knownRanges === null || rangesContain(knownRanges, e.uid)))
+      .map((e) => e.uid)
+    if (vanished.length > 0) this.writeLine(s, `* VANISHED (EARLIER) ${compactSet(vanished)}`)
+    for (const e of entries) {
+      if (e.modseq <= req.modseq) continue
+      if (knownRanges !== null && !rangesContain(knownRanges, e.uid)) continue
+      this.writeLine(s, `* ${e.seq} FETCH (UID ${e.uid} FLAGS (${mb.flagsOf(e).join(' ')}) MODSEQ (${e.modseq}))`)
+    }
   }
 
   private cmdUnselect(s: ImapSession, tag: string): void {
@@ -787,6 +1035,7 @@ export class ImapListener {
     if (!folder) return this.writeLine(s, `${tag} NO [NONEXISTENT] no such mailbox`)
     const view = await mb.syncMailbox(this.opts.storage, s.user!.id, folder)
     const pairs: string[] = []
+    let highestRequested = false
     for (const item of items) {
       switch (item) {
         case 'MESSAGES':
@@ -807,9 +1056,20 @@ export class ImapListener {
         case 'DELETED':
           pairs.push('DELETED', String(view.entries.filter((e) => e.deleted).length))
           break
+        case 'HIGHESTMODSEQ':
+          pairs.push('HIGHESTMODSEQ', String(view.highestmodseq))
+          highestRequested = true
+          break
         default:
           return this.writeLine(s, `${tag} BAD unsupported STATUS item '${item}'`)
       }
+    }
+    if (s.selected && s.selected.folder.id === folder.id) {
+      s.selected.highestmodseq = Math.max(s.selected.highestmodseq, view.highestmodseq)
+    }
+    if (highestRequested) {
+      // STATUS (HIGHESTMODSEQ) is a CONDSTORE enabling command (RFC 7162 §3.1).
+      this.announceHighest(s, this.enableCondstore(s))
     }
     this.writeLine(s, `* STATUS ${mime.imapQuote(wireMailboxName(folder))} (${pairs.join(' ')})`)
     this.writeLine(s, `${tag} OK STATUS completed`)
@@ -921,34 +1181,13 @@ export class ImapListener {
     entries: mb.ImapEntry[],
     byUid: boolean,
   ): Set<number> | null {
-    const result = new Set<number>() // seq numbers
     const max = byUid ? (entries.length > 0 ? entries[entries.length - 1]!.uid : 0) : entries.length
-    const parts = text.split(',')
-    if (text.trim() === '' || parts.some((p) => p.trim() === '')) return null
-    for (const part of parts) {
-      const range = part.split(':')
-      if (range.length > 2) return null
-      const parseNum = (v: string): number | null => {
-        if (v === '*') return max
-        if (!/^\d+$/.test(v)) return null
-        const n = Number(v)
-        return Number.isSafeInteger(n) && n >= 0 ? n : null
-      }
-      const a = parseNum(range[0]!.trim())
-      if (a === null) return null
-      let b = a
-      if (range.length === 2) {
-        const bb = parseNum(range[1]!.trim())
-        if (bb === null) return null
-        b = bb
-      }
-      if (a === 0 && b === 0) continue
-      const lo = Math.min(a, b)
-      const hi = Math.max(a, b)
-      for (const e of entries) {
-        const key = byUid ? e.uid : e.seq
-        if (key >= lo && key <= hi) result.add(e.seq)
-      }
+    const ranges = parseSetRanges(text, max)
+    if (!ranges) return null
+    const result = new Set<number>() // seq numbers
+    for (const e of entries) {
+      const key = byUid ? e.uid : e.seq
+      if (rangesContain(ranges, key)) result.add(e.seq)
     }
     return result
   }
@@ -1004,19 +1243,53 @@ export class ImapListener {
     } else {
       rawItems = []
       while (!cur.atEnd()) {
+        const p = cur.peek()
+        if (p && p.type === 'lparen') break
         const a = cur.atom()
         if (a === null) return this.writeLine(s, `${tag} BAD FETCH attributes must be atoms`)
         rawItems.push(a)
       }
     }
     if (rawItems.length === 0) return this.writeLine(s, `${tag} BAD FETCH requires data items`)
-    const items = this.expandFetchMacros(rawItems)
 
+    // Optional FETCH modifiers (RFC 4466): (CHANGEDSINCE <modseq> [VANISHED])
+    let changedSince: number | null = null
+    let wantVanished = false
+    const mt = cur.peek()
+    if (mt) {
+      if (mt.type !== 'lparen') return this.writeLine(s, `${tag} BAD unexpected FETCH argument`)
+      const mods = cur.list() ?? []
+      const mc = new TokenCursor(mods)
+      while (!mc.atEnd()) {
+        const a = mc.atom()
+        if (!a) return this.writeLine(s, `${tag} BAD invalid FETCH modifier`)
+        const key = a.toUpperCase()
+        if (key === 'CHANGEDSINCE') {
+          const v = mc.string()
+          if (v === null || !/^\d+$/.test(v) || !Number.isSafeInteger(Number(v))) {
+            return this.writeLine(s, `${tag} BAD CHANGEDSINCE requires a mod-sequence`)
+          }
+          changedSince = Number(v)
+        } else if (key === 'VANISHED') {
+          wantVanished = true
+        } else {
+          return this.writeLine(s, `${tag} BAD unsupported FETCH modifier '${a}'`)
+        }
+      }
+      if (!mc.atEnd()) return this.writeLine(s, `${tag} BAD invalid FETCH modifier`)
+    }
+    if (wantVanished) {
+      if (!byUid) return this.writeLine(s, `${tag} BAD VANISHED is only valid with UID FETCH`)
+      if (!s.qresync) return this.writeLine(s, `${tag} BAD VANISHED requires ENABLE QRESYNC`)
+      if (changedSince === null) return this.writeLine(s, `${tag} BAD VANISHED requires CHANGEDSINCE`)
+    }
+
+    const items = this.expandFetchMacros(rawItems)
     // Validate item specs before emitting anything.
     for (const it of items) {
       const up = it.toUpperCase()
       if (
-        ['UID', 'FLAGS', 'INTERNALDATE', 'RFC822.SIZE', 'ENVELOPE', 'BODY', 'BODYSTRUCTURE', 'RFC822', 'RFC822.HEADER', 'RFC822.TEXT'].includes(up)
+        ['UID', 'FLAGS', 'INTERNALDATE', 'RFC822.SIZE', 'ENVELOPE', 'BODY', 'BODYSTRUCTURE', 'RFC822', 'RFC822.HEADER', 'RFC822.TEXT', 'MODSEQ'].includes(up)
       ) {
         continue
       }
@@ -1024,9 +1297,36 @@ export class ImapListener {
       return this.writeLine(s, `${tag} BAD unsupported FETCH item '${it}'`)
     }
 
+    // MODSEQ item / CHANGEDSINCE are CONDSTORE enabling commands.
+    if (changedSince !== null || items.some((it) => it.toUpperCase() === 'MODSEQ')) {
+      this.announceHighest(s, this.enableCondstore(s))
+    }
+
     const matchedSeq = this.resolveSet(setStr, sel.entries, byUid)
     if (!matchedSeq) return this.writeLine(s, `${tag} BAD invalid sequence set`)
-    const entries = sel.entries.filter((e) => matchedSeq.has(e.seq))
+    let entries = sel.entries.filter((e) => matchedSeq.has(e.seq))
+    if (changedSince !== null) entries = entries.filter((e) => e.modseq > changedSince)
+
+    // VANISHED (EARLIER) must precede any FETCH responses (RFC 7162 §3.2.6).
+    if (wantVanished && changedSince !== null) {
+      const expunged = await mb.getExpungedSince(this.opts.storage, s.user!.id, sel.folder.id, changedSince)
+      const maxUid = Math.max(0, sel.uidnext - 1, ...expunged.map((e) => e.uid))
+      const setRanges = parseSetRanges(setStr, maxUid)
+      if (setRanges) {
+        const gone = expunged.filter((e) => rangesContain(setRanges, e.uid)).map((e) => e.uid)
+        if (gone.length > 0) this.writeLine(s, `* VANISHED (EARLIER) ${compactSet(gone)}`)
+      }
+    }
+
+    // Once CONDSTORE is enabled, all untagged FETCH responses carry UID + MODSEQ
+    // (RFC 7162 §3.2.4); CHANGEDSINCE implicitly adds MODSEQ.
+    const effectiveItems = [...items]
+    const hasItem = (name: string): boolean => effectiveItems.some((it) => it.toUpperCase() === name)
+    if (changedSince !== null && !hasItem('MODSEQ')) effectiveItems.push('MODSEQ')
+    if (s.condstore) {
+      if (!hasItem('UID')) effectiveItems.unshift('UID')
+      if (!hasItem('MODSEQ')) effectiveItems.push('MODSEQ')
+    }
 
     const rawCache = new Map<string, Buffer | null>()
     const rootCache = new Map<string, mime.MimePart>()
@@ -1068,17 +1368,20 @@ export class ImapListener {
         return body !== null && !body.peek
       })
       if (setsSeen && !entry.read && !sel.readOnly) {
-        await mb.applyFlagChanges(this.opts.storage, s.user!.id, sel.folder, entry, { read: true })
+        const modseq = await mb.applyFlagChanges(this.opts.storage, s.user!.id, sel.folder, entry, { read: true })
+        if (modseq !== null) this.bumpSelHighest(s, modseq)
       }
 
       const out: mime.Out = [`* ${entry.seq} FETCH (`]
       let first = true
-      for (const spec of items) {
+      for (const spec of effectiveItems) {
         if (!first) out.push(' ')
         first = false
         const up = spec.toUpperCase()
         if (up === 'UID') {
           out.push(`UID ${entry.uid}`)
+        } else if (up === 'MODSEQ') {
+          out.push(`MODSEQ (${entry.modseq})`)
         } else if (up === 'FLAGS') {
           out.push(`FLAGS (${mb.flagsOf(entry).join(' ')})`)
         } else if (up === 'INTERNALDATE') {
@@ -1142,6 +1445,26 @@ export class ImapListener {
     if (sel.readOnly) return this.writeLine(s, `${tag} NO [CLIENTBUG] mailbox is read-only`)
     const setStr = cur.string()
     if (setStr === null) return this.writeLine(s, `${tag} BAD STORE requires a sequence set`)
+    // Optional STORE modifier (RFC 4466): (UNCHANGEDSINCE <modseq>)
+    let unchangedSince: number | null = null
+    const m0 = cur.peek()
+    if (m0 && m0.type === 'lparen') {
+      const mods = cur.list() ?? []
+      const mc = new TokenCursor(mods)
+      while (!mc.atEnd()) {
+        const a = mc.atom()
+        if (!a) return this.writeLine(s, `${tag} BAD invalid STORE modifier`)
+        if (a.toUpperCase() === 'UNCHANGEDSINCE') {
+          const v = mc.string()
+          if (v === null || !/^\d+$/.test(v) || !Number.isSafeInteger(Number(v))) {
+            return this.writeLine(s, `${tag} BAD UNCHANGEDSINCE requires a mod-sequence`)
+          }
+          unchangedSince = Number(v)
+        } else {
+          return this.writeLine(s, `${tag} BAD unsupported STORE modifier '${a}'`)
+        }
+      }
+    }
     const itemTok = cur.atom()
     if (itemTok === null) return this.writeLine(s, `${tag} BAD STORE requires a data item`)
     let item = itemTok.toUpperCase()
@@ -1175,22 +1498,42 @@ export class ImapListener {
     const matchedSeq = this.resolveSet(setStr, sel.entries, byUid)
     if (!matchedSeq) return this.writeLine(s, `${tag} BAD invalid sequence set`)
 
+    // UNCHANGEDSINCE is a CONDSTORE enabling command.
+    if (unchangedSince !== null) this.announceHighest(s, this.enableCondstore(s))
+
+    const failed: number[] = []
     for (const entry of sel.entries.filter((e) => matchedSeq.has(e.seq))) {
-      // compute each mapped flag explicitly to keep the truth table obvious
       const nextSeen = mode === 'replace' ? wanted.has('\\SEEN') : mode === 'add' ? entry.read || wanted.has('\\SEEN') : entry.read && !wanted.has('\\SEEN')
       const nextStarred = mode === 'replace' ? wanted.has('\\FLAGGED') : mode === 'add' ? entry.starred || wanted.has('\\FLAGGED') : entry.starred && !wanted.has('\\FLAGGED')
       const nextDeleted = mode === 'replace' ? wanted.has('\\DELETED') : mode === 'add' ? entry.deleted || wanted.has('\\DELETED') : entry.deleted && !wanted.has('\\DELETED')
-      await mb.applyFlagChanges(this.opts.storage, s.user!.id, sel.folder, entry, {
+
+      if (unchangedSince !== null && entry.modseq > unchangedSince) {
+        // Conditional STORE failed for this message: leave it untouched and
+        // report it (plus its current state, per RFC 7162 §3.1.3 SHOULD).
+        failed.push(byUid ? entry.uid : entry.seq)
+        this.writeLine(
+          s,
+          `* ${entry.seq} FETCH (UID ${entry.uid} FLAGS (${mb.flagsOf(entry).join(' ')}) MODSEQ (${entry.modseq}))`,
+        )
+        continue
+      }
+      const modseq = await mb.applyFlagChanges(this.opts.storage, s.user!.id, sel.folder, entry, {
         read: nextSeen,
         starred: nextStarred,
         deleted: nextDeleted,
       })
-      if (!silent) {
-        this.writeLine(
-          s,
-          `* ${entry.seq} FETCH (${byUid ? `UID ${entry.uid} ` : ''}FLAGS (${mb.flagsOf(entry).join(' ')}))`,
-        )
+      if (modseq !== null) this.bumpSelHighest(s, modseq)
+      const mustRespond = !silent || unchangedSince !== null
+      if (mustRespond) {
+        const includeCond = s.condstore || unchangedSince !== null
+        const uidPart = byUid || includeCond ? `UID ${entry.uid} ` : ''
+        const modseqPart = includeCond ? ` MODSEQ (${entry.modseq})` : ''
+        this.writeLine(s, `* ${entry.seq} FETCH (${uidPart}FLAGS (${mb.flagsOf(entry).join(' ')})${modseqPart})`)
       }
+    }
+    if (failed.length > 0) {
+      this.writeLine(s, `${tag} OK [MODIFIED ${compactSet(failed)}] Conditional STORE failed`)
+      return
     }
     this.writeLine(s, `${tag} OK ${byUid ? 'UID STORE' : 'STORE'} completed`)
   }
@@ -1200,6 +1543,28 @@ export class ImapListener {
   private async cmdSearch(s: ImapSession, tag: string, cur: TokenCursor, byUid: boolean): Promise<void> {
     const sel = this.requireSelected(s, tag)
     if (!sel) return
+    // Extended SEARCH result options: RETURN (ALL|COUNT|MIN|MAX) — RFC 4731.
+    let extended = false
+    let requestedOpts: string[] = []
+    const rt = cur.peek()
+    if (rt && rt.type === 'atom' && rt.value.toUpperCase() === 'RETURN') {
+      cur.next()
+      const ot = cur.peek()
+      if (!ot || ot.type !== 'lparen') {
+        return this.writeLine(s, `${tag} BAD RETURN requires a result option list`)
+      }
+      const opts = cur.list() ?? []
+      for (const tok of opts) {
+        if (tok.type !== 'atom') return this.writeLine(s, `${tag} BAD invalid RETURN result option`)
+        const o = tok.value.toUpperCase()
+        if (!['ALL', 'MIN', 'MAX', 'COUNT'].includes(o)) {
+          return this.writeLine(s, `${tag} BAD unsupported RETURN option '${tok.value}'`)
+        }
+        requestedOpts.push(o)
+      }
+      if (requestedOpts.length === 0) requestedOpts = ['ALL']
+      extended = true
+    }
     if (!cur.atEnd()) {
       const maybe = cur.peek()
       if (maybe && maybe.type === 'atom' && maybe.value.toUpperCase() === 'CHARSET') {
@@ -1218,6 +1583,7 @@ export class ImapListener {
     const includesCi = (haystack: string, needle: string): boolean =>
       haystack.toLowerCase().includes(needle.toLowerCase())
     const entries = sel.entries
+    let usedModseq = false
 
     const parseKey = async (c: TokenCursor): Promise<(e: mb.ImapEntry) => Promise<boolean> | boolean> => {
       const t = c.peek()
@@ -1270,6 +1636,23 @@ export class ImapListener {
         case 'UNKEYWORD':
           strArg()
           return () => true
+        case 'MODSEQ': {
+          // MODSEQ [<entry-name> <entry-type-req>] <mod-sequence-valzer>
+          let val = strArg()
+          if (!/^\d+$/.test(val)) {
+            const entryType = strArg().toUpperCase()
+            if (!['SHARED', 'PRIV', 'ALL'].includes(entryType)) {
+              throw new BadCommand('SEARCH MODSEQ has an invalid entry type')
+            }
+            val = strArg()
+          }
+          if (!/^\d+$/.test(val) || !Number.isSafeInteger(Number(val))) {
+            throw new BadCommand('SEARCH MODSEQ requires a mod-sequence')
+          }
+          const threshold = Number(val)
+          usedModseq = true
+          return (e) => e.modseq >= threshold
+        }
         case 'FROM': {
           const needle = strArg()
           return (e) => includesCi(e.from, needle)
@@ -1390,7 +1773,10 @@ export class ImapListener {
     }
     if (preds.length === 0) return this.writeLine(s, `${tag} BAD SEARCH requires at least one key`)
 
-    const found: number[] = []
+    // SEARCH MODSEQ is a CONDSTORE enabling command.
+    if (usedModseq) this.announceHighest(s, this.enableCondstore(s))
+
+    const matched: mb.ImapEntry[] = []
     for (const e of entries) {
       let ok = true
       for (const p of preds) {
@@ -1399,9 +1785,58 @@ export class ImapListener {
           break
         }
       }
-      if (ok) found.push(byUid ? e.uid : e.seq)
+      if (ok) matched.push(e)
     }
-    this.writeLine(s, found.length > 0 ? `* SEARCH ${found.join(' ')}` : '* SEARCH')
+    const nums = matched.map((e) => (byUid ? e.uid : e.seq))
+    const highestModseq = matched.reduce((mx, e) => Math.max(mx, e.modseq), 0)
+
+    if (extended) {
+      const wants = new Set(requestedOpts)
+      const parts: string[] = []
+      // RFC 4731 §3.1: COUNT is always included in an ESEARCH response.
+      parts.push('COUNT', String(matched.length))
+      if (wants.has('ALL') && nums.length > 0) parts.push('ALL', compactSet(nums))
+      if (nums.length > 0) {
+        let minNum = Infinity
+        let maxNum = -Infinity
+        let minEntry: mb.ImapEntry | null = null
+        let maxEntry: mb.ImapEntry | null = null
+        for (const e of matched) {
+          const n = byUid ? e.uid : e.seq
+          if (n < minNum) {
+            minNum = n
+            minEntry = e
+          }
+          if (n > maxNum) {
+            maxNum = n
+            maxEntry = e
+          }
+        }
+        if (wants.has('MIN')) parts.push('MIN', String(minNum))
+        if (wants.has('MAX')) parts.push('MAX', String(maxNum))
+        if (usedModseq) {
+          // RFC 4731 §3.2 / RFC 7162 §3.1.10: MODSEQ result option semantics.
+          const hasAllOrCount = wants.has('ALL') || wants.has('COUNT')
+          let modseqResult = highestModseq
+          if (!hasAllOrCount && wants.has('MIN') && wants.has('MAX')) {
+            modseqResult = Math.max(minEntry?.modseq ?? 0, maxEntry?.modseq ?? 0)
+          } else if (!hasAllOrCount && wants.has('MIN')) {
+            modseqResult = minEntry?.modseq ?? 0
+          } else if (!hasAllOrCount && wants.has('MAX')) {
+            modseqResult = maxEntry?.modseq ?? 0
+          }
+          parts.push('MODSEQ', String(modseqResult))
+        }
+      }
+      const uidFlag = byUid ? ' UID' : ''
+      this.writeLine(s, `* ESEARCH (TAG "${tag}")${uidFlag} ${parts.join(' ')}`)
+    } else if (nums.length === 0) {
+      this.writeLine(s, '* SEARCH')
+    } else if (usedModseq) {
+      this.writeLine(s, `* SEARCH ${nums.join(' ')} (MODSEQ ${highestModseq})`)
+    } else {
+      this.writeLine(s, `* SEARCH ${nums.join(' ')}`)
+    }
     this.writeLine(s, `${tag} OK ${byUid ? 'UID SEARCH' : 'SEARCH'} completed`)
   }
 
@@ -1440,35 +1875,40 @@ export class ImapListener {
     if (entries.length === 0) {
       return this.writeLine(s, `${tag} OK ${byUid ? 'UID ' : ''}${move ? 'MOVE' : 'COPY'} completed`)
     }
+    const sameMailbox = dst.id === sel.folder.id
 
-    if (move) await mb.moveMessages(this.opts.storage, s.user!.id, sel.folder, dst, entries)
-    else await mb.copyMessages(this.opts.storage, s.user!.id, dst, entries)
-
-    let uidPlus = ''
-    if (byUid) {
-      const srcUids = entries.map((e) => e.uid)
-      const dstUids: number[] = []
-      let destValidity = 0
-      for (const e of entries) {
-        const ensured = await mb.ensureUidForMessage(this.opts.storage, s.user!.id, dst, e.id)
-        destValidity = ensured.uidvalidity
-        dstUids.push(ensured.uid)
+    if (move && !sameMailbox) {
+      const res = await mb.moveMessages(this.opts.storage, s.user!.id, sel.folder, dst, entries)
+      this.bumpSelHighest(s, res.highestmodseq)
+      if (s.qresync) {
+        if (res.expunged.length > 0) {
+          this.writeLine(s, `* VANISHED ${compactSet(res.expunged.map((x) => x.uid))}`)
+        }
+      } else {
+        const removed = new Set(entries.map((e) => e.seq))
+        this.emitExpunges(s, sel.entries, removed)
       }
-      if (dstUids.length > 0) {
-        uidPlus = ` [COPYUID ${destValidity} ${compactSet(srcUids)} ${compactSet(dstUids)}]`
-      }
-    }
-
-    if (move) {
       const removed = new Set(entries.map((e) => e.seq))
-      this.emitExpunges(s, sel.entries, removed)
       sel.entries = sel.entries.filter((e) => !removed.has(e.seq))
       sel.entries.forEach((e, idx) => {
         e.seq = idx + 1
       })
-    } else if (dst.id === sel.folder.id) {
-      await this.refreshSelected(s)
+    } else if (!move) {
+      await mb.copyMessages(this.opts.storage, s.user!.id, dst, entries)
     }
+
+    // UIDPLUS COPYUID is returned for COPY, UID COPY, MOVE and UID MOVE: the
+    // mapping is always between source UIDs and destination UIDs.
+    const srcUids = entries.map((e) => e.uid)
+    const dstUids: number[] = []
+    let destValidity = 0
+    for (const e of entries) {
+      const ensured = await mb.ensureUidForMessage(this.opts.storage, s.user!.id, dst, e.id)
+      destValidity = ensured.uidvalidity
+      dstUids.push(ensured.uid)
+    }
+    const uidPlus = dstUids.length > 0 ? ` [COPYUID ${destValidity} ${compactSet(srcUids)} ${compactSet(dstUids)}]` : ''
+    if (!move && sameMailbox) await this.refreshSelected(s)
     this.writeLine(s, `${tag} OK${uidPlus} ${byUid ? 'UID ' : ''}${move ? 'MOVE' : 'COPY'} completed`)
   }
 
@@ -1486,16 +1926,29 @@ export class ImapListener {
       if (!allowed) return this.writeLine(s, `${tag} BAD invalid UID set`)
     }
     const toRemove = sel.entries.filter((e) => e.deleted && (allowed === null || allowed.has(e.seq)))
+    let expungedCount = 0
     if (toRemove.length > 0) {
-      await mb.expungeEntries(this.opts.storage, s.user!.id, sel.folder, toRemove)
+      const res = await mb.expungeEntries(this.opts.storage, s.user!.id, sel.folder, toRemove)
+      expungedCount = res.expunged.length
+      this.bumpSelHighest(s, res.highestmodseq)
+      if (s.qresync) {
+        const uids = res.expunged.map((x) => x.uid)
+        if (uids.length > 0) this.writeLine(s, `* VANISHED ${compactSet(uids)}`)
+      } else {
+        const removed = new Set(toRemove.map((e) => e.seq))
+        this.emitExpunges(s, sel.entries, removed)
+      }
       const removed = new Set(toRemove.map((e) => e.seq))
-      this.emitExpunges(s, sel.entries, removed)
       sel.entries = sel.entries.filter((e) => !removed.has(e.seq))
       sel.entries.forEach((e, idx) => {
         e.seq = idx + 1
       })
     }
-    this.writeLine(s, `${tag} OK EXPUNGE completed`)
+    if (s.qresync && expungedCount > 0) {
+      this.writeLine(s, `${tag} OK [HIGHESTMODSEQ ${sel.highestmodseq}] EXPUNGE completed`)
+    } else {
+      this.writeLine(s, `${tag} OK EXPUNGE completed`)
+    }
   }
 
   // ---------------- IDLE / async refresh ----------------
@@ -1522,19 +1975,32 @@ export class ImapListener {
       const view = await mb.syncMailbox(this.opts.storage, s.user.id, sel.folder)
       const oldByUid = new Map(sel.entries.map((e) => [e.uid, e]))
       const newByUid = new Map(view.entries.map((e) => [e.uid, e]))
-      const grew = view.entries.some((e) => !oldByUid.has(e.uid))
+      const added = view.entries.filter((e) => !oldByUid.has(e.uid))
       const vanished = sel.entries.filter((e) => !newByUid.has(e.uid))
       if (vanished.length > 0) {
-        const removed = new Set(vanished.map((e) => e.seq))
-        this.emitExpunges(s, sel.entries, removed)
+        if (s.qresync) {
+          this.writeLine(s, `* VANISHED ${compactSet(vanished.map((e) => e.uid))}`)
+        } else {
+          const removed = new Set(vanished.map((e) => e.seq))
+          this.emitExpunges(s, sel.entries, removed)
+        }
       }
+      const flagChanged = view.entries.filter((e) => {
+        const old = oldByUid.get(e.uid)
+        return old !== undefined && (old.read !== e.read || old.starred !== e.starred || old.deleted !== e.deleted)
+      })
       sel.entries = view.entries
       sel.uidvalidity = view.uidvalidity
       sel.uidnext = view.uidnext
-      if (grew) {
+      sel.highestmodseq = Math.max(sel.highestmodseq, view.highestmodseq)
+      if (added.length > 0) {
         this.writeLine(s, `* ${view.entries.length} EXISTS`)
-        const recent = view.entries.filter((e) => !oldByUid.has(e.uid)).length
-        this.writeLine(s, `* ${recent} RECENT`)
+        this.writeLine(s, `* ${added.length} RECENT`)
+      }
+      if (s.condstore) {
+        for (const e of flagChanged) {
+          this.writeLine(s, `* ${e.seq} FETCH (UID ${e.uid} FLAGS (${mb.flagsOf(e).join(' ')}) MODSEQ (${e.modseq}))`)
+        }
       }
     } catch (err) {
       this.opts.logger.warn({ err: String(err) }, 'imap mailbox refresh failed (contained)')
