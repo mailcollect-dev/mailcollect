@@ -20,11 +20,13 @@
 // ingestUserId (contract change request) — the authenticated user is logged
 // on the session, not persisted per message.
 import { readFileSync } from 'node:fs'
+import type { Socket } from 'node:net'
 import { SMTPServer, type SMTPServerAuthentication, type SMTPServerDataStream, type SMTPServerOptions, type SMTPServerSession } from 'smtp-server'
 import { verify as verifyArgon2 } from '@node-rs/argon2'
 import type { AppEnv, EventBus } from '../contracts.js'
 import type { StorageHandles } from '../storage/index.js'
 import { ingestMessage, type Envelope, type IngestLogger } from './ingest.js'
+import { chaosHits, parseChaosConfig, type ChaosConfig } from './chaos.js'
 
 export const DEFAULT_MAX_RECIPIENTS = 100
 
@@ -49,6 +51,16 @@ export interface SmtpListenerOptions {
   /** PEM file paths; default: process.env.SMTP_TLS_CERT / SMTP_TLS_KEY. */
   tlsCertFile?: string
   tlsKeyFile?: string
+  /** Chaos mode override; default: parseChaosConfig(process.env.SMTP_CHAOS). */
+  chaos?: ChaosConfig | null
+  /** Deterministic RNG for chaos tests; default Math.random. */
+  chaosRng?: () => number
+}
+
+/** Read SMTP_MAX_RECIPIENTS (default DEFAULT_MAX_RECIPIENTS) from env. */
+export function maxRecipientsFromEnv(env: Record<string, string | undefined> = process.env): number {
+  const n = Number.parseInt(env.SMTP_MAX_RECIPIENTS ?? '', 10)
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX_RECIPIENTS
 }
 
 interface SmtpError extends Error {
@@ -65,12 +77,18 @@ export class SmtpListener {
   private readonly server: SMTPServer
   private readonly opts: SmtpListenerOptions
   private readonly inflight = new Set<Promise<unknown>>()
+  private readonly chaos: ChaosConfig | null
+  private readonly chaosRng: () => number
+  /** Live TCP sockets keyed `remoteAddress:remotePort` (chaos drop needs the raw socket). */
+  private readonly sockets = new Map<string, Socket>()
   private started = false
   private actualPort = 0
 
   constructor(opts: SmtpListenerOptions) {
     this.opts = opts
     const { env } = opts
+    this.chaos = opts.chaos !== undefined ? opts.chaos : parseChaosConfig(process.env.SMTP_CHAOS)
+    this.chaosRng = opts.chaosRng ?? Math.random
 
     const certFile = opts.tlsCertFile ?? process.env.SMTP_TLS_CERT
     const keyFile = opts.tlsKeyFile ?? process.env.SMTP_TLS_KEY
@@ -91,7 +109,7 @@ export class SmtpListener {
     type ServerOptions = SMTPServerOptions & { maxRecipients?: number; rejectOversized?: boolean }
     const options: ServerOptions = {
       size: env.MAX_MESSAGE_SIZE,
-      maxRecipients: opts.maxRecipients ?? DEFAULT_MAX_RECIPIENTS,
+      maxRecipients: opts.maxRecipients ?? maxRecipientsFromEnv(),
       rejectOversized: true,
       disableReverseLookup: true,
       hideDSN: true,
@@ -99,6 +117,13 @@ export class SmtpListener {
       logger: false, // smtp-server's own logging is noisy; we log at the seams
       onData: (stream, session, callback) => this.handleData(stream, session, callback),
       ...(tls ? { cert: tls.cert, key: tls.key } : {}),
+    }
+
+    if (this.chaos) {
+      const chaos = this.chaos
+      options.onMailFrom = (address, session, callback) => {
+        void this.chaosMailFrom(chaos, address, session, callback)
+      }
     }
 
     if (!env.SMTP_AUTH) {
@@ -114,10 +139,47 @@ export class SmtpListener {
     }
 
     this.server = new SMTPServer(options)
+    // Chaos drop needs the raw socket; smtp-server sessions don't expose it, so
+    // track accepted sockets by remote address+port (same tuple as the session).
+    this.server.server.on('connection', (socket: Socket) => {
+      const key = `${socket.remoteAddress ?? ''}:${socket.remotePort ?? ''}`
+      this.sockets.set(key, socket)
+      socket.on('close', () => this.sockets.delete(key))
+    })
     // An unhandled 'error' event would take the process down; log and move on.
     this.server.on('error', (err: SmtpError) => {
       this.opts.logger.warn({ err: err?.message, code: err?.responseCode }, 'smtp server error (contained)')
     })
+  }
+
+  private chaosSocket(session: SMTPServerSession): Socket | undefined {
+    const candidates = [
+      `${session.remoteAddress}:${session.remotePort}`,
+      `${session.remoteAddress}:${session.remotePort}`.replace(/^::ffff:/, ''),
+    ]
+    for (const key of candidates) {
+      const s = this.sockets.get(key)
+      if (s) return s
+    }
+    return undefined
+  }
+
+  private async chaosMailFrom(
+    chaos: ChaosConfig,
+    address: { address?: string },
+    session: SMTPServerSession,
+    callback: (err?: Error | null) => void,
+  ): Promise<void> {
+    if (chaosHits(this.chaosRng, chaos.permfail)) {
+      this.opts.logger.warn({ fault: 'permfail', from: address.address, id: session.id }, 'smtp chaos injected')
+      callback(smtpError(550, 'Error: chaos permanent rejection'))
+      return
+    }
+    if (chaosHits(this.chaosRng, chaos.slow)) {
+      this.opts.logger.warn({ fault: 'slow', slowMs: chaos.slowMs, id: session.id }, 'smtp chaos injected')
+      await sleepMs(chaos.slowMs)
+    }
+    callback()
   }
 
   /** Start listening; port 0 is honored and the real port is exposed. */
@@ -205,6 +267,14 @@ export class SmtpListener {
     session: SMTPServerSession,
     callback: (err?: Error | null, message?: string | string[]) => void,
   ): void {
+    // Chaos mode — drop the connection before DATA is accepted (no reply).
+    if (this.chaos && chaosHits(this.chaosRng, this.chaos.drop)) {
+      this.opts.logger.warn({ fault: 'drop', id: session.id }, 'smtp chaos injected')
+      const sock = this.chaosSocket(session)
+      if (sock) sock.destroy()
+      else void session
+      return
+    }
     const max = this.opts.env.MAX_MESSAGE_SIZE
     const chunks: Buffer[] = []
     let total = 0
@@ -231,6 +301,15 @@ export class SmtpListener {
         this.opts.logger.info({ bytes: total, limit: max, id: session.id }, 'smtp rejected oversized message')
         // No err: the built-in oversized branch answers 552 exactly once.
         callback()
+        return
+      }
+      // Chaos mode — temporary failure AFTER DATA (451: sender should retry).
+      if (this.chaos && chaosHits(this.chaosRng, this.chaos.tempfail)) {
+        this.opts.logger.warn({ fault: 'tempfail', bytes: total, id: session.id }, 'smtp chaos injected')
+        // Defer to a microtask: smtp-server's onData wrapper attaches its own
+        // 'end' listener after ours, so a synchronous callback inside this
+        // event handler would race and never send the reply.
+        queueMicrotask(() => callback(smtpError(451, 'Error: chaos temporary failure, try again later')))
         return
       }
       const envelope: Envelope = {

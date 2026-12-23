@@ -119,6 +119,13 @@ export function parseEnv(env: Record<string, string | undefined>): AppEnv {
   if ((e.ADMIN_EMAIL === undefined) !== (e.ADMIN_PASSWORD === undefined)) {
     throw new ConfigError(['ADMIN_EMAIL and ADMIN_PASSWORD must both be set or both unset'])
   }
+  // Team/production posture (PROJECT_NOTES: SMTP Ingestion & Storage —
+  // "SMTP AUTH: open by default for local mode; AUTH required in
+  // team/production mode"): an unauthenticated catcher on a public port is an
+  // open spam relay, so production refuses to boot without SMTP_AUTH=true.
+  if (e.NODE_ENV === 'production' && !e.SMTP_AUTH) {
+    throw new ConfigError(['SMTP_AUTH: must be "true" when NODE_ENV=production (an unauthenticated SMTP catcher is an open relay)'])
+  }
   return {
     NODE_ENV: e.NODE_ENV,
     DATA_DIR: e.DATA_DIR,

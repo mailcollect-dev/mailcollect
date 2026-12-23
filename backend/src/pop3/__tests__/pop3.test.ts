@@ -251,6 +251,31 @@ describe('pop3 authentication', () => {
   })
 })
 
+describe('pop3 shared anonymous credential (POP3_ANONYMOUS_PASSWORD)', () => {
+  it('USER anonymous + shared password opens the anonymous mailbox; wrong password is refused', async () => {
+    process.env.POP3_ANONYMOUS_PASSWORD = 'shared-anon-pass'
+    try {
+      const c = await Pop3TestClient.connect(port)
+      await c.cmd('USER anonymous')
+      expect((await c.cmd('PASS wrong')).ok).toBe(false)
+      const login = await c.login('anonymous@mailcollect.invalid', 'shared-anon-pass')
+      expect(login.firstLine).toContain('+OK maildrop has')
+      expect((await c.cmd('STAT')).ok).toBe(true)
+      c.quit()
+    } finally {
+      delete process.env.POP3_ANONYMOUS_PASSWORD
+    }
+  })
+
+  it('is disabled when POP3_ANONYMOUS_PASSWORD is unset', async () => {
+    delete process.env.POP3_ANONYMOUS_PASSWORD
+    const c = await Pop3TestClient.connect(port)
+    await c.cmd('USER anonymous')
+    expect((await c.cmd('PASS anything')).ok).toBe(false)
+    c.quit()
+  })
+})
+
 describe('pop3 empty mailbox (visibility-scoped view)', () => {
   it('STAT/LIST/UIDL are empty for a user with no visibility', async () => {
     const c = await Pop3TestClient.connect(port)

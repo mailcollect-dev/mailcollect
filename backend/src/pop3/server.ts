@@ -45,8 +45,10 @@
 //    no crash — just a costlier guessing loop on top of the argon2 cost.
 
 import { createServer, type Server, type Socket } from 'node:net'
+import { timingSafeEqual } from 'node:crypto'
 import { verify as verifyArgon2 } from '@node-rs/argon2'
 import type { StorageHandles } from '../storage/index.js'
+import { ANONYMOUS_EMAIL, ANONYMOUS_USER_ID } from '../storage/constants.js'
 import { loadPop3Mailbox, Pop3DeletionRegistry, type Pop3MailboxEntry } from './mailbox.js'
 import { dotStuff, dotStuffLine, joinCrlf, splitEolLines } from './wire.js'
 
@@ -67,6 +69,12 @@ export interface Pop3ListenerOptions {
 }
 
 type SessionState = 'auth' | 'transaction'
+
+/** POP3 USER names accepted for the shared anonymous credential. */
+function isAnonymousLoginName(name: string): boolean {
+  const lower = name.toLowerCase()
+  return lower === ANONYMOUS_EMAIL || lower === 'anonymous'
+}
 
 interface Pop3Session {
   socket: Socket
@@ -317,7 +325,31 @@ export class Pop3Listener {
     if (!s.pendingUser) return this.send(s, "-ERR send a user name first (USER)")
     if (!arg) return this.failLogin(s, '(empty pass)')
     try {
-      const user = await this.opts.storage.users.getUserByEmail(s.pendingUser.trim())
+      const pending = s.pendingUser.trim()
+      // Shared anonymous credential (PROJECT_NOTES: POP3 — "per-user POP3
+      // credentials + shared anonymous credential"): when POP3_ANONYMOUS_PASSWORD
+      // is set, USER anonymous (or the anonymous identity email) + that shared
+      // password opens the anonymous mailbox (visibility rules still apply).
+      const anonPassword = process.env.POP3_ANONYMOUS_PASSWORD ?? ''
+      if (anonPassword && isAnonymousLoginName(pending)) {
+        const given = Buffer.from(arg)
+        const expected = Buffer.from(anonPassword)
+        const okAnon = given.length === expected.length && timingSafeEqual(given, expected)
+        if (!okAnon) return this.failLogin(s, pending)
+        s.mailbox = await loadPop3Mailbox(
+          this.opts.storage.messages,
+          this.opts.storage.files,
+          ANONYMOUS_USER_ID,
+          this.deletions.hiddenFor(ANONYMOUS_USER_ID),
+        )
+        s.user = { id: ANONYMOUS_USER_ID, email: ANONYMOUS_EMAIL }
+        s.state = 'transaction'
+        const totalAnon = s.mailbox.reduce((acc, e) => acc + e.octets, 0)
+        this.opts.logger.info({ user: ANONYMOUS_EMAIL, messages: s.mailbox.length }, 'pop3 anonymous login ok')
+        this.send(s, `+OK maildrop has ${s.mailbox.length} messages (${totalAnon} octets)`)
+        return
+      }
+      const user = await this.opts.storage.users.getUserByEmail(pending)
       if (!user || !user.enabled) {
         return this.failLogin(s, s.pendingUser.trim())
       }

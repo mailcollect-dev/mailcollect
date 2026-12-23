@@ -1,5 +1,6 @@
 // SMTP ingestion module entry point (wave-owned: src/smtp/**).
-export { SmtpListener, DEFAULT_MAX_RECIPIENTS, type SmtpListenerOptions } from './server.js'
+export { SmtpListener, DEFAULT_MAX_RECIPIENTS, maxRecipientsFromEnv, type SmtpListenerOptions } from './server.js'
+export { parseChaosConfig, chaosHits, type ChaosConfig } from './chaos.js'
 export {
   ingestMessage,
   GENERATED_MESSAGE_ID_DOMAIN,

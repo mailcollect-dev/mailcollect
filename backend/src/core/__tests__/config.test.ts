@@ -76,10 +76,15 @@ describe('config overrides + coercion', () => {
   it.each(['0', 'no', 'off', 'false', ''])('SMTP_AUTH falsy for %s', (v) => {
     expect(parseEnv({ ...base, SMTP_AUTH: v }).SMTP_AUTH).toBe(false)
   })
-  it('production requires SMTP_AUTH unless disabled explicitly', () => {
-    // decision: SMTP_AUTH stays an explicit knob; production default is false
-    // only because notes tie AUTH to team/production *configuration*, not NODE_ENV.
-    expect(parseEnv({ ...base, NODE_ENV: 'production' }).SMTP_AUTH).toBe(false)
+  it('production requires SMTP_AUTH=true (open-relay guard)', () => {
+    // PROJECT_NOTES: "SMTP AUTH: open by default for local mode; AUTH required
+    // in team/production mode" — production refuses to boot without AUTH.
+    expect(() => parseEnv({ ...base, NODE_ENV: 'production' })).toThrow(ConfigError)
+    try {
+      parseEnv({ ...base, NODE_ENV: 'production' })
+    } catch (err) {
+      expect((err as ConfigError).issues.join('\n')).toContain('SMTP_AUTH')
+    }
     expect(parseEnv({ ...base, NODE_ENV: 'production', SMTP_AUTH: 'true' }).SMTP_AUTH).toBe(true)
   })
 })
