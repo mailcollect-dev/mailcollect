@@ -177,7 +177,7 @@ describe('runMessageAnalysis + worker + view', () => {
     await runMessageAnalysis(
       stack.storage,
       { ...meta, bodyText: 'see https://example.test/page', htmlBody: '<p>see <a href="https://example.test/page">x</a></p>' },
-      { spamUrl: null, cdpUrl: null, fetchImpl, blockHost: async () => null },
+      { spamUrl: null, cdpUrl: null, fetchImpl, linkBlockHost: async () => null },
     )
     const view = MessageAnalysisView.parse(await buildAnalysisView(stack.storage, 'an-1', noSidecars))
     expect(view.linkCheckEnabled).toBe(true)
@@ -199,7 +199,7 @@ describe('runMessageAnalysis + worker + view', () => {
     const worker = new AnalysisWorker({
       storage: stack.storage,
       bus: stack.bus,
-      runtime: { spamUrl: null, cdpUrl: null, fetchImpl, blockHost: async () => null },
+      runtime: { spamUrl: null, cdpUrl: null, fetchImpl, linkBlockHost: async () => null },
     })
     worker.start()
     const meta = await seedMessage(stack.storage, { id: 'an-2', from: 's@jobs.test', subject: 'Worker', body: 'hello' })

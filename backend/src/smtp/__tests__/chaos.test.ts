@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openStorage, type StorageHandles } from '../../storage/index.js'
 import { InProcessEventBus } from '../../core/index.js'
 import { SmtpListener, maxRecipientsFromEnv } from '../index.js'
-import { parseChaosConfig } from '../chaos.js'
+import { parseChaosConfig, type ChaosConfig } from '../chaos.js'
 import { SmtpTestClient } from './helpers/smtp-client.js'
 
 const quietLogger = {
@@ -58,7 +58,7 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 }, 30_000)
 
-async function startWithChaos(chaos: Parameters<typeof SmtpListener>[0]['chaos'], rng: () => number = () => 0) {
+async function startWithChaos(chaos: ChaosConfig | null, rng: () => number = () => 0) {
   const bus = new InProcessEventBus(quietLogger)
   const smtp = new SmtpListener({
     env: { SMTP_HOST: '127.0.0.1', SMTP_PORT: 0, MAX_MESSAGE_SIZE: 1_048_576, SMTP_AUTH: false },

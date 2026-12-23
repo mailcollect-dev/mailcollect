@@ -97,8 +97,9 @@ services:
       # APP_INTERNAL_PORT: "3001"
     ports:
       - "3000:3000"   # web UI (https:// when HTTPS_CERT/HTTPS_KEY are set)
-    volumes:
-      # - ./certs:/etc/mailcollect/tls:ro
+    # mount TLS certs here when HTTPS_CERT/HTTPS_KEY are set:
+    #   volumes: ["./certs:/etc/mailcollect/tls:ro"]
+    volumes: []
 
   # =========================================================================
   # profile: analysis — Mailpit-parity sidecars (PROJECT_NOTES: Spam scoring /
