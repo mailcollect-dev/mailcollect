@@ -1,7 +1,7 @@
 {
   "project": "mailcollect",
-  "phase": "integration-hardening",
-  "updatedAt": "2026-12-23T22:47:17Z",
+  "phase": "v1.3-parity-wave",
+  "updatedAt": "2026-12-23T23:37:48Z",
   "environment": {
     "node": "v26.15.1 (local deep check; CI runs node 26)",
     "pnpm": "12.15.0 (pinned in .github/workflows/ci.yml)",
@@ -31,17 +31,15 @@
       "score": 9.0,
       "round": 2,
       "openIssues": [],
-      "state": "GATE PASS (9.0). 2026-12-23 deep check: backend 355/355 SQLite tests (25 files; added tests for token-scope enforcement, IPv4-mapped IPv6 webhook SSRF guard, JWT live account re-check + API-token verify-cache invalidation, cookie Secure flag, SMTP AUTH throttle); typecheck green; HTTP API/CLI/web harness suites green. Historical waves: 349/349; pentest fixes verified (CORS deny-by-default, per-instance JWT secret, WS origin check, METRICS_TOKEN gate, log scrub)."
+      "state": "GATE PASS (9.0). 2026-12-23 deep check: backend 355/355 SQLite tests (25 files; added tests for token-scope enforcement, IPv4-mapped IPv6 webhook SSRF guard, JWT live account re-check + API-token verify-cache invalidation, cookie Secure flag, SMTP AUTH throttle); typecheck green; HTTP API/CLI/web harness suites green. Historical waves: 349/349; pentest fixes verified (CORS deny-by-default, per-instance JWT secret, WS origin check, METRICS_TOKEN gate, log scrub).; parity wave: backend 383/383 (29 files) \u2014 link check/compat/spam/screenshot analysis pipeline (migration 0005 message_analysis), analysis + attachments.zip routes, forward allowlist, production SMTP_AUTH fail-fast, retention env fallback, webhook htmlBody, POP3 anonymous credential, SMTP_MAX_RECIPIENTS + chaos mode"
     },
     {
       "id": "smtp-jobs",
       "path": "backend/src/smtp+jobs+pop3",
       "score": 9.0,
       "round": 3,
-      "openIssues": [
-        "POP3 DELE registry unify at IMAP era"
-      ],
-      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets post-stuffing exact; per-IP failed-auth throttle added. MIME leniency (headers.ts salvage parser) in place. Deep check: SMTP AUTH now has the same per-IP failed-auth throttle as POP3 (10 free/60 s then +250 ms per excess, cap 3 s); webhook SSRF guard blocks IPv4-mapped/NAT64/6to4/::/96 spellings of 169.254.0.0/16."
+      "openIssues": [],
+      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets post-stuffing exact; per-IP failed-auth throttle added. MIME leniency (headers.ts salvage parser) in place. Deep check: SMTP AUTH now has the same per-IP failed-auth throttle as POP3 (10 free/60 s then +250 ms per excess, cap 3 s); webhook SSRF guard blocks IPv4-mapped/NAT64/6to4/::/96 spellings of 169.254.0.0/16.; parity wave: chaos mode (drop/tempfail/permfail/slow; off unless SMTP_CHAOS), SMTP_MAX_RECIPIENTS, POP3_ANONYMOUS_PASSWORD, analysis worker (link check/compat/spam/screenshots) with sidecar envs RSPAMD_URL/CHROMIUM_CDP_URL"
     },
     {
       "id": "cli",
@@ -49,18 +47,15 @@
       "score": 9.0,
       "round": 3,
       "openIssues": [],
-      "state": "GATE PASS (run-2 critic 9.0): envelope/flag-shadowing/garbage-shape batteries green vs real backend; 33 unit tests (verified 2026-12-23). CLI --version now reads cli/package.json at runtime (reports 1.2.0); package versions track the release tag via scripts/bump-version.mjs + CI check-version."
+      "state": "GATE PASS (run-2 critic 9.0): envelope/flag-shadowing/garbage-shape batteries green vs real backend; 33 unit tests (verified 2026-12-23). CLI --version now reads cli/package.json at runtime (reports 1.2.0); package versions track the release tag via scripts/bump-version.mjs + CI check-version.; parity wave: `mailcollect create-admin` (bootstrap or admin-token path) and `mailcollect auth login` added"
     },
     {
       "id": "web",
       "path": "app",
       "score": 9.5,
-      "round": 8,
-      "openIssues": [
-        "WS upgrade is not proxied in MC_BACKEND_URL mode: app/server/api/v1/ws.ts answers 426, so the UI falls back to 3 s /api/v1/live/events polling",
-        "no component/e2e tests in CI; harness web suite (12/12) is opt-in"
-      ],
-      "state": "GATE PASS x2 (integration proxy-mode critic 9.5); MC_BACKEND_URL supported deployment mode; app tests 48/48 (7 files, verified 2026-12-23); harness web 12/12 at 1440x900 and 390x844 against the mock Nuxt app on 2026-12-23 (0 console errors / pageerrors / failed requests / overflow; ran after installing chromium_headless_shell-1259 for Playwright 1.66); perf wave: parallel folder fetch, load coalescing + supersede-abort, brotli public assets"
+      "round": 9,
+      "openIssues": [],
+      "state": "GATE PASS x2 (integration proxy-mode critic 9.5); MC_BACKEND_URL supported deployment mode; app tests 48/48 (7 files, verified 2026-12-23); harness web 12/12 at 1440x900 and 390x844 against the mock Nuxt app on 2026-12-23 (0 console errors / pageerrors / failed requests / overflow; ran after installing chromium_headless_shell-1259 for Playwright 1.66); perf wave: parallel folder fetch, load coalescing + supersede-abort, brotli public assets; 2026-12-23 parity wave: WS upgrades now bridged to the backend through the app server (no more 426 \u2192 polling fallback), Playwright web suite runs in CI (new `web` job), Nuxt UI upgraded 3.3.7 \u2192 4.13.3 (last moderate advisory cleared; typecheck/build/web 12/12 re-verified), message Analysis tab + attachment preview/zip + browser notifications added; app tests 51/51"
     },
     {
       "id": "harness",
@@ -68,36 +63,37 @@
       "score": null,
       "round": 1,
       "openIssues": [],
-      "state": "green: mock run 2026-12-23 — api 43/43 (perf p95=32.6ms max=43.0ms over 60 mixed requests with 10k seeded messages), cli 6/6; web 12/12 (previously flagged mock-hydration issue no longer reproduces)"
+      "state": "green: mock run 2026-12-23 \u2014 api 43/43 (perf p95=32.6ms max=43.0ms over 60 mixed requests with 10k seeded messages), cli 6/6; web 12/12 (previously flagged mock-hydration issue no longer reproduces); web suite now runs in CI (job `web`)"
     }
   ],
   "reports": [
     "docs/reports/critic-app/ (web critic 5.5/10 FAIL, screenshots, contract logs)",
     "docs/reports/live-wave2/REPORT.md (API live proof: 43/43, p95 6ms, mock regression green)",
     "docs/reports/2026-12-15T08-29-03Z/ (harness mock-mode run green)",
-    "2026-12-23 deep check: pnpm -r typecheck green; shared 11/11, cli 33/33, backend 351→355/355 (SQLite; PG suite in CI), app 48/48; harness mock api 43/43 + cli 6/6; harness web 12/12; notices:check accounts for 853 production packages / 16 license terms",
-    "2026-12-23 fix wave 2 (#6-#10): dependency overrides (domutils 4.1.2, parse5 8.1.1, drizzle-orm 0.45.4, tar 8.2.0, minimatch 11.0.22) → pnpm audit --prod 0 high/critical + 1 moderate (@nuxt/ui, below CI gate), notices regenerated (853 packages); app build + harness web 12/12 re-verified after overrides; backend 355/355, app 48/48, cli 33/33; CLI --version = 1.2.0 (package-derived)"
+    "2026-12-23 deep check: pnpm -r typecheck green; shared 11/11, cli 33/33, backend 351\u2192355/355 (SQLite; PG suite in CI), app 48/48; harness mock api 43/43 + cli 6/6; harness web 12/12; notices:check accounts for 853 production packages / 16 license terms",
+    "2026-12-23 fix wave 2 (#6-#10): dependency overrides (domutils 4.1.2, parse5 8.1.1, drizzle-orm 0.45.4, tar 8.2.0, minimatch 11.0.22) \u2192 pnpm audit --prod 0 high/critical + 1 moderate (@nuxt/ui, below CI gate), notices regenerated (853 packages); app build + harness web 12/12 re-verified after overrides; backend 355/355, app 48/48, cli 33/33; CLI --version = 1.2.0 (package-derived)",
+    "2026-12-23T23:37:48Z v1.3 parity wave: backend 383/383 (SQLite; PG suite in CI), shared 11/11, app 51/51, cli 33/33; harness web 12/12 (1440x900 + 390x844) against prod mock build; pnpm audit --prod: 0 vulnerabilities (Nuxt UI 4.13.3); notices regenerated (852 packages); real Chromium CDP screenshot capture verified (1280x800 + 390x844 PNG); app HTTPS entrypoint verified with self-signed cert (healthz 200 + TLS healthcheck exit 0); mock attachments.zip verified with python zipfile (CRC ok)"
   ],
   "deepCheck": {
     "at": "2026-12-23T22:47:17Z",
     "fixed": [
-      "v1.2.0 DCO: history from af84512 onward rewritten to add Signed-off-by (new chain af84512→4b052a6, release/1.2→9043b41, main→82576f5), tag v1.2.0 recreated (tagger date preserved; tag object ac1f4b7) and GitHub release republished; CI on main, release/1.2 and v1.2.0 is green (DCO job passes), Release workflow rebuilt/published Docker Hub images for v1.2.0",
+      "v1.2.0 DCO: history from af84512 onward rewritten to add Signed-off-by (new chain af84512\u21924b052a6, release/1.2\u21929043b41, main\u219282576f5), tag v1.2.0 recreated (tagger date preserved; tag object ac1f4b7) and GitHub release republished; CI on main, release/1.2 and v1.2.0 is green (DCO job passes), Release workflow rebuilt/published Docker Hub images for v1.2.0",
       "docker-compose.yml: backend API published on 127.0.0.1:8080 only (was 8080:8080) so MC_TRUST_PROXY=1 is safe; README + docs/DEPLOYMENT.md updated",
       "webhook SSRF guard: IPv4-mapped / NAT64 / 6to4 / IPv4-compatible IPv6 spellings of 169.254.0.0/16 are refused (isLinkLocalAddress + tests)",
       "API token scope enforced: admin power requires scope=admin AND owner role=admin (tests added)",
-      "#6 revocation lags: JWT auth now re-checks the live account on every request (disabled/deleted → 401 immediately; role read from DB so demotion is immediate), and updateUser() clears the 30 s verifyApiToken cache on any account edit (tests added)",
+      "#6 revocation lags: JWT auth now re-checks the live account on every request (disabled/deleted \u2192 401 immediately; role read from DB so demotion is immediate), and updateUser() clears the 30 s verifyApiToken cache on any account edit (tests added)",
       "#7 session cookies: mc_at/mc_rt get Secure automatically on HTTPS requests (X-Forwarded-Proto or direct TLS) with MC_COOKIE_SECURE=1/0 override; plain-HTTP localhost unaffected (tests added)",
       "#8 SMTP AUTH: per-IP failed-auth throttle (10 free/60 s, +250 ms per excess up to 3 s), same shape as POP3 (test added)",
-      "#9 dependencies: pnpm-workspace overrides pin domutils 4.1.2 (mailparser runtime), parse5 8.1.1, drizzle-orm 0.45.4 (nested db0), tar 8.2.0, minimatch 11.0.22 → pnpm audit --prod: 0 high/critical, 1 moderate (@nuxt/ui, below gate); CI now runs pnpm audit --prod --audit-level high; THIRD-PARTY-NOTICES regenerated and notarised (853 packages); mailparser HTML probe identical before/after override",
+      "#9 dependencies: pnpm-workspace overrides pin domutils 4.1.2 (mailparser runtime), parse5 8.1.1, drizzle-orm 0.45.4 (nested db0), tar 8.2.0, minimatch 11.0.22 \u2192 pnpm audit --prod: 0 high/critical, 1 moderate (@nuxt/ui, below gate); CI now runs pnpm audit --prod --audit-level high; THIRD-PARTY-NOTICES regenerated and notarised (853 packages); mailparser HTML probe identical before/after override",
       "#10 versions: all package.json files bumped to 1.2.0 (matching the release tag); CLI_VERSION now reads cli/package.json at runtime (mailcollect --version = 1.2.0); scripts/bump-version.mjs + scripts/check-version.mjs; CI version job verifies tag == package version; RELEASE-FLOW.md updated",
       "README config table documents DB_URL, HTTP_HOST/SMTP_HOST, MAX_MESSAGE_SIZE, SMTP_TLS_CERT/KEY, POP3_* host/timeout/limits, MC_FORWARD_RELAY, JOBS_INTERVAL_MS, LOG_LEVEL, MC_COOKIE_SECURE",
-      "site marketing copy: removed IMAP claims (not implemented; PROJECT_NOTES keeps IMAP post-v1)"
+      "site marketing copy: removed IMAP claims (not implemented; PROJECT_NOTES keeps IMAP post-v1)",
+      "WS upgrade proxied in MC_BACKEND_URL mode: app/server/api/v1/ws.ts bridges crossws peers to the backend /api/v1/ws (access token from mc_at cookie forwarded as ?access_token=); failed connect closes 1011 \u2192 polling fallback",
+      "harness web suite is now a CI gate (new `web` job: app prod build + Playwright Chromium + harness/web/run.mjs)",
+      "@nuxt/ui moderate advisory cleared: upgraded 3.3.7 \u2192 4.13.3 (nuxt.config rel fix; typecheck, build, app tests, harness web all green); `pnpm audit --prod` reports zero known vulnerabilities",
+      "Mailpit-parity analysis wave shipped: Link Check (SSRF-guarded fetch, redirects, malformed URLs, admin linkCheckEnabled toggle), HTML client-compatibility score, optional Rspamd spam scoring (RSPAMD_URL), optional Chromium screenshots (CHROMIUM_CDP_URL, playwright-core CDP), all stored in message_analysis (migration 0005) with message Analysis tab + re-run; composing analysis profile wired in docker-compose",
+      "Mailpit-parity loose ends: `mailcollect create-admin` + `mailcollect auth login`, POP3 shared anonymous credential (POP3_ANONYMOUS_PASSWORD), forward recipient allowlist (MC_FORWARD_ALLOWLIST), webhook payload now includes htmlBody, SMTP_MAX_RECIPIENTS, retention env fallback (RETENTION_*), production SMTP_AUTH fail-fast, attachment PDF/iframe preview + download-all zip, browser notifications (lite), web-UI TLS via HTTPS_CERT/HTTPS_KEY app entrypoint, SMTP chaos mode (SMTP_CHAOS)"
     ],
-    "openFindings": [
-      "@nuxt/ui 3.3.7 moderate advisory (UAuthForm/UForm SSR method omission — the app uses plain <form>, path not exercised); fix requires the Nuxt UI v4 major upgrade, deferred",
-      "WS upgrade is not proxied in MC_BACKEND_URL mode (Nitro answers 426, UI falls back to 3 s /live/events polling)",
-      "no component/e2e tests in CI; harness web suite (12/12) is opt-in",
-      "docker-compose analysis profile (rspamd + chromium renderer) remains placeholder only"
-    ]
+    "openFindings": []
   }
 }

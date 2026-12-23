@@ -29,12 +29,13 @@ Production pairing (backend + UI + optional direct API/POP3) — the included co
 docker compose up -d                # UI :3000 (proxies /api/v1) + SMTP :1025; API on 127.0.0.1:8080
 ```
 
-No auth configured → the UI boots in zero-config catch-all mode (anonymous inbox + quick-fill demo). Create an admin from the setup screen (or `POST /api/v1/auth/create-admin`) and it switches to real accounts everywhere.
+No auth configured → the UI boots in zero-config catch-all mode (anonymous inbox + quick-fill demo). Create an admin from the setup screen, with `mailcollect create-admin` (works at any time: bootstraps the first admin, or adds another admin with an admin API token `--token`), or `POST /api/v1/auth/create-admin`.
 
 From the CLI:
 
 ```bash
 mailcollect auth login --base-url http://localhost:8080 --email you@example.com
+mailcollect create-admin --email you@example.com            # bootstrap, or with --token for an extra admin
 mailcollect messages list --limit 5 --json
 mailcollect wait --subject deploy --timeout 60 --json   # scriptable ingestion
 ```
@@ -45,8 +46,10 @@ mailcollect wait --subject deploy --timeout 60 --json   # scriptable ingestion
 - **Webmail** — inbox/search/thread-ish message view, sandboxed HTML preview (`iframe sandbox` + CSP: no scripts, remote images rewritten to placeholders), attachments, folders/labels/star, keyboard-friendly multi-select, move/undo.
 - **Users & visibility** — multiple accounts; visibility rules decide what each user can see; admins see everything; audit log of admin actions.
 - **Rules & filters** — allow/deny rules (subject/from/to/attachments…), saved filters, an "unmatched messages" workbench.
-- **Automation** — HMAC-SHA256-signed webhooks with per-binding secrets, SSRF-guarded delivery (link-local/IMDS refused), WebSocket live updates (or documented polling fallback), REST API (`/api/v1/*`) with the same contracts the UI and CLI use.
-- **Ops** — retention jobs, `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`), structured JSON logs.
+- **Automation** — HMAC-SHA256-signed webhooks with per-binding secrets, SSRF-guarded delivery (link-local/IMDS refused; payload carries full text + HTML content), WebSocket live updates (or documented polling fallback), REST API (`/api/v1/*`) with the same contracts the UI and CLI use.
+- **Analysis (Mailpit parity)** — async per-message analysis shown in a message **Analysis** tab: **Link Check** (status codes, redirect chains, malformed URLs; SSRF-guarded; per-instance toggle), **HTML client-compatibility score**, optional **Rspamd spam scoring** and optional **Chromium screenshots** (desktop + mobile) via the `analysis` compose profile — each degrades cleanly when its sidecar is absent, with a per-message re-run button.
+- **Attachments & notifications** — inline image thumbnails, browser-native PDF preview, per-attachment download, download-all-as-`.zip`; optional per-browser desktop notifications on arrival (click to open).
+- **Ops** — retention jobs (admin policy or `RETENTION_*` env fallback), `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`; optional shared anonymous credential), optional web-UI TLS via mounted cert + env vars, SMTP chaos mode (`SMTP_CHAOS`) for exercising sender retry paths, structured JSON logs.
 
 ## Configuration
 
@@ -60,7 +63,10 @@ Everything is env-var driven; sane zero-config defaults in bold.
 | `HTTP_HOST` / `SMTP_HOST` | **`127.0.0.1`** (images: `0.0.0.0`) | bind addresses for HTTP/WS and SMTP |
 | `MAX_MESSAGE_SIZE` | **`10485760`** (10 MiB) | SMTP SIZE limit + ingest cap |
 | `SMTP_TLS_CERT` / `SMTP_TLS_KEY` | *(unset = no STARTTLS)* | PEM file paths for opportunistic STARTTLS on the SMTP port |
+| `SMTP_MAX_RECIPIENTS` | **100** | max RCPT TO recipients per message |
+| `SMTP_CHAOS` | *(unset = off)* | chaos mode fault injection, e.g. `drop=0.05,tempfail=0.05,permfail=0.02,slow=0.05,slow_ms=2000` (probabilities 0..1; every injected fault is logged) |
 | `POP3_HOST` / `POP3_TIMEOUT_MIN` / `POP3_MAX_CONNECTIONS` | **127.0.0.1 / 10 / 64** | POP3 bind address, idle timeout (minutes), concurrency cap |
+| `POP3_ANONYMOUS_PASSWORD` | *(unset = disabled)* | shared password for `USER anonymous` / `anonymous@mailcollect.invalid` POP3 access to the anonymous mailbox |
 | `JWT_SECRET` | *generated per instance* (random, persisted in `DATA_DIR/jwt.secret`) | token signing — set explicitly for multi-instance setups; **required** when `NODE_ENV=production` |
 | `JWT_ACCESS_TTL` | **10m** | access-token lifetime |
 | `MC_CORS_ORIGINS` | *(deny all)* | comma-separated browser-origin allowlist; the app is same-origin by design — only set this for a separate frontend |
@@ -68,11 +74,16 @@ Everything is env-var driven; sane zero-config defaults in bold.
 | `MC_TRUST_PROXY` | **off** | trust `X-Forwarded-For` for rate-limit buckets — pair 1-hop with a front proxy that sets it |
 | `MC_COOKIE_SECURE` | **auto** | session-cookie `Secure` attribute: auto = on when the request is HTTPS (`X-Forwarded-Proto: https` or direct TLS), off for plain-HTTP localhost; force with `1`/`true` or `0`/`false` |
 | `MC_FORWARD_RELAY` | *(unset = off)* | `host:port` outbound relay for `forward` release (replay always re-enters the local SMTP listener); `forward` answers 503 `UPSTREAM_UNAVAILABLE` while unset |
+| `MC_FORWARD_ALLOWLIST` | *(unset = any recipient)* | comma-separated forward-recipient allowlist: exact addresses (`qa@example.com`), `@domain` entries or bare domains (`partner.example` matches subdomains); unlisted recipients are refused with 403 before the relay is contacted |
+| `RETENTION_TTL_SECONDS` / `RETENTION_MAX_COUNT` / `RETENTION_MAX_SIZE_BYTES` | *(unset = keep forever)* | retention policy fallback used when no admin policy is saved (admin settings win when set) |
+| `RSPAMD_URL` | *(unset = off)* | Rspamd sidecar base URL for spam scoring (`/checkv2`); enables the spam analysis panel (`analysis` compose profile) |
+| `CHROMIUM_CDP_URL` | *(unset = off)* | Chromium CDP HTTP endpoint for message screenshots (`analysis` compose profile; `http://chromium-renderer:9222`) |
+| `HTTPS_CERT` / `HTTPS_KEY` | *(app container; unset = plain HTTP)* | PEM paths — the app entrypoint terminates HTTPS on `PORT` and forwards to Nitro (sets `X-Forwarded-Proto: https`, tunnels WebSocket upgrades) |
 | `JOBS_INTERVAL_MS` | **`60000`** | tick interval for the retention + webhook-delivery workers (values < 1000 ignored) |
 | `LOG_LEVEL` | **`info`** | pino log level |
 | `METRICS_TOKEN` | *(open)* | bearer token gate for `/metrics` |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | *(unset)* | optional first-admin bootstrap at boot |
-| `SMTP_AUTH` | **off** | require SMTP auth |
+| `SMTP_AUTH` | **off** | require SMTP auth; **must be `true` when `NODE_ENV=production`** (the backend refuses to boot otherwise — an unauthenticated catcher is an open relay) |
 | `MAILCOLLECT_BASE_URL` / `MAILCOLLECT_TOKEN` | — | CLI defaults |
 
 ## Architecture at a glance

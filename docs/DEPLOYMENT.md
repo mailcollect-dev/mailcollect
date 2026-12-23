@@ -82,3 +82,93 @@ same-origin through the app proxy (:3000). If you host a custom frontend on
 another origin, allowlist it explicitly: `MC_CORS_ORIGINS=https://app.example`
 (comma-separated). Never wildcard this with credentials — cookie auth +
 reflected CORS = cross-site data theft (see docs/reports/pentest/REPORT.md).
+
+## Web UI TLS (mounted cert + env vars)
+
+Mailpit parity: the app container can terminate HTTPS itself instead of
+sitting behind a reverse proxy. Mount PEM files and set both env vars on the
+`mailcollect-app` service:
+
+    HTTPS_CERT: /etc/mailcollect/tls/fullchain.pem
+    HTTPS_KEY:  /etc/mailcollect/tls/privkey.pem
+    # optional internal port Nitro listens on (default 3001):
+    # APP_INTERNAL_PORT: "3001"
+
+`docker/app-entry.mjs` then starts the Nitro server on `127.0.0.1:$APP_INTERNAL_PORT`
+and terminates TLS on `HOST:PORT`, adding `X-Forwarded-Proto: https` (so session
+cookies become `Secure` automatically) and the client IP to `X-Forwarded-For`,
+and tunnels WebSocket upgrades so `/api/v1/ws` keeps working. Without the env
+pair the entrypoint behaves exactly as before (plain HTTP). The healthcheck
+(`/app/healthcheck.mjs`) probes HTTPS when the pair is set. Note: with TLS on
+the app container, the only ingress is still the app proxy — keep the backend
+API on loopback (`127.0.0.1:8080:8080`) and `MC_TRUST_PROXY: "1"`.
+
+## Analysis sidecars (Link Check, spam scoring, screenshots)
+
+Per-message analysis (message detail → **Analysis** tab) runs asynchronously
+on ingest and stores one JSON row per kind in `message_analysis`:
+
+- **Link Check** — always available (toggle in Admin → settings →
+  `linkCheckEnabled`, default on). Extracts http(s) links from the HTML + text
+  parts, fetches up to 20 links (4 s timeout, max 5 redirects), records status
+  codes, redirect chains, errors and malformed URLs. Outbound requests go
+  through the same private/link-local/IMDS address guard as webhooks; blocked
+  hosts are reported without being fetched.
+- **HTML client-compatibility score** — pure local static analysis (no
+  network, no sidecar).
+- **Spam scoring (Rspamd)** — enable by setting `RSPAMD_URL` on the backend
+  and starting the analysis profile:
+
+      docker compose --profile analysis up -d
+      # backend env: RSPAMD_URL=http://rspamd:11332
+
+  The job POSTs the raw message to Rspamd `/checkv2` and stores score, action
+  and rule hits. Any error is stored as `available:false` (ingest never fails).
+- **Screenshots (Chromium)** — enable with
+  `CHROMIUM_CDP_URL=http://chromium-renderer:9222` on the backend and the same
+  profile. The job connects over CDP (playwright-core, no bundled browser),
+  renders the HTML body at 1280×800 and 390×844 with remote resources blocked,
+  and stores PNGs as base64 in the analysis row. Unreachable renderer =
+  `available:false` and the UI shows a hint.
+
+Each feature degrades cleanly when its env var is absent; the Analysis tab
+labels what is not configured. **Re-run analysis** (
+`POST /api/v1/messages/:id/analysis/rerun`) recomputes every configured step.
+
+## SMTP chaos mode
+
+`SMTP_CHAOS` injects deliberate failures so you can test a sender's retry and
+bounce handling. Off unless at least one probability is configured:
+
+    SMTP_CHAOS=drop=0.05,tempfail=0.05,permfail=0.02,slow=0.05,slow_ms=2000
+
+- `drop` — connection closed after `DATA` with no reply (before the message is accepted)
+- `tempfail` — 451 after `DATA` (sender should retry later; nothing stored)
+- `permfail` — 550 at `MAIL FROM`
+- `slow` — delayed `MAIL FROM` response by `slow_ms` (default 2000)
+
+Every injected fault is logged (`smtp chaos injected`). Never enable this on
+a catcher real senders depend on.
+
+## Forward allowlist and anonymous POP3
+
+- `MC_FORWARD_ALLOWLIST` guards the `forward` release action (Mailpit-style
+  protection against a dev instance mailing real customers): comma-separated
+  exact addresses (`qa@example.com`), `@domain` entries or bare domains
+  (`partner.example` also matches `*.partner.example`). Unlisted recipients get
+  `403 FORBIDDEN` before the relay is contacted. Unset = any recipient (same as
+  before).
+- `POP3_ANONYMOUS_PASSWORD` enables the shared anonymous POP3 credential
+  (`USER anonymous` or `USER anonymous@mailcollect.invalid` + that password).
+  Visibility rules still apply to the anonymous mailbox; unset = disabled.
+
+## Production SMTP_AUTH and retention env fallback
+
+- `NODE_ENV=production` now refuses to boot unless `SMTP_AUTH=true` (or a
+  truthy equivalent) — an unauthenticated catcher on `0.0.0.0:1025` is an open
+  relay. Local/development mode stays open by default.
+- Retention can be configured without calling the admin API:
+  `RETENTION_TTL_SECONDS`, `RETENTION_MAX_COUNT`, `RETENTION_MAX_SIZE_BYTES`.
+  These env values are used only when no policy is saved in admin settings
+  (admin settings always win, including clearing them to "keep forever" requires
+  saving a policy). `SMTP_MAX_RECIPIENTS` overrides the 100-recipient cap.
