@@ -4,6 +4,25 @@ All notable changes to MailCollect. Versions are tagged on release branches
 (see [docs/RELEASE-FLOW.md](docs/RELEASE-FLOW.md)); GitHub release notes are
 derived from the matching section below.
 
+## 1.3.0 — 2026-12-23
+
+### Added
+- **(cli)**: add create-admin and auth login commands
+- **(smtp)**: chaos mode, SMTP_MAX_RECIPIENTS, POP3 anonymous credential, production SMTP_AUTH guard
+- **(backend)**: Mailpit-parity analysis pipeline, zip attachments, forward allowlist, env retention, webhook htmlBody
+- **(app)**: analysis tab, attachment preview + zip, browser notifications, WS proxy, Nuxt UI v4
+
+### Fixed
+- **(security)**: enforce token scope + IPv6 link-local SSRF guard; compose loopback API + docs refresh
+- **(security,release)**: immediate revocation, Secure cookies, SMTP auth throttle, dependency overrides, version sync
+
+### Internal
+- **(readme)**: link to the project site (mailcollect.dev)
+- **(status)**: record the v1.2.0 DCO history fix; drop it from openFindings
+- **(deploy)**: app TLS entrypoint, analysis sidecars in compose, Playwright web job
+- **(status)**: document the 1.3 parity wave (README, DEPLOYMENT, STATUS)
+- **(release)**: 1.3.0
+
 ## 1.2.0 — 2026-12-21
 
 ### Added
