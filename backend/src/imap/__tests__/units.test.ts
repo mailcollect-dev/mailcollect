@@ -174,6 +174,83 @@ describe('imap MIME structure', () => {
   })
 })
 
+describe('imap nested MIME (multipart in multipart, message/rfc822)', () => {
+  const nested = Buffer.from(
+    [
+      'From: A <a@example.com>',
+      'To: d@example.com',
+      'Subject: nested',
+      'Content-Type: multipart/mixed; boundary="OUT"',
+      '',
+      '--OUT',
+      'Content-Type: multipart/alternative; boundary="IN"',
+      '',
+      '--IN',
+      'Content-Type: text/plain',
+      '',
+      'plain alt',
+      '--IN',
+      'Content-Type: text/html',
+      '',
+      '<b>html alt</b>',
+      '--IN--',
+      '--OUT',
+      'Content-Type: message/rfc822',
+      '',
+      'From: inner@example.com',
+      'To: outer@example.com',
+      'Subject: inner msg',
+      'Content-Type: text/plain',
+      '',
+      'inner body',
+      '--OUT--',
+      '',
+    ].join('\r\n'),
+    'utf8',
+  )
+
+  it('builds the nested tree and resolves numbered sections inside each level', () => {
+    const parsed = parseRaw(nested)
+    expect(parsed.root.multipart).toBe(true)
+    expect(parsed.root.children).toHaveLength(2)
+    const alt = parsed.root.children[0]!
+    const embedded = parsed.root.children[1]!
+    expect(alt.multipart).toBe(true)
+    expect(alt.children).toHaveLength(2)
+    expect(alt.children[0]!.subtype).toBe('plain')
+    expect(alt.children[1]!.subtype).toBe('html')
+    expect(embedded.type).toBe('message')
+    expect(embedded.subtype).toBe('rfc822')
+    expect(embedded.nested?.type).toBe('text')
+
+    const { raw, root } = parsed
+    expect(resolveSection(raw, root, '1.1')!.toString('utf8')).toBe('plain alt')
+    expect(resolveSection(raw, root, '1.2')!.toString('utf8')).toBe('<b>html alt</b>')
+    expect(resolveSection(raw, root, '2.TEXT')!.toString('utf8')).toBe('inner body')
+    expect(resolveSection(raw, root, '2.1')!.toString('utf8')).toBe('inner body')
+    expect(resolveSection(raw, root, '2.MIME')!.toString('utf8')).toBe('Content-Type: message/rfc822\r\n\r\n')
+    const innerHead = resolveSection(raw, root, '2.HEADER')!.toString('utf8')
+    expect(innerHead).toContain('From: inner@example.com')
+    expect(innerHead).toContain('Subject: inner msg')
+    expect(innerHead.endsWith('\r\n\r\n')).toBe(true)
+    expect(resolveSection(raw, root, '2.HEADER.FIELDS (Subject)')!.toString('utf8')).toBe('Subject: inner msg\r\n\r\n')
+    expect(resolveSection(raw, root, '1.9')).toBeNull()
+  })
+
+  it('renders nested BODYSTRUCTURE including the embedded envelope', () => {
+    const ext = bodyStructure(nested, true)
+    expect(ext).toContain('"MIXED"')
+    expect(ext).toContain('"ALTERNATIVE"')
+    expect(ext).toContain('"TEXT" "PLAIN"')
+    expect(ext).toContain('"TEXT" "HTML"')
+    expect(ext).toContain('"MESSAGE" "RFC822"')
+    expect(ext).toContain('"inner msg"')
+    expect(ext).toContain('"PLAIN"')
+    const basic = bodyStructure(nested, false)
+    expect(basic).toContain('"MESSAGE" "RFC822"')
+  })
+})
+
 describe('imap env config', () => {
   it('defaults: 1143/127.0.0.1, no TLS without certs, anonymous off', () => {
     const s = readImapSettings({})

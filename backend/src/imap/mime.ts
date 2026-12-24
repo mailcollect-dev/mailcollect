@@ -432,10 +432,13 @@ function envelopeChunksOf(meta: EnvelopeMeta): Out {
 function envelopeString(part: MimePart): string {
   // Only used for embedded message/rfc822 parts inside BODYSTRUCTURE where the
   // response must be a plain string (header values are sanitized ASCII).
-  const raw = part.rawBytes()
-  const s = raw.toString('latin1')
-  const blank = s.search(/\r?\n\r?\n/)
-  const head = blank === -1 ? s : s.slice(0, blank)
+  // `part.rawBytes()` is the BODY only; the envelope comes from the part's own
+  // header block (headerStart .. bodyStart, minus the terminating blank line).
+  const s = part.buffer.toString('latin1')
+  let blockEnd = part.bodyStart
+  if (blockEnd >= part.headerStart + 4 && s.slice(blockEnd - 4, blockEnd) === '\r\n\r\n') blockEnd -= 4
+  else if (blockEnd >= part.headerStart + 2 && s.slice(blockEnd - 2, blockEnd) === '\n\n') blockEnd -= 2
+  const head = s.slice(part.headerStart, Math.max(part.headerStart, blockEnd))
   const fields = parseHeaderBlock(head)
   const pick = (n: string): string => headerField(fields, n)?.value ?? ''
   const addrs = (v: string): string[] => v.split(',').map((x) => x.trim()).filter(Boolean)

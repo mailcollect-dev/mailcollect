@@ -220,7 +220,8 @@ Backend suite (SQLite; PostgreSQL tables/migration mirror the same DDL):
 pnpm --filter @mailcollect/backend exec vitest run src/imap
 ```
 
-Covers modified UTF-7, tokenizer framing, MIME sections/BODYSTRUCTURE/ENVELOPE,
+Covers modified UTF-7, tokenizer framing, MIME sections/BODYSTRUCTURE/ENVELOPE
+(including nested multipart and message/rfc822 envelopes),
 env config, greeting/capabilities, LOGIN/AUTHENTICATE PLAIN/continuation/literal
 framing, anonymous login, failure throttle, LIST/LSUB/SPECIAL-USE, CREATE/
 RENAME/DELETE/SUBSCRIBE errors, SELECT/EXAMINE/STATUS, archived-INBOX view, all

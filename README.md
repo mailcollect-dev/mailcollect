@@ -107,7 +107,7 @@ Multi-arch (`linux/amd64` + `linux/arm64`) images publish automatically on every
 ```bash
 pnpm install
 pnpm run typecheck                     # all packages
-pnpm --filter @mailcollect/backend exec vitest run   # backend 421 tests
+pnpm --filter @mailcollect/backend exec vitest run   # backend 423 tests
 pnpm --filter @mailcollect/app exec vitest run --config vitest.config.ts
 node harness/run-all.mjs --mode mock   # contract suites (api/cli)
 node harness/run-all.mjs --mode web --base-url http://127.0.0.1:3137  # Playwright web suite
