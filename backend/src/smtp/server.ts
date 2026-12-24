@@ -44,7 +44,7 @@ const sleepMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeo
 
 export interface SmtpListenerOptions {
   env: Pick<AppEnv, 'SMTP_HOST' | 'SMTP_PORT' | 'MAX_MESSAGE_SIZE' | 'SMTP_AUTH'>
-  storage: Pick<StorageHandles, 'messages' | 'users' | 'files'>
+  storage: Pick<StorageHandles, 'messages' | 'users' | 'files' | 'namespaces'>
   bus: EventBus
   logger: IngestLogger
   maxRecipients?: number
@@ -318,7 +318,7 @@ export class SmtpListener {
       }
       const raw = Buffer.concat(chunks)
       const run = ingestMessage(
-        { files: this.opts.storage.files, messages: this.opts.storage.messages, bus: this.opts.bus, logger: this.opts.logger },
+        { files: this.opts.storage.files, messages: this.opts.storage.messages, bus: this.opts.bus, logger: this.opts.logger, namespaces: this.opts.storage.namespaces },
         raw,
         envelope,
       ).then((meta) => {

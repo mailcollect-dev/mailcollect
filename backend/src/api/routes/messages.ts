@@ -19,6 +19,7 @@ import type { ParsedMessage } from '../../storage/message.store.js'
 import type { ApiContext } from '../context.js'
 import { ApiError } from '../errors.js'
 import { requireAdmin, viewerOf } from '../auth.js'
+import { resolveNamespace } from '../namespaces.js'
 import { coerceQuery, parseInput } from '../validate.js'
 import { buildZip, zipEntryName } from '../zip.js'
 import { analysisRuntimeFromEnv, buildAnalysisView, runMessageAnalysis } from '../../jobs/analysis.js'
@@ -28,6 +29,16 @@ const AttachmentParams = z.object({ id: z.string().min(1).max(200), attId: z.str
 
 export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): void {
   const { storage, bus } = ctx
+
+  // Namespace-aware visibility: the request namespace must match the message's
+  // namespace (messages of another namespace answer 404, same as invisible ones).
+  async function loadScoped(req: FastifyRequest, id: string): Promise<LoadedMessage | null> {
+    const ns = await resolveNamespace(ctx, req)
+    const viewer = viewerOf(req)
+    const loaded = await loadVisible(storage, viewer.userId, id)
+    if (!loaded || (loaded.parsed.namespaceId ?? 'default') !== ns.id) return null
+    return loaded
+  }
 
   app.get('/messages', async (req) => {
     const q = parseInput(
@@ -41,13 +52,14 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
     if (q.cursor !== undefined && !isValidCursor(q.cursor)) {
       throw new ApiError(400, 'VALIDATION', 'invalid cursor')
     }
-    return storage.messages.list(viewerOf(req).userId, q)
+    const ns = await resolveNamespace(ctx, req)
+    return storage.messages.list(viewerOf(req).userId, q, ns.id)
   })
 
   app.get('/messages/:id', async (req) => {
     const { id } = parseInput(IdParams, req.params, 'message id')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     const { parsed, state } = loaded
     // textBody / htmlBody come from the raw MIME (parity item 8), not the
@@ -89,7 +101,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
   app.get('/messages/:id/raw', async (req: FastifyRequest, reply: FastifyReply) => {
     const { id } = parseInput(IdParams, req.params, 'message id')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     let raw: Buffer
     try {
@@ -106,7 +118,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
   app.get('/messages/:id/attachments/:attId', async (req: FastifyRequest, reply: FastifyReply) => {
     const { id, attId } = parseInput(AttachmentParams, req.params, 'attachment id')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     const att = loaded.parsed.attachments.find((a) => a.id === attId)
     if (!att) throw new ApiError(404, 'NOT_FOUND', `no such attachment: ${attId}`)
@@ -126,7 +138,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
   app.get('/messages/:id/attachments.zip', async (req: FastifyRequest, reply: FastifyReply) => {
     const { id } = parseInput(IdParams, req.params, 'message id')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     const attachments = loaded.parsed.attachments
     if (attachments.length === 0) throw new ApiError(404, 'NOT_FOUND', 'message has no attachments')
@@ -159,7 +171,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
   app.get('/messages/:id/analysis', async (req) => {
     const { id } = parseInput(IdParams, req.params, 'message id')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     return buildAnalysisView(storage, id, analysisRuntimeFromEnv())
   })
@@ -168,17 +180,26 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
   app.post('/messages/:id/analysis/rerun', async (req) => {
     const { id } = parseInput(IdParams, req.params, 'message id')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     const runtime = analysisRuntimeFromEnv()
     await runMessageAnalysis(storage, loaded.parsed, runtime)
     return buildAnalysisView(storage, id, runtime)
   })
 
+  // Template groups (post-v1 template detection): visible messages grouped by
+  // template id, newest group first; groups with a single message are omitted.
+  app.get('/templates', async (req) => {
+    const viewer = viewerOf(req)
+    const ns = await resolveNamespace(ctx, req)
+    const groups = await storage.messages.listTemplateGroups(viewer.userId, ns.id)
+    return { groups }
+  })
+
   app.delete('/messages/:id', async (req) => {
     const { id } = parseInput(IdParams, req.params, 'message id')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     await storage.messages.softDelete(viewer.userId, id)
     bus.emit('state_changed', { userId: viewer.userId, messageId: id })
@@ -189,7 +210,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
     const { id } = parseInput(IdParams, req.params, 'message id')
     const patch = parseInput(MessageStatePatch, req.body, 'state patch')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     if (patch.read === undefined && patch.starred === undefined && patch.folderIds === undefined) {
       throw new ApiError(422, 'VALIDATION', 'state patch needs at least one of read/starred/folderIds')
@@ -206,7 +227,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
     const { id } = parseInput(IdParams, req.params, 'message id')
     const body = parseInput(MessageReleaseRequest, req.body, 'release request')
     const viewer = viewerOf(req)
-    const loaded = await loadVisible(storage, viewer.userId, id)
+    const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     ctx.metrics.releases.inc({ mode: body.mode, outcome: 'attempt' })
     try {
@@ -249,8 +270,9 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
       throw new ApiError(400, 'VALIDATION', 'invalid cursor')
     }
     const viewer = viewerOf(req)
-    // One page of recent visible messages; the frontend owns the toggle.
-    const page = await storage.messages.list(viewer.userId, { ...q, limit: Math.min(200, q.limit) })
+    const ns = await resolveNamespace(ctx, req)
+    // One page of recent visible messages in the requested namespace; the frontend owns the toggle.
+    const page = await storage.messages.list(viewer.userId, { ...q, limit: Math.min(200, q.limit) }, ns.id)
     const details = await Promise.all(page.items.map((item) => storage.messages.getDetail(item.id)))
     const detailById = new Map<string, StoredMessageMeta>()
     const idByMessageId = new Map<string, string>()

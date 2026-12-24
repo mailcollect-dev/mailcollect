@@ -82,6 +82,7 @@ export async function resolveVisibility(
   schema: QuerySchema,
   userId: string,
   logger?: Logger,
+  namespaceId = 'default',
 ): Promise<ResolvedVisibility> {
   const userRow = await db.get(
     sql`select ${schema.users.id} as id, ${schema.users.role} as role, ${schema.users.enabled} as enabled
@@ -102,7 +103,8 @@ export async function resolveVisibility(
               ${schema.visibilityRules.enabled} as enabled,
               ${schema.visibilityRules.isSeed} as is_seed
       from ${schema.visibilityRules}
-      where ${schema.visibilityRules.enabled} = ${db.f.trueLit}`,
+      where ${schema.visibilityRules.enabled} = ${db.f.trueLit}
+        and ${schema.visibilityRules.namespaceId} = ${namespaceId}`,
   )
 
   const deny: ConditionGroup[] = []

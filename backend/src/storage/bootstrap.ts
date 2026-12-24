@@ -35,6 +35,14 @@ export async function bootstrapStorage(
 ): Promise<BootstrapResult> {
   const { users, folders, admin, db } = storage
 
+  // Default namespace must exist before any ingest/route touches namespace_id.
+  const ns = storage.schema.namespaces
+  await db.run(
+    sql`insert into ${ns} (id, slug, name, recipient_domains_json, is_default, created_at)
+        values ('default', 'default', 'Default', '[]', ${db.f.trueLit}, '2026-01-01T00:00:00.000Z')
+        on conflict (id) do nothing`,
+  )
+
   await users.ensureSystemUser({
     id: ANONYMOUS_USER_ID,
     email: ANONYMOUS_EMAIL,

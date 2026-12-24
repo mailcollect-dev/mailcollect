@@ -24,6 +24,7 @@ import { runLinkCheck } from './linkcheck.js'
 import { scoreHtmlCompat } from './compat.js'
 import { checkSpam } from './spam.js'
 import { captureScreenshots } from './screenshots.js'
+import { templateSignature } from './template.js'
 
 export interface AnalysisLogger {
   info(obj?: unknown, msg?: string): void
@@ -79,6 +80,19 @@ export async function runMessageAnalysis(
     await storage.messages.setAnalysis(meta.id, 'compat', scoreHtmlCompat(html))
   } catch (err) {
     logger?.warn({ err: String(err), messageId: meta.id }, 'compat scoring failed')
+  }
+
+  // 1b. Template detection (post-v1): local structural signature, always on.
+  try {
+    const sig = templateSignature({
+      from: meta.from,
+      subject: meta.subject,
+      htmlBody: meta.htmlBody,
+      bodyText: meta.bodyText,
+    })
+    await storage.messages.setTemplate(meta.id, sig)
+  } catch (err) {
+    logger?.warn({ err: String(err), messageId: meta.id }, 'template detection failed')
   }
 
   // 2. Link Check — honors the per-instance admin toggle (default on).
@@ -141,12 +155,26 @@ export async function buildAnalysisView(
     storage.messages.getAnalysis(messageId, 'spam'),
     storage.messages.getAnalysis(messageId, 'screenshots'),
   ])
+  const tpl = await storage.messages.getTemplate(messageId)
+  let template: MessageAnalysisView['template'] = null
+  if (tpl) {
+    const detail = await storage.messages.getDetail(messageId)
+    const siblingCount = await storage.messages.countTemplateSiblings(tpl.templateId, detail?.namespaceId ?? 'default')
+    template = {
+      detectedAt: tpl.detectedAt,
+      templateId: tpl.templateId,
+      senderDomain: tpl.senderDomain,
+      label: tpl.label,
+      siblingCount,
+    }
+  }
   return {
     linkCheckEnabled,
     links: (links?.data as LinkCheckSummary | null | undefined) ?? null,
     compat: (compat?.data as CompatReport | null | undefined) ?? null,
     spam: (spam?.data as SpamReport | null | undefined) ?? null,
     screenshots: (screenshots?.data as ScreenshotReport | null | undefined) ?? null,
+    template,
     capabilities: {
       linkCheck: linkCheckEnabled,
       spam: runtime.spamUrl !== null,

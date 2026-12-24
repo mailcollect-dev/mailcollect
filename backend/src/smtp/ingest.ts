@@ -36,6 +36,8 @@ export interface IngestDeps {
   messages: MessageStore
   bus: EventBus
   logger: IngestLogger
+  /** Namespace routing (post-v1): maps RCPT TO domains to a namespace id; absent => 'default'. */
+  namespaces?: { resolveByRecipients(recipients: string[]): Promise<string> }
 }
 
 export interface Envelope {
@@ -120,6 +122,12 @@ export async function ingestMessage(
   const rawPath = await deps.files.saveRaw(id, raw)
 
   let parsed: ParsedMail
+  let namespaceId = 'default'
+  try {
+    if (deps.namespaces) namespaceId = (await deps.namespaces.resolveByRecipients(envelope.rcptTo ?? [])) || 'default'
+  } catch {
+    namespaceId = 'default'
+  }
   try {
     parsed = await simpleParser(raw)
   } catch (err) {
@@ -129,6 +137,7 @@ export async function ingestMessage(
       rawPath,
       receivedAt: new Date().toISOString(),
       ...salvageMeta(raw, envelope, newId, GENERATED_MESSAGE_ID_DOMAIN),
+      namespaceId,
     }
     await deps.messages.insert(meta)
     deps.bus.emit('message_ingested', { meta })
@@ -174,6 +183,7 @@ export async function ingestMessage(
     size: raw.length,
     snippet: snippetOf(bodyText),
     attachments,
+    namespaceId,
     bodyText,
     ...(typeof parsed.html === 'string' && parsed.html ? { htmlBody: parsed.html } : {}),
     headers: headerRecord(parsed),

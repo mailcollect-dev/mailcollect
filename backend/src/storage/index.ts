@@ -17,6 +17,8 @@ import { SqlUserStore } from './user.store.js'
 import { SqlFolderStore } from './folder.store.js'
 import { LocalFileStore } from './file.store.js'
 import { SqlAdminStore } from './admin.store.js'
+import { SqlNamespaceStore } from './namespace.store.js'
+import { SqlPushStore } from './push.store.js'
 import { PgSearchProvider, SqliteSearchProvider } from './search.provider.js'
 import { bootstrapStorage, type BootstrapOptions } from './bootstrap.js'
 import * as sqliteSchema from './schema/sqlite.js'
@@ -42,6 +44,8 @@ export interface StorageHandles {
   readonly folders: SqlFolderStore
   readonly files: LocalFileStore
   readonly admin: SqlAdminStore
+  readonly namespaces: SqlNamespaceStore
+  readonly push: SqlPushStore
   readonly search: SearchProvider
   health(): Promise<Health>
   /** SQLite only: consistent copy of the database file (pg_dump for PostgreSQL). */
@@ -97,6 +101,8 @@ export async function openStorage(
   const folders = new SqlFolderStore(db, schema, logger)
   const files = new LocalFileStore(dataDir, db, schema, logger)
   const admin = new SqlAdminStore(db, schema, logger)
+  const namespaces = new SqlNamespaceStore(db, schema)
+  const push = new SqlPushStore(db, schema)
   const search: SearchProvider =
     dialect === 'sqlite'
       ? new SqliteSearchProvider(db, schema, logger)
@@ -111,6 +117,8 @@ export async function openStorage(
     folders,
     files,
     admin,
+    namespaces,
+    push,
     search,
     async health(): Promise<Health> {
       try {
@@ -136,6 +144,8 @@ export type { Db, Logger, Dialect, StorageSchema, BootstrapOptions }
 export { ALLOW_ALL_MATCH } from './bootstrap.js'
 export { ANONYMOUS_USER_ID, ANONYMOUS_EMAIL, SYSTEM_FOLDERS, SEED_ALLOW_ALL_RULE_ID, SETTINGS_KEYS } from './constants.js'
 export { upsertSearchRow } from './search.provider.js'
+export { SqlNamespaceStore, type NamespaceResolveViewer } from './namespace.store.js'
+export { SqlPushStore, type PushSubscriptionRecord } from './push.store.js'
 export { conditionGroupSql, conditionSql } from './conditions.js'
 export { resolveVisibility, visibilityPredicate, targetsIdentity } from './visibility.js'
 export { encodeCursor, decodeCursor, isValidCursor, newMessageId } from './message.store.js'

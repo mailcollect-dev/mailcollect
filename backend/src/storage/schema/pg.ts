@@ -81,8 +81,10 @@ export const messages = pgTable('messages', {
   snippet: text('snippet').notNull().default(''),
   rawPath: text('raw_path').notNull(),
   hasAttachments: boolean('has_attachments').notNull().default(false),
+  namespaceId: text('namespace_id').notNull().default('default'),
 }, (t) => [
   index('messages_received_at_idx').on(t.receivedAt, t.id),
+  index('messages_namespace_idx').on(t.namespaceId, t.receivedAt),
   index('messages_message_id_idx').on(t.messageId),
   index('messages_from_idx').on(t.fromAddr),
 ])
@@ -160,6 +162,7 @@ export const visibilityRules = pgTable('visibility_rules', {
   isSeed: boolean('is_seed').notNull().default(false),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+  namespaceId: text('namespace_id').notNull().default('default'),
 }, (t) => [
   index('visibility_rules_enabled_idx').on(t.enabled),
 ])
@@ -186,6 +189,8 @@ export const webhooks = pgTable('webhooks', {
   status: text('status').notNull().default('active'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
+  namespaceId: text('namespace_id').notNull().default('default'),
+  ownerUserId: text('owner_user_id').references(() => users.id, { onDelete: 'cascade' }),
 })
 
 export const webhookDeliveries = pgTable('webhook_deliveries', {
@@ -240,8 +245,47 @@ export const files = pgTable('files', {
   index('files_sha_idx').on(t.sha256),
 ])
 
+export const namespaces = pgTable('namespaces', {
+  id: text('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  recipientDomainsJson: text('recipient_domains_json').notNull().default('[]'),
+  isDefault: boolean('is_default').notNull().default(false),
+  createdAt: text('created_at').notNull(),
+})
+
+export const namespaceMembers = pgTable('namespace_members', {
+  namespaceId: text('namespace_id').notNull().references(() => namespaces.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+}, (t) => [
+  primaryKey({ columns: [t.namespaceId, t.userId] }),
+])
+
+export const messageTemplates = pgTable('message_templates', {
+  messageId: text('message_id').primaryKey().references(() => messages.id, { onDelete: 'cascade' }),
+  templateId: text('template_id').notNull(),
+  label: text('label').notNull(),
+  senderDomain: text('sender_domain'),
+  detectedAt: text('detected_at').notNull(),
+}, (t) => [
+  index('message_templates_template_idx').on(t.templateId),
+])
+
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  criteriaJson: text('criteria_json').notNull().default('{"mode":"all"}'),
+  createdAt: text('created_at').notNull(),
+}, (t) => [
+  index('push_subscriptions_user_idx').on(t.userId),
+])
+
 export const schema = {
   users, userGroups, groupMembers, refreshSessions, apiTokens, messages, attachments,
   messageSearch, messageAnalysis, folders, messageFolders, messageState, visibilityRules, messageFilters,
-  webhooks, webhookDeliveries, auditLog, settings, files,
+  webhooks, webhookDeliveries, auditLog, settings, files, namespaces, namespaceMembers,
+  messageTemplates, pushSubscriptions,
 } as const

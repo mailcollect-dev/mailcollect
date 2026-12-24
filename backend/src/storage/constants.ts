@@ -18,6 +18,7 @@ export const SETTINGS_KEYS = {
   anonymousAllowAllSeed: 'anonymous.allowAllSeed',
   adminOnboardingDone: 'admin.onboardingDone',
   linkCheckEnabled: 'admin.linkCheckEnabled',
+  vapid: 'push.vapid',
 } as const
 
 /** Refresh-token lifetime: 30 days (revocable, DB-backed — ARCHITECTURE §3). */

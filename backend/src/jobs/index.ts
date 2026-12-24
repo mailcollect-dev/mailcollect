@@ -47,3 +47,17 @@ export { runLinkCheck, extractLinks, type LinkCheckOptions } from './linkcheck.j
 export { scoreHtmlCompat } from './compat.js'
 export { checkSpam } from './spam.js'
 export { captureScreenshots, buildScreenshotHtml, closeScreenshotBrowser, SCREENSHOT_PROFILES } from './screenshots.js'
+export { templateSignature, senderDomainOf } from './template.js'
+export {
+  PushWorker,
+  loadVapid,
+  pushConfigView,
+  criteriaMatches,
+  pushPayloadFor,
+  type PushLogger,
+  type PushPayload,
+  type PushSendResult,
+  type PushSender,
+  type PushWorkerOptions,
+  type VapidConfig,
+} from './push.js'

@@ -49,12 +49,12 @@ abstract class BaseSearchProvider implements SearchProvider {
     await upsertSearchRow(this.db, this.schema, meta)
   }
 
-  abstract search(userId: string, term: string, limit: number): Promise<string[]>
+  abstract search(userId: string, term: string, limit: number, namespaceId?: string): Promise<string[]>
 
-  protected async ctxFor(userId: string): Promise<ConditionCtx & {
+  protected async ctxFor(userId: string, namespaceId = 'default'): Promise<ConditionCtx & {
     predicate: ReturnType<typeof visibilityPredicate>
   }> {
-    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger)
+    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger, namespaceId)
     const ctx: ConditionCtx = {
       messages: this.schema.messages,
       search: this.schema.messageSearch,
@@ -66,10 +66,10 @@ abstract class BaseSearchProvider implements SearchProvider {
 }
 
 export class SqliteSearchProvider extends BaseSearchProvider {
-  async search(userId: string, term: string, limit: number): Promise<string[]> {
+  async search(userId: string, term: string, limit: number, namespaceId = 'default'): Promise<string[]> {
     const match = buildFtsMatch(term)
     if (!match) return []
-    const ctx = await this.ctxFor(userId)
+    const ctx = await this.ctxFor(userId, namespaceId)
     const { f } = ctx
     const m = this.schema.messages
     const s = this.schema.messageSearch
@@ -81,6 +81,7 @@ export class SqliteSearchProvider extends BaseSearchProvider {
           join ${m} on ${m.id} = ${s.messageId}
           left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${m.id}
           where messages_fts match ${match}
+            and ${m.namespaceId} = ${namespaceId}
             and coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}
             and ${ctx.predicate}
           order by bm25(messages_fts)
@@ -91,10 +92,10 @@ export class SqliteSearchProvider extends BaseSearchProvider {
 }
 
 export class PgSearchProvider extends BaseSearchProvider {
-  async search(userId: string, term: string, limit: number): Promise<string[]> {
+  async search(userId: string, term: string, limit: number, namespaceId = 'default'): Promise<string[]> {
     const tsq = buildTsQuery(term)
     if (!tsq) return []
-    const ctx = await this.ctxFor(userId)
+    const ctx = await this.ctxFor(userId, namespaceId)
     const { f } = ctx
     const m = this.schema.messages
     const s = this.schema.messageSearch
@@ -107,6 +108,7 @@ export class PgSearchProvider extends BaseSearchProvider {
           join ${m} on ${m.id} = ${s.messageId}
           left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${m.id}
           where ${tsv} @@ to_tsquery('simple', ${tsq})
+            and ${m.namespaceId} = ${namespaceId}
             and coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}
             and ${ctx.predicate}
           order by ts_rank(${tsv}, to_tsquery('simple', ${tsq})) desc, ${m.receivedAt} desc

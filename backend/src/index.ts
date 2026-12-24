@@ -19,6 +19,7 @@ import {
   RetentionWorker,
   WebhookDeliveryWorker,
   AnalysisWorker,
+  PushWorker,
   SmtpRelayReleaser,
   parseForwardRelay,
   parseForwardAllowlist,
@@ -84,6 +85,7 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
   const retention = new RetentionWorker({ storage, logger })
   const webhookDeliveries = new WebhookDeliveryWorker({ storage, bus, rules, logger })
   const analysisWorker = new AnalysisWorker({ storage, bus, logger })
+  const pushWorker = new PushWorker({ storage, bus, logger })
 
   const bundle = await buildApp({ env, storage, bus, rules, hub, releaser, retentionRunner: retention, logger })
 
@@ -97,9 +99,11 @@ export async function startBackend(options: StartBackendOptions = {}): Promise<B
   retention.start()
   webhookDeliveries.start()
   analysisWorker.start()
+  pushWorker.start()
   onShutdown.push(() => retention.stop())
   onShutdown.push(() => webhookDeliveries.stop())
   onShutdown.push(() => analysisWorker.stop())
+  onShutdown.push(() => pushWorker.stop())
 
   return {
     ...bundle,

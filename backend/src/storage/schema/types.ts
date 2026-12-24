@@ -67,6 +67,7 @@ export interface MessagesCols {
   snippet: Column
   rawPath: Column
   hasAttachments: Column
+  namespaceId: Column
 }
 
 export interface AttachmentsCols {
@@ -124,6 +125,7 @@ export interface VisibilityRulesCols {
   isSeed: Column
   createdAt: Column
   updatedAt: Column
+  namespaceId: Column
 }
 
 export interface MessageFiltersCols {
@@ -146,6 +148,8 @@ export interface WebhooksCols {
   status: Column
   createdAt: Column
   updatedAt: Column
+  namespaceId: Column
+  ownerUserId: Column
 }
 
 export interface WebhookDeliveriesCols {
@@ -206,6 +210,38 @@ export interface QuerySchema {
 }
 
 /** The full schema, used by the store implementations. */
+export interface NamespacesCols {
+  id: Column
+  slug: Column
+  name: Column
+  recipientDomainsJson: Column
+  isDefault: Column
+  createdAt: Column
+}
+
+export interface NamespaceMembersCols {
+  namespaceId: Column
+  userId: Column
+}
+
+export interface MessageTemplatesCols {
+  messageId: Column
+  templateId: Column
+  label: Column
+  senderDomain: Column
+  detectedAt: Column
+}
+
+export interface PushSubscriptionsCols {
+  id: Column
+  userId: Column
+  endpoint: Column
+  p256dh: Column
+  auth: Column
+  criteriaJson: Column
+  createdAt: Column
+}
+
 export interface StorageSchema extends QuerySchema {
   attachments: AttachmentsCols
   refreshSessions: RefreshSessionsCols
@@ -217,4 +253,8 @@ export interface StorageSchema extends QuerySchema {
   settings: SettingsCols
   files: FilesCols
   messageAnalysis: MessageAnalysisCols
+  namespaces: NamespacesCols
+  namespaceMembers: NamespaceMembersCols
+  messageTemplates: MessageTemplatesCols
+  pushSubscriptions: PushSubscriptionsCols
 }

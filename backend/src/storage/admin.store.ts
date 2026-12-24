@@ -11,7 +11,7 @@ import type { StorageSchema } from './schema/types.js'
 import { encodeJsonColumn, parseJsonColumn, ruleFromRow } from './visibility.js'
 import { newId, nowIso } from './ids.js'
 import { toBool, toInt, toStr, toStrOrNull } from './rows.js'
-import { bare, excl, intLit } from './sql-dialect.js'
+import { andAll, bare, excl, intLit } from './sql-dialect.js'
 
 /**
  * What a webhook is bound to (PROJECT_NOTES Webhooks: "Each webhook is bound to an
@@ -57,6 +57,10 @@ export interface WebhookRecord {
   status: string
   createdAt: string
   updatedAt: string
+  /** namespace scoping (post-v1 namespaces); 'default' for legacy rows. */
+  namespaceId: string
+  /** NULL = admin/instance webhook; set = personal webhook owned by that user. */
+  ownerUserId: string | null
 }
 
 export interface DeliveryRecord {
@@ -96,12 +100,13 @@ export class SqlAdminStore {
 
   // ---------------- visibility rules ----------------
 
-  async listRules(): Promise<VisibilityRule[]> {
+  async listRules(namespaceId = 'default'): Promise<VisibilityRule[]> {
     const r = this.schema.visibilityRules
     const rows = await this.db.all(
       sql`select ${r.id} as id, ${r.kind} as kind, ${r.targetsJson} as targets_json,
                 ${r.matchJson} as match_json, ${r.enabled} as enabled, ${r.isSeed} as is_seed
-          from ${r} order by ${r.kind} desc, ${r.createdAt}, ${r.id}`,
+          from ${r} where ${r.namespaceId} = ${namespaceId}
+          order by ${r.kind} desc, ${r.createdAt}, ${r.id}`,
     )
     const out: VisibilityRule[] = []
     for (const row of rows) {
@@ -128,15 +133,16 @@ export class SqlAdminStore {
     match: ConditionGroup
     enabled?: boolean
     isSeed?: boolean
+    namespaceId?: string
   }): Promise<VisibilityRule> {
     const r = this.schema.visibilityRules
     const id = input.id ?? newId('rule')
     const at = nowIso()
     const enabled = input.enabled ?? true
     await this.db.run(
-      sql`insert into ${r} (${bare(r.id)}, ${bare(r.kind)}, ${bare(r.targetsJson)}, ${bare(r.matchJson)}, ${bare(r.enabled)}, ${bare(r.isSeed)}, ${bare(r.createdAt)}, ${bare(r.updatedAt)})
+      sql`insert into ${r} (${bare(r.id)}, ${bare(r.kind)}, ${bare(r.targetsJson)}, ${bare(r.matchJson)}, ${bare(r.enabled)}, ${bare(r.isSeed)}, ${bare(r.createdAt)}, ${bare(r.updatedAt)}, ${bare(r.namespaceId)})
           values (${id}, ${input.kind}, ${encodeJsonColumn(input.targets)}, ${encodeJsonColumn(input.match)},
-                  ${enabled}, ${input.isSeed ?? false}, ${at}, ${at})`,
+                  ${enabled}, ${input.isSeed ?? false}, ${at}, ${at}, ${input.namespaceId ?? 'default'})`,
     )
     return {
       id,
@@ -181,14 +187,15 @@ export class SqlAdminStore {
   async setSeedRuleEnabled(enabled: boolean): Promise<void> {
     const r = this.schema.visibilityRules
     await this.db.run(
-      sql`update ${r} set ${bare(r.enabled)} = ${enabled}, ${bare(r.updatedAt)} = ${nowIso()} where ${r.isSeed} = ${this.db.f.trueLit}`,
+      sql`update ${r} set ${bare(r.enabled)} = ${enabled}, ${bare(r.updatedAt)} = ${nowIso()}
+          where ${r.isSeed} = ${this.db.f.trueLit} and ${r.namespaceId} = 'default'`,
     )
   }
 
   async hasSeedRuleEnabled(): Promise<boolean> {
     const r = this.schema.visibilityRules
     const row = await this.db.get(
-      sql`select count(*) as n from ${r} where ${r.isSeed} = ${this.db.f.trueLit} and ${r.enabled} = ${this.db.f.trueLit}`,
+      sql`select count(*) as n from ${r} where ${r.isSeed} = ${this.db.f.trueLit} and ${r.enabled} = ${this.db.f.trueLit} and ${r.namespaceId} = 'default'`,
     )
     return toInt(row?.n) > 0
   }
@@ -394,13 +401,20 @@ export class SqlAdminStore {
 
   // ---------------- webhooks ----------------
 
-  async listWebhooks(): Promise<WebhookRecord[]> {
+  async listWebhooks(filter?: { namespaceId?: string; ownerUserId?: string | null }): Promise<WebhookRecord[]> {
     const w = this.schema.webhooks
+    const where: ReturnType<typeof sql>[] = []
+    if (filter?.namespaceId !== undefined) where.push(sql`${w.namespaceId} = ${filter.namespaceId}`)
+    if (filter?.ownerUserId === null) where.push(sql`${w.ownerUserId} is null`)
+    else if (filter?.ownerUserId !== undefined) where.push(sql`${w.ownerUserId} = ${filter.ownerUserId}`)
     const rows = await this.db.all(
       sql`select ${w.id} as id, ${w.url} as url, ${w.secret} as secret, ${w.boundTargetJson} as bound_target_json,
                 ${w.maxAttempts} as max_attempts, ${w.enabled} as enabled, ${w.status} as status,
-                ${w.createdAt} as created_at, ${w.updatedAt} as updated_at
-          from ${w} order by ${w.createdAt}, ${w.id}`,
+                ${w.createdAt} as created_at, ${w.updatedAt} as updated_at,
+                ${w.namespaceId} as namespace_id, ${w.ownerUserId} as owner_user_id
+          from ${w}
+          ${where.length ? sql`where ${andAll(where)}` : sql``}
+          order by ${w.createdAt}, ${w.id}`,
     )
     return rows.map((row) => this.rowToWebhook(row))
   }
@@ -411,6 +425,8 @@ export class SqlAdminStore {
     binding: WebhookBinding
     maxAttempts?: number
     enabled?: boolean
+    namespaceId?: string
+    ownerUserId?: string | null
   }): Promise<WebhookRecord> {
     const binding = requireBinding(input.binding)
     const w = this.schema.webhooks
@@ -418,10 +434,12 @@ export class SqlAdminStore {
     const at = nowIso()
     const enabled = input.enabled ?? true
     const maxAttempts = Math.max(1, Math.trunc(input.maxAttempts ?? 5))
+    const namespaceId = input.namespaceId ?? 'default'
+    const ownerUserId = input.ownerUserId ?? null
     await this.db.run(
-      sql`insert into ${w} (${bare(w.id)}, ${bare(w.url)}, ${bare(w.secret)}, ${bare(w.boundTargetJson)}, ${bare(w.maxAttempts)}, ${bare(w.enabled)}, ${bare(w.status)}, ${bare(w.createdAt)}, ${bare(w.updatedAt)})
+      sql`insert into ${w} (${bare(w.id)}, ${bare(w.url)}, ${bare(w.secret)}, ${bare(w.boundTargetJson)}, ${bare(w.maxAttempts)}, ${bare(w.enabled)}, ${bare(w.status)}, ${bare(w.createdAt)}, ${bare(w.updatedAt)}, ${bare(w.namespaceId)}, ${bare(w.ownerUserId)})
           values (${id}, ${input.url}, ${input.secret ?? null}, ${encodeJsonColumn(binding)}, ${maxAttempts},
-                  ${enabled}, ${'active'}, ${at}, ${at})`,
+                  ${enabled}, ${'active'}, ${at}, ${at}, ${namespaceId}, ${ownerUserId})`,
     )
     return {
       id,
@@ -433,6 +451,8 @@ export class SqlAdminStore {
       status: 'active',
       createdAt: at,
       updatedAt: at,
+      namespaceId,
+      ownerUserId,
     }
   }
 
@@ -516,6 +536,8 @@ export class SqlAdminStore {
       id: toStr(row.id),
       url: toStr(row.url),
       secret: toStrOrNull(row.secret),
+      namespaceId: toStr(row.namespace_id) || 'default',
+      ownerUserId: toStrOrNull(row.owner_user_id),
       binding: parsed ?? { kind: 'anonymous' },
       maxAttempts: toInt(row.max_attempts, 5),
       enabled: toBool(row.enabled),

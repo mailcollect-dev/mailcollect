@@ -20,6 +20,8 @@ export interface StoredMessageMeta {
   bodyText?: string                        // decoded text body (FTS + body rule conditions)
   /** decoded HTML body when the message carried a text/html part (webhook payload + analysis) */
   htmlBody?: string
+  /** namespace store isolation (post-v1 namespaces; default 'default') */
+  namespaceId?: string
   headers?: Record<string, string>         // decoded header record (header rule conditions)
 }
 export interface UserStateRow { read: boolean; deleted: boolean; starred: boolean; folderIds: string[] }
@@ -43,10 +45,15 @@ export interface MessageStore {
   /** Async analysis results (links/compat/spam/screenshots), one JSON document per kind. */
   getAnalysis(messageId: string, kind: string): Promise<{ data: unknown; updatedAt: string } | null>
   setAnalysis(messageId: string, kind: string, data: unknown): Promise<void>
+  /** Template detection (post-v1): per-message template signature + visible groups. */
+  setTemplate(messageId: string, sig: { templateId: string; label: string; senderDomain: string | null }): Promise<void>
+  getTemplate(messageId: string): Promise<{ templateId: string; label: string; senderDomain: string | null; detectedAt: string } | null>
+  countTemplateSiblings(templateId: string, namespaceId: string): Promise<number>
+  listTemplateGroups(userId: string, namespaceId: string): Promise<{ templateId: string; label: string; senderDomain: string | null; messageIds: string[]; count: number }[]>
 }
 export interface SearchProvider {
   index(meta: StoredMessageMeta): Promise<void>
-  search(userId: string, term: string, limit: number): Promise<string[]> // ordered message ids, visibility-scoped
+  search(userId: string, term: string, limit: number, namespaceId?: string): Promise<string[]> // ordered message ids, visibility-scoped
 }
 export interface FolderStore { ensureSystemFolders(userId: string): Promise<void> }
 export interface FileStore {

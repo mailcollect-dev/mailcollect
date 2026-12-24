@@ -7,6 +7,7 @@ import type { MessageSummary } from '@mailcollect/shared'
 import type { ApiContext } from '../context.js'
 import { ApiError } from '../errors.js'
 import { viewerOf } from '../auth.js'
+import { resolveNamespace } from '../namespaces.js'
 import { coerceQuery, parseInput } from '../validate.js'
 
 const SearchQuery = z.object({
@@ -24,14 +25,15 @@ export function registerSearchRoutes(app: FastifyInstance, ctx: ApiContext): voi
       'search query',
     )
     const viewer = viewerOf(req)
-    const ids = await storage.search.search(viewer.userId, q.q, q.limit)
+    const ns = await resolveNamespace(ctx, req)
+    const ids = await storage.search.search(viewer.userId, q.q, q.limit, ns.id)
     const items: MessageSummary[] = []
     for (const id of ids) {
       const [detail, state] = await Promise.all([
         storage.messages.getDetail(id),
         storage.messages.state(viewer.userId, id),
       ])
-      if (!detail) continue
+      if (!detail || (detail.namespaceId ?? 'default') !== ns.id) continue
       items.push({
         id: detail.id,
         receivedAt: detail.receivedAt,

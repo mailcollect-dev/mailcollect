@@ -28,6 +28,7 @@ import type { WebhookRecord } from '../../storage/admin.store.js'
 import { emailFromMeta, type ApiContext } from '../context.js'
 import { ApiError, isUniqueViolation } from '../errors.js'
 import { requireAdmin, viewerOf } from '../auth.js'
+import { resolveNamespace } from '../namespaces.js'
 import { coerceQuery, parseInput } from '../validate.js'
 
 const IdParams = z.object({ id: z.string().min(1).max(200) })
@@ -167,12 +168,14 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
 
   // ---------------- visibility rules ----------------
 
-  app.get('/admin/rules', guard, async () => {
-    return { items: await storage.admin.listRules() }
+  app.get('/admin/rules', guard, async (req) => {
+    const ns = await resolveNamespace(ctx, req)
+    return { items: await storage.admin.listRules(ns.id) }
   })
 
   app.post('/admin/rules', guard, async (req, reply) => {
     const viewer = viewerOf(req)
+    const ns = await resolveNamespace(ctx, req)
     const body = parseInput(VisibilityRuleCreateRequest, req.body, 'rule')
     await assertTargetsExist(storage, body.targets)
     const rule = await storage.admin.createRule({
@@ -180,6 +183,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
       targets: body.targets,
       match: body.match,
       enabled: body.enabled,
+      namespaceId: ns.id,
     })
     bus.emit('rule_changed', {})
     await storage.admin.logAudit({ actorUserId: viewer.userId, action: 'rule.create', targetType: 'rule', targetId: rule.id })
@@ -189,8 +193,11 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
 
   app.patch('/admin/rules/:id', guard, async (req) => {
     const viewer = viewerOf(req)
+    const ns = await resolveNamespace(ctx, req)
     const { id } = parseInput(IdParams, req.params, 'rule id')
     const body = parseInput(VisibilityRuleUpdateRequest, req.body, 'rule patch')
+    const inNs = (await storage.admin.listRules(ns.id)).some((r) => r.id === id)
+    if (!inNs) throw new ApiError(404, 'NOT_FOUND', `no such rule: ${id}`)
     const existing = await storage.admin.getRule(id)
     if (!existing) throw new ApiError(404, 'NOT_FOUND', `no such rule: ${id}`)
     if (body.targets) await assertTargetsExist(storage, body.targets)
@@ -203,7 +210,10 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
 
   app.delete('/admin/rules/:id', guard, async (req) => {
     const viewer = viewerOf(req)
+    const ns = await resolveNamespace(ctx, req)
     const { id } = parseInput(IdParams, req.params, 'rule id')
+    const inNs = (await storage.admin.listRules(ns.id)).some((r) => r.id === id)
+    if (!inNs) throw new ApiError(404, 'NOT_FOUND', `no such rule: ${id}`)
     const deleted = await storage.admin.deleteRule(id)
     if (!deleted) throw new ApiError(404, 'NOT_FOUND', `no such rule: ${id}`)
     bus.emit('rule_changed', {})
@@ -217,13 +227,14 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
   // Viewer-scoped: the admin's own visible, non-deleted list.
   app.get('/admin/rules/unmatched', guard, async (req) => {
     const viewer = viewerOf(req)
-    const enabledRules = (await storage.admin.listRules()).filter((r) => r.enabled)
+    const ns = await resolveNamespace(ctx, req)
+    const enabledRules = (await storage.admin.listRules(ns.id)).filter((r) => r.enabled)
     const users = await storage.users.listUsers()
     const shown = users.some((u) => u.role !== 'admin' && u.id !== 'anonymous')
     let count = 0
     let cursor: string | undefined
     do {
-      const page = await storage.messages.list(viewer.userId, { limit: 200, cursor })
+      const page = await storage.messages.list(viewer.userId, { limit: 200, cursor }, ns.id)
       for (const item of page.items) {
         const parsed = await storage.messages.getParsed(item.id)
         if (!parsed) continue
@@ -237,12 +248,14 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
 
   // ---------------- webhooks ----------------
 
-  app.get('/admin/webhooks', guard, async () => {
-    return { items: (await storage.admin.listWebhooks()).map(publicWebhook) }
+  app.get('/admin/webhooks', guard, async (req) => {
+    const ns = await resolveNamespace(ctx, req)
+    return { items: (await storage.admin.listWebhooks({ namespaceId: ns.id, ownerUserId: null })).map(publicWebhook) }
   })
 
   app.post('/admin/webhooks', guard, async (req, reply) => {
     const viewer = viewerOf(req)
+    const ns = await resolveNamespace(ctx, req)
     const body = parseInput(WebhookCreateRequest, req.body, 'webhook')
     const created = await storage.admin.createWebhook({
       url: body.url,
@@ -250,6 +263,8 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
       binding: body.boundTarget,
       maxAttempts: body.attempts,
       enabled: body.enabled,
+      namespaceId: ns.id,
+      ownerUserId: null,
     })
     await storage.admin.logAudit({ actorUserId: viewer.userId, action: 'webhook.create', targetType: 'webhook', targetId: created.id, detail: { url: created.url } })
     reply.code(201)
@@ -258,7 +273,10 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
 
   app.patch('/admin/webhooks/:id', guard, async (req) => {
     const viewer = viewerOf(req)
+    const ns = await resolveNamespace(ctx, req)
     const { id } = parseInput(IdParams, req.params, 'webhook id')
+    const scoped = await storage.admin.listWebhooks({ namespaceId: ns.id, ownerUserId: null })
+    if (!scoped.some((w) => w.id === id)) throw new ApiError(404, 'NOT_FOUND', `no such webhook: ${id}`)
     const body = parseInput(WebhookUpdateRequest, req.body, 'webhook patch')
     const updated = await storage.admin.updateWebhook(id, {
       url: body.url,
@@ -274,7 +292,10 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
 
   app.delete('/admin/webhooks/:id', guard, async (req) => {
     const viewer = viewerOf(req)
+    const ns = await resolveNamespace(ctx, req)
     const { id } = parseInput(IdParams, req.params, 'webhook id')
+    const scoped = await storage.admin.listWebhooks({ namespaceId: ns.id, ownerUserId: null })
+    if (!scoped.some((w) => w.id === id)) throw new ApiError(404, 'NOT_FOUND', `no such webhook: ${id}`)
     const deleted = await storage.admin.deleteWebhook(id)
     if (!deleted) throw new ApiError(404, 'NOT_FOUND', `no such webhook: ${id}`)
     await storage.admin.logAudit({ actorUserId: viewer.userId, action: 'webhook.delete', targetType: 'webhook', targetId: id })
@@ -282,8 +303,9 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: ApiContext): void
   })
 
   app.get('/admin/webhooks/:id/deliveries', guard, async (req) => {
+    const ns = await resolveNamespace(ctx, req)
     const { id } = parseInput(IdParams, req.params, 'webhook id')
-    const webhooks = await storage.admin.listWebhooks()
+    const webhooks = await storage.admin.listWebhooks({ namespaceId: ns.id, ownerUserId: null })
     if (!webhooks.some((w) => w.id === id)) throw new ApiError(404, 'NOT_FOUND', `no such webhook: ${id}`)
     return { items: await storage.admin.listDeliveries(id) }
   })

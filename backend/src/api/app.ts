@@ -26,6 +26,9 @@ import { registerFolderRoutes } from './routes/folders.js'
 import { registerFilterRoutes, registerIngestFilters } from './routes/filters.js'
 import { registerSearchRoutes } from './routes/search.js'
 import { registerAdminRoutes } from './routes/admin.js'
+import { registerNamespaceRoutes } from './routes/namespaces.js'
+import { registerPersonalWebhookRoutes } from './routes/webhooks.js'
+import { registerPushRoutes } from './routes/push.js'
 import { registerWsRoute } from './routes/ws.js'
 import { registerSystemRoutes } from './routes/system.js'
 import { LiveRing, registerLiveRoutes, wireLiveRing } from './live.js'
@@ -211,6 +214,9 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
       registerFolderRoutes(api, ctx)
       registerFilterRoutes(api, ctx)
       registerSearchRoutes(api, ctx)
+      registerNamespaceRoutes(api, ctx)
+      registerPersonalWebhookRoutes(api, ctx)
+      registerPushRoutes(api, ctx)
       registerAdminRoutes(api, ctx)
       registerLiveRoutes(api, ctx, liveRing)
     },

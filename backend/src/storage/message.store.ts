@@ -38,14 +38,14 @@ export class SqlMessageStore implements MessageStore {
         sql`insert into ${m} (
               ${bare(m.id)}, ${bare(m.receivedAt)}, ${bare(m.createdAt)}, ${bare(m.fromAddr)}, ${bare(m.toJson)}, ${bare(m.ccJson)},
               ${bare(m.bccJson)}, ${bare(m.subject)}, ${bare(m.messageId)}, ${bare(m.inReplyTo)}, ${bare(m.referencesJson)},
-              ${bare(m.size)}, ${bare(m.snippet)}, ${bare(m.rawPath)}, ${bare(m.hasAttachments)}
+              ${bare(m.size)}, ${bare(m.snippet)}, ${bare(m.rawPath)}, ${bare(m.hasAttachments)}, ${bare(m.namespaceId)}
             )
             values (
               ${meta.id}, ${receivedAt}, ${nowIso()}, ${meta.from}, ${encodeJsonColumn(meta.to ?? [])},
               ${encodeJsonColumn(meta.cc ?? [])}, ${encodeJsonColumn(meta.bcc ?? [])},
               ${meta.subject ?? ''}, ${meta.messageId ?? null}, ${meta.inReplyTo ?? null},
               ${encodeJsonColumn(meta.references ?? [])}, ${size}, ${meta.snippet ?? ''},
-              ${meta.rawPath}, ${(meta.attachments?.length ?? 0) > 0}
+              ${meta.rawPath}, ${(meta.attachments?.length ?? 0) > 0}, ${meta.namespaceId ?? 'default'}
             )
             on conflict (${bare(m.id)}) do nothing`,
       )
@@ -100,10 +100,10 @@ export class SqlMessageStore implements MessageStore {
     return { ...meta, bodyText: toStr(row?.body), headers: toRecord(row?.headers_json) }
   }
 
-  async list(userId: string, q: ListQuery): Promise<ListResult> {
+  async list(userId: string, q: ListQuery, namespaceId = 'default'): Promise<ListResult> {
     const limit = Math.min(200, Math.max(1, toInt(q.limit, 50)))
     const offset = decodeCursor(q.cursor)
-    const built = await this.buildListQuery(userId, q)
+    const built = await this.buildListQuery(userId, q, namespaceId)
     if (!built) return { items: [], nextCursor: null, total: 0 }
     const { where, fromSql } = built
 
@@ -265,18 +265,37 @@ export class SqlMessageStore implements MessageStore {
   async visibleTo(userId: string, messageId: string): Promise<boolean> {
     const m = this.schema.messages
     const st = this.schema.messageState
-    const s = this.schema.messageSearch
     const f = this.db.f
-    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger)
+    const nsRow = await this.db.get(
+      sql`select ${m.namespaceId} as namespace_id from ${m} where ${m.id} = ${messageId}`,
+    )
+    if (!nsRow) return false
+    const namespaceId = toStr(nsRow.namespace_id) || 'default'
+    if (!(await this.canAccessNamespace(userId, namespaceId))) return false
+    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger, namespaceId)
     const ctx = this.conditionCtx()
     const row = await this.db.get(
       sql`select ${m.id} as id ${this.baseFrom(userId)}
           where ${m.id} = ${messageId}
+            and ${m.namespaceId} = ${namespaceId}
             and coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}
             and ${visibilityPredicate(ctx, vis)}
           limit 1`,
     )
     return row !== undefined
+  }
+
+  /** Namespace access: admins + default namespace open to all; otherwise membership. */
+  private async canAccessNamespace(userId: string, namespaceId: string): Promise<boolean> {
+    if (!namespaceId || namespaceId === 'default') return true
+    const u = this.schema.users
+    const row = await this.db.get(sql`select ${u.role} as role from ${u} where ${u.id} = ${userId}`)
+    if (row && row.role === 'admin') return true
+    const nm = this.schema.namespaceMembers
+    const mem = await this.db.get(
+      sql`select 1 as ok from ${nm} where ${nm.namespaceId} = ${namespaceId} and ${nm.userId} = ${userId}`,
+    )
+    return mem !== undefined
   }
 
   // ---------- extras used by the API / CLI / filter engine ----------
@@ -415,7 +434,7 @@ export class SqlMessageStore implements MessageStore {
                  ${m.fromAddr} as from_addr, ${m.toJson} as to_json, ${m.ccJson} as cc_json,
                  ${m.bccJson} as bcc_json, ${m.subject} as subject, ${m.messageId} as message_id,
                  ${m.inReplyTo} as in_reply_to, ${m.referencesJson} as references_json,
-                 ${m.size} as size, ${m.snippet} as snippet
+                 ${m.size} as size, ${m.snippet} as snippet, ${m.namespaceId} as namespace_id
           from ${m}`
   }
 
@@ -431,6 +450,7 @@ export class SqlMessageStore implements MessageStore {
   private async buildListQuery(
     userId: string,
     q: ListQuery,
+    namespaceId = 'default',
   ): Promise<{ where: SQL[]; fromSql: SQL } | null> {
     const m = this.schema.messages
     const st = this.schema.messageState
@@ -438,10 +458,11 @@ export class SqlMessageStore implements MessageStore {
     const fo = this.schema.folders
     const f = this.db.f
     const ctx = this.conditionCtx()
-    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger)
+    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger, namespaceId)
 
     const where: SQL[] = [
       visibilityPredicate(ctx, vis),
+      sql`${m.namespaceId} = ${namespaceId}`,
       sql`coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}`,
     ]
 
@@ -566,6 +587,95 @@ export class SqlMessageStore implements MessageStore {
     )
   }
 
+  // ---------- template detection (migration 0007) ----------
+
+  async setTemplate(
+    messageId: string,
+    sig: { templateId: string; label: string; senderDomain: string | null },
+  ): Promise<void> {
+    const t = this.schema.messageTemplates
+    await this.db.run(
+      sql`insert into ${t} (${bare(t.messageId)}, ${bare(t.templateId)}, ${bare(t.label)}, ${bare(t.senderDomain)}, ${bare(t.detectedAt)})
+          values (${messageId}, ${sig.templateId}, ${sig.label}, ${sig.senderDomain}, ${nowIso()})
+          on conflict (${bare(t.messageId)}) do update set
+            ${bare(t.templateId)} = ${excl(t.templateId)},
+            ${bare(t.label)} = ${excl(t.label)},
+            ${bare(t.senderDomain)} = ${excl(t.senderDomain)},
+            ${bare(t.detectedAt)} = ${excl(t.detectedAt)}`,
+    )
+  }
+
+  async getTemplate(
+    messageId: string,
+  ): Promise<{ templateId: string; label: string; senderDomain: string | null; detectedAt: string } | null> {
+    const t = this.schema.messageTemplates
+    const row = await this.db.get(
+      sql`select ${t.templateId} as template_id, ${t.label} as label,
+                 ${t.senderDomain} as sender_domain, ${t.detectedAt} as detected_at
+          from ${t} where ${t.messageId} = ${messageId}`,
+    )
+    if (!row) return null
+    return {
+      templateId: toStr(row.template_id),
+      label: toStr(row.label),
+      senderDomain: toStrOrNull(row.sender_domain),
+      detectedAt: toStr(row.detected_at),
+    }
+  }
+
+  async countTemplateSiblings(templateId: string, namespaceId: string): Promise<number> {
+    const t = this.schema.messageTemplates
+    const m = this.schema.messages
+    const row = await this.db.get(
+      sql`select count(*) as c from ${t}
+          join ${m} on ${m.id} = ${t.messageId}
+          where ${t.templateId} = ${templateId} and ${m.namespaceId} = ${namespaceId}`,
+    )
+    return toInt(row?.c)
+  }
+
+  async listTemplateGroups(
+    userId: string,
+    namespaceId: string,
+  ): Promise<{ templateId: string; label: string; senderDomain: string | null; messageIds: string[]; count: number }[]> {
+    const t = this.schema.messageTemplates
+    const m = this.schema.messages
+    const st = this.schema.messageState
+    const f = this.db.f
+    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger, namespaceId)
+    const ctx = this.conditionCtx()
+    const rows = await this.db.all(
+      sql`select ${t.templateId} as template_id, ${t.label} as label,
+                 ${t.senderDomain} as sender_domain, ${t.messageId} as message_id
+          from ${t}
+          join ${m} on ${m.id} = ${t.messageId}
+          left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${m.id}
+          where ${m.namespaceId} = ${namespaceId}
+            and coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}
+            and ${visibilityPredicate(ctx, vis)}
+          order by ${m.receivedAt} desc, ${t.messageId}
+          limit 2000`,
+    )
+    const groups = new Map<string, { templateId: string; label: string; senderDomain: string | null; messageIds: string[] }>()
+    for (const row of rows) {
+      const templateId = toStr(row.template_id)
+      let g = groups.get(templateId)
+      if (!g) {
+        g = {
+          templateId,
+          label: toStr(row.label),
+          senderDomain: toStrOrNull(row.sender_domain),
+          messageIds: [],
+        }
+        groups.set(templateId, g)
+      }
+      g.messageIds.push(toStr(row.message_id))
+    }
+    return [...groups.values()]
+      .filter((g) => g.messageIds.length >= 2)
+      .map((g) => ({ ...g, count: g.messageIds.length }))
+  }
+
   private async folderIdsForMany(userId: string, messageIds: string[]): Promise<Map<string, string[]>> {
     const map = new Map<string, string[]>()
     if (messageIds.length === 0) return map
@@ -603,6 +713,7 @@ function rowToMeta(row: Row, attachmentRows: Row[]): StoredMessageMeta {
     references: toStrArray(row.references_json),
     size: toInt(row.size),
     snippet: toStr(row.snippet),
+    namespaceId: toStr(row.namespace_id) || 'default',
     attachments: attachmentRows.map((a) => ({
       id: toStr(a.id),
       path: toStr(a.path),

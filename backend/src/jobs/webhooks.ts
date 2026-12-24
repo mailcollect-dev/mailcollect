@@ -203,8 +203,16 @@ export class WebhookDeliveryWorker {
   /** One arrival -> one delivery chain per matching enabled webhook. */
   async deliverFor(meta: StoredMessageMeta): Promise<void> {
     const webhooks = await this.opts.storage.admin.listWebhooks()
+    const messageNs = meta.namespaceId ?? 'default'
     for (const hook of webhooks) {
       if (!hook.enabled) continue
+      // Namespace scoping (post-v1 namespaces): a webhook only sees messages
+      // of the namespace it was created in.
+      if ((hook.namespaceId ?? 'default') !== messageNs) continue
+      // Personal webhook: only fires for messages visible to its owner.
+      if (hook.ownerUserId) {
+        if (!(await this.opts.storage.messages.visibleTo(hook.ownerUserId, meta.id))) continue
+      }
       if (!(await this.matchesBinding(hook.binding, meta))) continue
       await this.deliver(hook, meta)
     }
