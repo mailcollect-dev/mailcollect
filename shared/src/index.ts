@@ -554,7 +554,17 @@ export const PushConfigView = z.object({
 export type PushConfigView = z.infer<typeof PushConfigView>
 
 export const PushSubscribeRequest = z.strictObject({
-  endpoint: z.string().url().max(2000),
+  endpoint: z
+    .string()
+    .url()
+    .max(2000)
+    .refine((value) => {
+      try {
+        return new URL(value).protocol === 'https:'
+      } catch {
+        return false
+      }
+    }, 'endpoint must be an https URL'),
   keys: z.object({
     p256dh: z.string().min(16).max(500),
     auth: z.string().min(8).max(200),
