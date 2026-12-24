@@ -242,7 +242,11 @@ function wireRealtime(ctx: ApiContext): void {
 
   bus.on('message_ingested', async ({ meta }) => {
     ctx.metrics.messagesReceived.inc()
-    const rulesList = await storage.admin.listRules()
+    // VH-03: fan-out must use the message's own namespace (rules + access).
+    // Previously default-namespace rules were applied to every message, leaking
+    // non-default namespace summaries to anonymous/default-allowed users.
+    const namespaceId = meta.namespaceId ?? 'default'
+    const rulesList = await storage.admin.listRules(namespaceId)
     const email = emailFromMeta(meta)
     const summary = {
       id: meta.id,
@@ -257,7 +261,18 @@ function wireRealtime(ctx: ApiContext): void {
       starred: false,
       folderIds: [] as string[],
     }
-    hub.broadcastWhere({ type: 'message_ingested', message: summary }, (client) => {
+    const accessCache = new Map<string, boolean>()
+    const canAccess = async (client: { userId: string; role: 'admin' | 'user' }): Promise<boolean> => {
+      if (client.role === 'admin') return true
+      let allowed = accessCache.get(client.userId)
+      if (allowed === undefined) {
+        allowed = await storage.namespaces.canUserAccess(client.userId, namespaceId)
+        accessCache.set(client.userId, allowed)
+      }
+      return allowed
+    }
+    await hub.broadcastWhereAsync({ type: 'message_ingested', message: summary }, async (client) => {
+      if (!(await canAccess(client))) return false
       const viewer = client.anonymous
         ? ({ kind: 'anonymous' } as const)
         : ({ kind: 'user', userId: client.userId, isAdmin: client.role === 'admin', groupIds: ctx.groupIdsFor(client.userId) } as const)

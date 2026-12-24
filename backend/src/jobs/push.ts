@@ -7,6 +7,9 @@
 // when the browser is backgrounded). Failed sends never affect ingest; gone
 // endpoints (HTTP 404/410) are removed.
 import { createRequire } from 'node:module'
+import https from 'node:https'
+import { isIP } from 'node:net'
+import { blockedHost, createGuardedLookup, isNonPublicAddress } from './net-guard.js'
 import type { PushCriteria, PushConfigView } from '@mailcollect/shared'
 import type { StoredMessageMeta } from '../contracts.js'
 import type { InProcessEventBus } from '../core/index.js'
@@ -20,7 +23,7 @@ interface WebPushModule {
   sendNotification(
     subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
     payload: string,
-    options: { vapidDetails: { subject: string; publicKey: string; privateKey: string }; TTL?: number; urgency?: string },
+    options: { vapidDetails: { subject: string; publicKey: string; privateKey: string }; TTL?: number; urgency?: string; agent?: unknown },
   ): Promise<{ statusCode?: number }>
 }
 
@@ -105,6 +108,10 @@ export function pushPayloadFor(meta: Pick<StoredMessageMeta, 'id' | 'from' | 'su
   }
 }
 
+// VH-04: outbound push connects go through a DNS-pinned agent that refuses
+// non-public addresses (the subscription endpoint is user-supplied).
+const guardedPushAgent = new https.Agent({ lookup: createGuardedLookup({ blockPrivate: true }) })
+
 const defaultSender: PushSender = async (sub, payload, vapid) => {
   const res = await webpush.sendNotification(
     { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
@@ -113,13 +120,14 @@ const defaultSender: PushSender = async (sub, payload, vapid) => {
       vapidDetails: { subject: vapid.subject, publicKey: vapid.publicKey, privateKey: vapid.privateKey },
       TTL: 300,
       urgency: 'normal',
+      agent: guardedPushAgent,
     },
   )
   return { statusCode: typeof res?.statusCode === 'number' ? res.statusCode : 201 }
 }
 
 export interface PushWorkerOptions {
-  storage: Pick<StorageHandles, 'push' | 'messages' | 'admin'>
+  storage: Pick<StorageHandles, 'push' | 'messages' | 'admin' | 'users'>
   bus: InProcessEventBus
   logger?: PushLogger
   /** Test seam: override the web-push sender. */
@@ -175,7 +183,38 @@ export class PushWorker {
     const sender = this.opts.send ?? defaultSender
     const payload = pushPayloadFor(meta)
     for (const sub of subs) {
+      // VH-04: only https endpoints to public addresses are ever dialed.
+      let parsedEndpoint: URL
+      try {
+        parsedEndpoint = new URL(sub.endpoint)
+      } catch {
+        continue
+      }
+      if (parsedEndpoint.protocol !== 'https:') {
+        this.opts.logger?.warn?.({ userId: sub.userId }, 'push skipped: endpoint is not https')
+        continue
+      }
+      const host = parsedEndpoint.hostname.replace(/^\[|\]$/g, '')
+      if (isIP(host) && isNonPublicAddress(host)) {
+        this.opts.logger?.warn?.({ userId: sub.userId }, 'push skipped: non-public endpoint address')
+        continue
+      }
+      // VH-06: disabled owners must not keep receiving push notifications.
+      let owner = null
+      try {
+        owner = await this.opts.storage.users.getUserById(sub.userId)
+      } catch {
+        owner = null
+      }
+      if (!owner || !owner.enabled) continue
       if (!criteriaMatches(sub.criteria, meta)) continue
+      if (!isIP(host)) {
+        const hostBlock = await blockedHost(host, { blockPrivate: true })
+        if (hostBlock) {
+          this.opts.logger?.warn?.({ userId: sub.userId }, hostBlock.reason)
+          continue
+        }
+      }
       let visible = false
       try {
         visible = await this.opts.storage.messages.visibleTo(sub.userId, meta.id)

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { makeJobsStack, seedMessage, type JobsStack } from './helpers.js'
 import { templateSignature, senderDomainOf } from '../template.js'
 import { PushWorker, criteriaMatches, loadVapid, pushPayloadFor } from '../push.js'
+import { blockedHost, createGuardedLookup, isLinkLocalAddress, isNonPublicAddress } from '../net-guard.js'
 import { WebhookDeliveryWorker } from '../webhooks.js'
 import { ALLOW_ALL_MATCH } from '../../storage/bootstrap.js'
 
@@ -65,9 +66,9 @@ describe('PushWorker', () => {
     await storage.admin.createRule({
       id: 'rule-bob-push', kind: 'allow', targets: [{ kind: 'user', userId: bob.id }], match: ALLOW_ALL_MATCH, enabled: true,
     })
-    await storage.push.upsert({ userId: bob.id, endpoint: 'https://push.test/bob-all', p256dh: 'p'.repeat(20), auth: 'a'.repeat(10), criteria: { mode: 'all' } })
-    await storage.push.upsert({ userId: bob.id, endpoint: 'https://push.test/bob-mismatch', p256dh: 'p'.repeat(20), auth: 'a'.repeat(10), criteria: { mode: 'criteria', subjectContains: 'billing' } })
-    await storage.push.upsert({ userId: carol.id, endpoint: 'https://push.test/carol-all', p256dh: 'p'.repeat(20), auth: 'a'.repeat(10), criteria: { mode: 'all' } })
+    await storage.push.upsert({ userId: bob.id, endpoint: 'https://1.1.1.1/bob-all', p256dh: 'p'.repeat(20), auth: 'a'.repeat(10), criteria: { mode: 'all' } })
+    await storage.push.upsert({ userId: bob.id, endpoint: 'https://1.1.1.1/bob-mismatch', p256dh: 'p'.repeat(20), auth: 'a'.repeat(10), criteria: { mode: 'criteria', subjectContains: 'billing' } })
+    await storage.push.upsert({ userId: carol.id, endpoint: 'https://1.1.1.1/carol-all', p256dh: 'p'.repeat(20), auth: 'a'.repeat(10), criteria: { mode: 'all' } })
 
     const meta = await seedMessage(storage, { id: 'push-1', from: 'ci@x.test', subject: 'Deploy finished', body: 'done' })
     const sent: string[] = []
@@ -81,10 +82,26 @@ describe('PushWorker', () => {
       },
     })
     await worker.deliverFor({ ...meta, namespaceId: 'default' })
-    expect(sent).toEqual(['https://push.test/bob-all:push-1'])
+    expect(sent).toEqual(['https://1.1.1.1/bob-all:push-1'])
     // bob-all pruned after 410; mismatch + carol kept
     const left = (await storage.push.listAll()).map((s) => s.endpoint).sort()
-    expect(left).toEqual(['https://push.test/bob-mismatch', 'https://push.test/carol-all'])
+    expect(left).toEqual(['https://1.1.1.1/bob-mismatch', 'https://1.1.1.1/carol-all'])
+  })
+
+  it('disabled owner: push subscription is skipped (VH-06)', async () => {
+    stack = await makeJobsStack()
+    const storage = stack.storage
+    const zoe = await storage.users.createUser({ email: 'zoe@push.jobs', password: 'password-123', name: 'Zoe', role: 'user' })
+    await storage.admin.createRule({ id: 'rule-zoe-push', kind: 'allow', targets: [{ kind: 'user', userId: zoe.id }], match: ALLOW_ALL_MATCH, enabled: true })
+    await storage.push.upsert({ userId: zoe.id, endpoint: 'https://1.1.1.1/zoe', p256dh: 'p'.repeat(20), auth: 'a'.repeat(10), criteria: { mode: 'all' } })
+    const meta = await seedMessage(storage, { id: 'push-disabled-1', from: 'ci@x.test', subject: 'hello zoe', body: 'x' })
+    const sent: string[] = []
+    const worker = new PushWorker({ storage, bus: stack.bus, send: async (sub) => { sent.push(sub.endpoint); return { statusCode: 201 } } })
+    await worker.deliverFor({ ...meta, namespaceId: 'default' })
+    expect(sent).toEqual(['https://1.1.1.1/zoe'])
+    await storage.users.updateUser(zoe.id, { enabled: false })
+    await worker.deliverFor({ ...meta, namespaceId: 'default' })
+    expect(sent).toEqual(['https://1.1.1.1/zoe'])
   })
 
   it('loadVapid persists generated keys and honors env overrides', async () => {
@@ -99,7 +116,7 @@ describe('PushWorker', () => {
 })
 
 describe('personal webhook owner visibility gating (worker)', () => {
-  it('does not deliver to the owner while they cannot see the message', async () => {
+  it('owner visibility gate + personal-webhook private-target refusal (VH-02)', async () => {
     stack = await makeJobsStack()
     const storage = stack.storage
     const dave = await storage.users.createUser({ email: 'dave@wh.jobs', password: 'password-123', name: 'Dave', role: 'user' })
@@ -122,16 +139,72 @@ describe('personal webhook owner visibility gating (worker)', () => {
       const worker = new WebhookDeliveryWorker({ storage, bus: stack.bus, rules: stack.rules, baseDelayMs: 5, requestTimeoutMs: 2000 })
       const meta = await seedMessage(storage, { id: 'whp-1', from: 'a@b.test', subject: 'hello', body: 'hidden from dave' })
       await worker.deliverFor({ ...meta, namespaceId: 'default' })
+      // owner cannot see the message -> nothing recorded, nothing dialed
+      expect(await storage.admin.listDeliveries(hook.id)).toHaveLength(0)
       expect(received).toHaveLength(0)
 
-      // grant dave visibility -> personal webhook now fires
+      // grant dave visibility -> gate opens, then the private-target guard refuses
       await storage.admin.createRule({
         id: 'rule-dave-wh', kind: 'allow', targets: [{ kind: 'user', userId: dave.id }], match: ALLOW_ALL_MATCH, enabled: true,
       })
       await worker.deliverFor({ ...meta, namespaceId: 'default' })
-      expect(received).toHaveLength(1)
+      const rows = await storage.admin.listDeliveries(hook.id)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.error).toMatch(/non-public|refused/)
+      expect(received).toHaveLength(0)
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
+  })
+
+  it('disabled owner: personal webhook is skipped (VH-06)', async () => {
+    stack = await makeJobsStack()
+    const storage = stack.storage
+    const eve = await storage.users.createUser({ email: 'eve@wh.jobs', password: 'password-123', name: 'Eve', role: 'user' })
+    await storage.admin.createRule({
+      id: 'rule-eve-wh', kind: 'allow', targets: [{ kind: 'user', userId: eve.id }], match: ALLOW_ALL_MATCH, enabled: true,
+    })
+    const hook = await storage.admin.createWebhook({
+      url: 'https://example.test/hook', binding: { kind: 'anonymous' }, namespaceId: 'default', ownerUserId: eve.id, maxAttempts: 1,
+    })
+    await storage.users.updateUser(eve.id, { enabled: false })
+    const worker = new WebhookDeliveryWorker({ storage, bus: stack.bus, rules: stack.rules, baseDelayMs: 5, requestTimeoutMs: 1000 })
+    const meta = await seedMessage(storage, { id: 'whp-2', from: 'a@b.test', subject: 'hello', body: 'x' })
+    await worker.deliverFor({ ...meta, namespaceId: 'default' })
+    expect(await storage.admin.listDeliveries(hook.id)).toHaveLength(0)
+  })
+})
+
+describe('net-guard address classification + DNS-pinned lookup (VH-02/VH-04)', () => {
+  it('classifies link-local vs non-public addresses', () => {
+    expect(isLinkLocalAddress('169.254.169.254')).toBe(true)
+    expect(isLinkLocalAddress('fe80::1')).toBe(true)
+    expect(isLinkLocalAddress('::ffff:169.254.169.254')).toBe(true)
+    expect(isNonPublicAddress('127.0.0.1')).toBe(true)
+    expect(isNonPublicAddress('10.0.0.5')).toBe(true)
+    expect(isNonPublicAddress('172.16.0.1')).toBe(true)
+    expect(isNonPublicAddress('192.168.1.1')).toBe(true)
+    expect(isNonPublicAddress('100.64.0.1')).toBe(true)
+    expect(isNonPublicAddress('::1')).toBe(true)
+    expect(isNonPublicAddress('fc00::1')).toBe(true)
+    expect(isNonPublicAddress('fe80::1')).toBe(true)
+    expect(isNonPublicAddress('::ffff:127.0.0.1')).toBe(true)
+    expect(isNonPublicAddress('1.1.1.1')).toBe(false)
+    expect(isNonPublicAddress('2606:4700:4700::1111')).toBe(false)
+  })
+  it('blockedHost refuses loopback/RFC1918 for personal policy, link-local for all', async () => {
+    expect((await blockedHost('127.0.0.1', { blockPrivate: true }))?.reason).toMatch(/non-public/)
+    expect(await blockedHost('127.0.0.1', { blockPrivate: false })).toBeNull()
+    expect((await blockedHost('169.254.169.254', { blockPrivate: false }))?.reason).toMatch(/link-local/)
+    expect(await blockedHost('1.1.1.1', { blockPrivate: true })).toBeNull()
+    expect((await blockedHost('localhost', { blockPrivate: true }))?.reason).toMatch(/link-local|non-public/)
+  })
+  it('guarded lookup refuses non-public literals', async () => {
+    const lookup = createGuardedLookup({ blockPrivate: true })
+    const err = await new Promise<Error | null>((resolve) => {
+      ;(lookup as unknown as (h: string, o: object, cb: (e: Error | null, a?: string, f?: number) => void) => void)('127.0.0.1', {}, (e) => resolve(e))
+    })
+    expect(err).toBeTruthy()
+    expect(err?.message).toMatch(/non-public/)
   })
 })

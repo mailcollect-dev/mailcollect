@@ -15,9 +15,12 @@ import {
   PushCriteriaPatch,
 } from '@mailcollect/shared'
 import type { ApiContext } from '../context.js'
+import { ApiError } from '../errors.js'
 import { requireUser, viewerOf } from '../auth.js'
 import { parseInput } from '../validate.js'
 import { pushConfigView } from '../../jobs/push.js'
+
+export const MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10
 
 export function registerPushRoutes(app: FastifyInstance, ctx: ApiContext): void {
   const { storage } = ctx
@@ -31,6 +34,13 @@ export function registerPushRoutes(app: FastifyInstance, ctx: ApiContext): void 
     const viewer = viewerOf(req)
     const body = parseInput(PushSubscribeRequest, req.body, 'push subscription')
     const existing = await storage.push.findByEndpoint(body.endpoint)
+    if (existing && existing.userId !== viewer.userId) {
+      throw new ApiError(409, 'CONFLICT', 'push endpoint already registered to another user')
+    }
+    // VH-04: cap subscriptions per user — every arrival fans out to all of them.
+    if (!existing && (await storage.push.countForUser(viewer.userId)) >= MAX_PUSH_SUBSCRIPTIONS_PER_USER) {
+      throw new ApiError(409, 'CONFLICT', `push subscription limit reached (max ${MAX_PUSH_SUBSCRIPTIONS_PER_USER} per user)`)
+    }
     const criteria = body.criteria ?? existing?.criteria ?? DEFAULT_PUSH_CRITERIA
     const sub = await storage.push.upsert({
       userId: viewer.userId,

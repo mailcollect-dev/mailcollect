@@ -173,7 +173,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
     const viewer = viewerOf(req)
     const loaded = await loadScoped(req, id)
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
-    return buildAnalysisView(storage, id, analysisRuntimeFromEnv())
+    return buildAnalysisView(storage, id, analysisRuntimeFromEnv(), viewerOf(req).userId)
   })
 
   // Per-message rerun (analysis panel button): recompute every configured step.
@@ -184,7 +184,7 @@ export function registerMessageRoutes(app: FastifyInstance, ctx: ApiContext): vo
     if (!loaded) throw new ApiError(404, 'NOT_FOUND', `no visible message: ${id}`)
     const runtime = analysisRuntimeFromEnv()
     await runMessageAnalysis(storage, loaded.parsed, runtime)
-    return buildAnalysisView(storage, id, runtime)
+    return buildAnalysisView(storage, id, runtime, viewerOf(req).userId)
   })
 
   // Template groups (post-v1 template detection): visible messages grouped by

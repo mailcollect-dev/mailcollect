@@ -6,6 +6,8 @@ import net from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WsEvent } from '@mailcollect/shared'
 import { makeApi, makeUser, seedMessage, type TestApi } from './helpers.js'
+import { ALLOW_ALL_MATCH } from '../../storage/bootstrap.js'
+import type { StoredMessageMeta } from '../../contracts.js'
 
 interface WsProbe {
   ws: WebSocket
@@ -153,5 +155,40 @@ describe('ws origin guard (WH-05)', () => {
     expect(same).not.toContain(String.fromCharCode(0x11, 0x33))
     const none = await rawUpgrade(undefined)
     expect(none.startsWith('HTTP/1.1 101')).toBe(true)
+  })
+
+  it('message_ingested is namespace-scoped: default-rules user and anonymous get no acme event (VH-03)', async () => {
+    const ns = await api!.storage.namespaces.create({ slug: 'acme-ws', name: 'Acme WS', recipientDomains: ['acme-ws.test'] })
+    const bob = await makeUser(api!, 'bob-ws-ns@api.test')
+    await api!.storage.admin.createRule({
+      id: 'rule-ws-bob', kind: 'allow', targets: [{ kind: 'user', userId: bob.id }], match: ALLOW_ALL_MATCH, enabled: true,
+    })
+    const bobJwt = api!.app.jwt.sign({ sub: bob.id, role: 'user' }, { expiresIn: '10m' })
+    const adminJwt = api!.app.jwt.sign({ sub: api!.adminId, role: 'admin' }, { expiresIn: '10m' })
+    const bobProbe = await openWs(`/api/v1/ws?access_token=${encodeURIComponent(bobJwt)}`)
+    const anonProbe = await openWs('/ws')
+    const adminProbe = await openWs(`/api/v1/ws?access_token=${encodeURIComponent(adminJwt)}`)
+    const raw = Buffer.from('From: ns@acme-ws.test\r\nTo: x@acme-ws.test\r\nSubject: ns secret\r\n\r\nhi', 'utf8')
+    const rawPath = await api!.storage.files.saveRaw('ws-ns-1', raw)
+    const meta: StoredMessageMeta = {
+      id: 'ws-ns-1', rawPath, receivedAt: new Date().toISOString(), from: 'ns@acme-ws.test', to: ['x@acme-ws.test'],
+      cc: [], bcc: [], subject: 'ns secret', messageId: null, inReplyTo: null, references: [], size: raw.byteLength,
+      snippet: 'hi', attachments: [], bodyText: 'hi', namespaceId: ns.id,
+    }
+    await api!.storage.messages.insert(meta)
+    api!.bundle.bus.emit('message_ingested', { meta })
+    const adminEv = await waitFor<{ type: string; message?: { id: string } }>(adminProbe, 2000)
+    expect(adminEv?.message?.id).toBe('ws-ns-1')
+    expect(await waitFor(bobProbe, 500)).toBeUndefined()
+    expect(await waitFor(anonProbe, 300)).toBeUndefined()
+
+    // membership + acme-namespace allow rule -> bob receives acme events
+    await api!.storage.namespaces.setMembers(ns.id, [bob.id])
+    await api!.storage.admin.createRule({
+      id: 'rule-ws-bob-acme', kind: 'allow', targets: [{ kind: 'user', userId: bob.id }], match: ALLOW_ALL_MATCH, enabled: true, namespaceId: ns.id,
+    })
+    api!.bundle.bus.emit('message_ingested', { meta })
+    const bobEv = await waitFor<{ type: string; message?: { id: string } }>(bobProbe, 2000)
+    expect(bobEv?.message?.id).toBe('ws-ns-1')
   })
 })

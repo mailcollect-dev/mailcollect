@@ -60,6 +60,14 @@ export class SqlPushStore {
     return rows.map((r) => toRecord(r as Record<string, unknown>))
   }
 
+  async countForUser(userId: string): Promise<number> {
+    const p = this.schema.pushSubscriptions
+    const row = await this.db.get(
+      sql`select count(*) as c from ${p} where ${p.userId} = ${userId}`,
+    )
+    return Number(row?.c ?? 0)
+  }
+
   async findByEndpoint(endpoint: string): Promise<PushSubscriptionRecord | null> {
     const p = this.schema.pushSubscriptions
     const row = await this.db.get(

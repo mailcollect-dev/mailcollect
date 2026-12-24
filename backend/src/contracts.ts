@@ -49,6 +49,8 @@ export interface MessageStore {
   setTemplate(messageId: string, sig: { templateId: string; label: string; senderDomain: string | null }): Promise<void>
   getTemplate(messageId: string): Promise<{ templateId: string; label: string; senderDomain: string | null; detectedAt: string } | null>
   countTemplateSiblings(templateId: string, namespaceId: string): Promise<number>
+  /** Visibility-filtered sibling count (VH-07: hidden siblings must not leak). */
+  countVisibleTemplateSiblings(userId: string, templateId: string, namespaceId: string): Promise<number>
   listTemplateGroups(userId: string, namespaceId: string): Promise<{ templateId: string; label: string; senderDomain: string | null; messageIds: string[]; count: number }[]>
 }
 export interface SearchProvider {

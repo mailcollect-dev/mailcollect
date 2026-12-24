@@ -244,4 +244,46 @@ describe('post-v1 routes', () => {
     expect(an.template?.siblingCount).toBe(2)
     expect(an.template?.templateId).toBe(group!.templateId)
   })
+
+  it('analysis template.siblingCount only counts siblings the viewer may see (VH-07)', async () => {
+    api = await makeApi()
+    const adminTok = await issueToken(api, api.adminId, 'admin')
+    const bob = await makeUser(api, 'bob@tpl.test')
+    const bobTok = await issueToken(api, bob.id)
+    await call(api.app, 'POST', '/api/v1/admin/rules', {
+      token: adminTok,
+      body: { kind: 'allow', targets: [{ kind: 'user', userId: bob.id }], match: { logic: 'ALL', conditions: [{ field: { kind: 'subject' }, op: 'contains', value: 'VISIBLE' }] } },
+    })
+    await seedMessage(api, { id: 'tplv1', from: 's@shop.test', subject: 'VISIBLE one', body: 'a' })
+    await seedMessage(api, { id: 'tplv2', from: 's@shop.test', subject: 'VISIBLE two', body: 'b' })
+    await seedMessage(api, { id: 'tplv3', from: 's@shop.test', subject: 'HIDDEN three', body: 'c' })
+    for (const id of ['tplv1', 'tplv2', 'tplv3']) {
+      await api.storage.messages.setTemplate(id, { templateId: 'tpl_shared_pt', label: 'shop template', senderDomain: 'shop.test' })
+    }
+    const bobView = body(await call(api.app, 'GET', '/api/v1/messages/tplv1/analysis', { token: bobTok }))
+    expect(bobView.template.siblingCount).toBe(2)
+    const adminView = body(await call(api.app, 'GET', '/api/v1/messages/tplv1/analysis', { token: adminTok }))
+    expect(adminView.template.siblingCount).toBe(3)
+    const bobGroups = body(await call(api.app, 'GET', '/api/v1/templates', { token: bobTok }))
+    const group = (bobGroups.groups as Array<{ templateId: string; messageIds: string[]; count: number }>).find(g => g.templateId === 'tpl_shared_pt')
+    expect(group?.messageIds.sort()).toEqual(['tplv1', 'tplv2'])
+    expect(group?.count).toBe(2)
+  })
+
+  it('push subscribe: https-only endpoints, per-user cap, cross-user endpoint conflict (VH-04)', async () => {
+    api = await makeApi()
+    const bob = await makeUser(api, 'bob2@push.test')
+    const carol = await makeUser(api, 'carol2@push.test')
+    const bobTok = await issueToken(api, bob.id)
+    const carolTok = await issueToken(api, carol.id)
+    const keys = { p256dh: 'BOrkH7examplep256dhkeyvalue1234567890abcdef', auth: 'auth-secret-123456' }
+    expectEnvelope(await call(api.app, 'POST', '/api/v1/push/subscribe', { token: bobTok, body: { endpoint: 'http://push.example.test/x', keys } }), 422, 'VALIDATION')
+    const first = 'https://push.example.test/u0'
+    expect((await call(api.app, 'POST', '/api/v1/push/subscribe', { token: bobTok, body: { endpoint: first, keys } })).statusCode).toBe(200)
+    for (let i = 1; i < 10; i++) {
+      expect((await call(api.app, 'POST', '/api/v1/push/subscribe', { token: bobTok, body: { endpoint: `https://push.example.test/u${i}`, keys } })).statusCode).toBe(200)
+    }
+    expectEnvelope(await call(api.app, 'POST', '/api/v1/push/subscribe', { token: bobTok, body: { endpoint: 'https://push.example.test/u10', keys } }), 409, 'CONFLICT')
+    expectEnvelope(await call(api.app, 'POST', '/api/v1/push/subscribe', { token: carolTok, body: { endpoint: first, keys } }), 409, 'CONFLICT')
+  })
 })

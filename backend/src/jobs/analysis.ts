@@ -147,6 +147,7 @@ export async function buildAnalysisView(
   storage: AnalysisStorage,
   messageId: string,
   runtime: AnalysisRuntime,
+  viewerUserId?: string,
 ): Promise<MessageAnalysisView> {
   const linkCheckEnabled = await storage.admin.getSetting<boolean>(SETTINGS_KEYS.linkCheckEnabled, true)
   const [links, compat, spam, screenshots] = await Promise.all([
@@ -159,7 +160,12 @@ export async function buildAnalysisView(
   let template: MessageAnalysisView['template'] = null
   if (tpl) {
     const detail = await storage.messages.getDetail(messageId)
-    const siblingCount = await storage.messages.countTemplateSiblings(tpl.templateId, detail?.namespaceId ?? 'default')
+    const namespaceId = detail?.namespaceId ?? 'default'
+    // VH-07: when a viewer is known, siblingCount only counts siblings that
+    // viewer may see (hidden siblings must not leak their existence).
+    const siblingCount = viewerUserId
+      ? await storage.messages.countVisibleTemplateSiblings(viewerUserId, tpl.templateId, namespaceId)
+      : await storage.messages.countTemplateSiblings(tpl.templateId, namespaceId)
     template = {
       detectedAt: tpl.detectedAt,
       templateId: tpl.templateId,

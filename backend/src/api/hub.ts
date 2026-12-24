@@ -71,6 +71,23 @@ export class WsHub implements RealtimeHub {
     }
   }
 
+  /**
+   * Async per-client fan-out: awaits `filter` before writing (used by the
+   * namespace-aware message_ingested broadcast, VH-03).
+   */
+  async broadcastWhereAsync(ev: WsEvent, filter: (client: HubClient) => Promise<boolean> | boolean): Promise<void> {
+    const text = JSON.stringify(ev)
+    for (const entry of Array.from(this.entries)) {
+      let ok = false
+      try {
+        ok = await filter(entry.client)
+      } catch {
+        ok = false
+      }
+      if (ok) this.write(entry, text)
+    }
+  }
+
   /** Graceful shutdown: close everything, clear the registry (reconnect-clean). */
   close(): void {
     for (const entry of Array.from(this.entries)) {

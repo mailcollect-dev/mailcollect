@@ -27,13 +27,14 @@ import { isIP } from 'node:net'
 import type { StoredMessageMeta, RulesEngine } from '../contracts.js'
 import type { InProcessEventBus } from '../core/index.js'
 import { emailFromMeta } from '../api/context.js'
+import { blockedHost, createGuardedLookup } from './net-guard.js'
 import { ANONYMOUS_USER_ID } from '../storage/constants.js'
 import type { WebhookBinding, WebhookRecord } from '../storage/admin.store.js'
 import type { StorageHandles } from '../storage/index.js'
 import type { JobsLogger } from './retention.js'
 
 export interface WebhookWorkerOptions {
-  storage: Pick<StorageHandles, 'admin' | 'messages'>
+  storage: Pick<StorageHandles, 'admin' | 'messages' | 'users'>
   bus: InProcessEventBus
   rules: RulesEngine
   logger?: JobsLogger
@@ -209,8 +210,17 @@ export class WebhookDeliveryWorker {
       // Namespace scoping (post-v1 namespaces): a webhook only sees messages
       // of the namespace it was created in.
       if ((hook.namespaceId ?? 'default') !== messageNs) continue
-      // Personal webhook: only fires for messages visible to its owner.
+      // Personal webhook: only fires for messages visible to an active owner.
+      // (VH-06: a disabled account must not keep receiving mail through its
+      // webhooks.)
       if (hook.ownerUserId) {
+        let owner = null
+        try {
+          owner = await this.opts.storage.users.getUserById(hook.ownerUserId)
+        } catch {
+          owner = null
+        }
+        if (!owner || !owner.enabled) continue
         if (!(await this.opts.storage.messages.visibleTo(hook.ownerUserId, meta.id))) continue
       }
       if (!(await this.matchesBinding(hook.binding, meta))) continue
@@ -269,10 +279,17 @@ export class WebhookDeliveryWorker {
     // see file header), but 169.254.0.0/16 is the cloud IMDS metadata range
     // and fe80::/10 its v6 cousin: dialing them can exfiltrate instance
     // credentials on shared hosts, so we never resolve-and-connect there.
-    const blockReason = await blockedLinkLocal(url.hostname)
-    if (blockReason) {
-      await this.record(hook, meta, 1, null, 'failed', blockReason, null)
-      logger?.warn({ webhookId: hook.id, url: hook.url }, blockReason)
+    // VH-02: personal webhooks are user-controlled — refuse every non-public
+    // target (loopback/RFC1918/link-local/ULA) and pin the validated DNS
+    // answer. Admin webhooks keep the documented loopback self-test allowance
+    // but are DNS-pinned so a rebind cannot reach link-local.
+    const personal = Boolean(hook.ownerUserId)
+    const hostBlock = personal
+      ? await blockedHost(url.hostname, { blockPrivate: true })
+      : await blockedHost(url.hostname, { blockPrivate: false })
+    if (hostBlock) {
+      await this.record(hook, meta, 1, null, 'failed', hostBlock.reason, null)
+      logger?.warn({ webhookId: hook.id, url: hook.url }, hostBlock.reason)
       return
     }
 
@@ -286,7 +303,7 @@ export class WebhookDeliveryWorker {
       }
       const startedAt = Date.now()
       try {
-        const statusCode = await postJson(url, bodyBuf, signature, this.opts.requestTimeoutMs ?? 10_000)
+        const statusCode = await postJson(url, bodyBuf, signature, this.opts.requestTimeoutMs ?? 10_000, personal)
         const durationMs = Date.now() - startedAt
         if (statusCode >= 200 && statusCode < 300) {
           await this.record(hook, meta, attempt, statusCode, 'ok', null, durationMs)
@@ -346,7 +363,7 @@ export class WebhookDeliveryWorker {
 }
 
 /** POST the signed body; resolves with the response status code, rejects on transport failure. */
-function postJson(url: URL, body: Buffer, signature: string | null, timeoutMs: number): Promise<number> {
+function postJson(url: URL, body: Buffer, signature: string | null, timeoutMs: number, blockPrivate = false): Promise<number> {
   const transport = url.protocol === 'https:' ? https : http
   return new Promise((resolve, reject) => {
     const req = transport.request(
@@ -360,6 +377,9 @@ function postJson(url: URL, body: Buffer, signature: string | null, timeoutMs: n
           ...(signature ? { 'x-mailcollect-signature': signature } : {}),
         },
         timeout: timeoutMs,
+        // DNS-pinned connect: resolve once, refuse non-public (personal) /
+        // link-local (all) answers, and connect to the validated address.
+        lookup: createGuardedLookup({ blockPrivate }),
       },
       (res) => {
         // Drain so the socket can close; the body is not retained.

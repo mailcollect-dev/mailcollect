@@ -634,6 +634,25 @@ export class SqlMessageStore implements MessageStore {
     return toInt(row?.c)
   }
 
+  async countVisibleTemplateSiblings(userId: string, templateId: string, namespaceId: string): Promise<number> {
+    const t = this.schema.messageTemplates
+    const m = this.schema.messages
+    const st = this.schema.messageState
+    const f = this.db.f
+    const vis = await resolveVisibility(this.db, this.schema, userId, this.logger, namespaceId)
+    const ctx = this.conditionCtx()
+    const row = await this.db.get(
+      sql`select count(*) as c from ${t}
+          join ${m} on ${m.id} = ${t.messageId}
+          left join ${st} on ${st.userId} = ${userId} and ${st.messageId} = ${m.id}
+          where ${t.templateId} = ${templateId}
+            and ${m.namespaceId} = ${namespaceId}
+            and coalesce(${st.deleted}, ${f.falseLit}) = ${f.falseLit}
+            and ${visibilityPredicate(ctx, vis)}`,
+    )
+    return toInt(row?.c)
+  }
+
   async listTemplateGroups(
     userId: string,
     namespaceId: string,
