@@ -3,7 +3,7 @@
 MailCollect is MIT (`../LICENSE`). Every dependency below keeps **its own**
 license: nothing here is relicensed, and nothing here is copyleft in a way that
 can reach our code. The generated list of what ships is
-[`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md): **853 packages** under
+[`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md): **867 packages** under
 16 distinct license terms, derived from the production graph in
 `pnpm-lock.yaml` for the workspaces that ship (`shared`, `backend`, `cli`,
 `app`; the Playwright `harness` workspace is a test driver and is never
@@ -55,6 +55,15 @@ terms).
   images carry at `/app`. (`playwright` also ships a NOTICE; it belongs to the
   test-only `harness` workspace and is in no image, so it is out of scope of the
   notices file.)
+- **MCP TypeScript SDK v2 (Apache-2.0, backend runtime).** The in-server MCP
+  endpoint (`docs/MCP.md`, opt-in `MCP_ENABLED=1`) adds `@modelcontextprotocol/server@2.6.0`,
+  `@modelcontextprotocol/node@2.1.3`, `@modelcontextprotocol/core@2.6.0` and
+  `@opentelemetry/api@1.10.0` to the shipped backend graph (plus MIT `hono@4.13.28` /
+  `@hono/node-server@2.1.13` through the Node adapter): notices 861 → 867 packages, same
+  16 terms. Apache-2.0 is permissive and compatible with the MIT project grant; none of
+  these archives ships a `NOTICE` file (checked 2026-12-24), so the §4(d) notices section
+  above is unchanged. The SDK's build/test-only sibling `@modelcontextprotocol/client` is
+  a backend devDependency and not part of the shipped graph.
 
 ## Copyleft present, and why it stays out of the shipped artifact
 

@@ -51,6 +51,7 @@ mailcollect wait --subject deploy --timeout 60 --json   # scriptable ingestion
 - **Automation** — HMAC-SHA256-signed webhooks with per-binding secrets, SSRF-guarded delivery (link-local/IMDS refused; payload carries full text + HTML content), **personal per-user webhooks** (`/api/v1/webhooks`, `/webhooks` UI — fire only for messages visible to an enabled owner, scoped to the owner's namespace; personal targets must be public http(s) hosts — loopback/RFC1918/link-local are refused with DNS pinning, while admin webhooks keep the loopback self-test allowance), WebSocket live updates (or documented polling fallback), REST API (`/api/v1/*`) with the same contracts the UI and CLI use.
 - **Analysis (Mailpit parity)** — async per-message analysis shown in a message **Analysis** tab: **Link Check** (status codes, redirect chains, malformed URLs; SSRF-guarded; per-instance toggle), **HTML client-compatibility score**, optional **Rspamd spam scoring** and optional **Chromium screenshots** (desktop + mobile) via the `analysis` compose profile — each degrades cleanly when its sidecar is absent, with a per-message re-run button.
 - **Attachments & notifications** — inline image thumbnails, browser-native PDF preview, per-attachment download, download-all-as-`.zip`; optional per-browser desktop notifications on arrival (click to open) and **full Web Push** (service worker `public/sw.js` + VAPID + per-user filtering criteria — works with the tab closed; `GET /api/v1/push/config`, `POST/DELETE /api/v1/push/subscribe`, `PATCH /api/v1/push/criteria`; subscription endpoints must be `https:` public addresses — DNS-pinned, non-public targets refused — max 10 per user).
+- **MCP (AI agents)** — opt-in agent endpoint (`MCP_ENABLED=1`) at `POST /api/v1/mcp` (Streamable HTTP, MCP SDK v2): 10 read tools — list/get/search, `wait_for_message` (backlog-first, woken by the in-process ingest bus), `get_analysis` (links / compatibility / spam / template, screenshot pixels on demand via `get_screenshot`), `get_attachment`, folders, namespaces, templates — plus 4 write tools only with `MCP_ALLOW_WRITE=1`; same `mc_*` token / anonymous auth, visibility and namespace rules as the REST API, nothing to install. Design + tool reference: [docs/MCP.md](docs/MCP.md).
 - **Ops** — retention jobs (admin policy or `RETENTION_*` env fallback), `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`; optional shared anonymous credential), optional web-UI TLS via mounted cert + env vars, SMTP chaos mode (`SMTP_CHAOS`) for exercising sender retry paths, structured JSON logs.
 
 ## Configuration
@@ -85,6 +86,8 @@ Everything is env-var driven; sane zero-config defaults in bold.
 | `JOBS_INTERVAL_MS` | **`60000`** | tick interval for the retention + webhook-delivery workers (values < 1000 ignored) |
 | `LOG_LEVEL` | **`info`** | pino log level |
 | `METRICS_TOKEN` | *(open)* | bearer token gate for `/metrics` |
+| `MCP_ENABLED` | **off** | expose the MCP endpoint at `/api/v1/mcp` (Streamable HTTP, MCP 2026-07-28) for AI agents — nothing to install; see [docs/MCP.md](docs/MCP.md) |
+| `MCP_ALLOW_WRITE` | **off** | with `MCP_ENABLED`, register the 4 state-changing MCP tools (`set_message_state`, `move_message`, `delete_message`, `rerun_analysis`); default is read-only |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | *(unset)* | optional first-admin bootstrap at boot |
 | `SMTP_AUTH` | **off** | require SMTP auth; **must be `true` when `NODE_ENV=production`** (the backend refuses to boot otherwise — an unauthenticated catcher is an open relay) |
 | `MAILCOLLECT_BASE_URL` / `MAILCOLLECT_TOKEN` / `MAILCOLLECT_NAMESPACE` | — | CLI defaults (namespace also settable with `--namespace`, plus `mailcollect open <id>` to open a message in the web UI) |
@@ -115,7 +118,7 @@ Multi-arch (`linux/amd64` + `linux/arm64`) images publish automatically on every
 ```bash
 pnpm install
 pnpm run typecheck                     # all packages
-pnpm --filter @mailcollect/backend exec vitest run   # backend 349 tests
+pnpm --filter @mailcollect/backend exec vitest run   # backend 444 tests
 pnpm --filter @mailcollect/app exec vitest run --config vitest.config.ts
 node harness/run-all.mjs --mode mock   # contract suites (api/cli)
 node harness/run-all.mjs --mode web --base-url http://127.0.0.1:3137  # Playwright web suite
