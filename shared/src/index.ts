@@ -188,6 +188,17 @@ export const MessageAnalysisView = z.object({
   compat: CompatReport.nullable(),
   spam: SpamReport.nullable(),
   screenshots: ScreenshotReport.nullable(),
+  /** Template detection (future item): group id + label when computed. */
+  template: z
+    .object({
+      detectedAt: z.string(),
+      templateId: z.string(),
+      senderDomain: z.string().nullable(),
+      label: z.string(),
+      siblingCount: z.number().int().nonnegative(),
+    })
+    .nullable()
+    .optional(),
   capabilities: z.object({
     linkCheck: z.boolean(),
     spam: z.boolean(),
@@ -367,6 +378,8 @@ export const WebhookView = z.object({
   status: z.string(),
   createdAt: z.string(),
   updatedAt: z.string().optional(),
+  /** Absent for admin (instance-wide) webhooks; set to the owner for personal webhooks. */
+  ownerUserId: z.string().nullable().optional(),
 })
 export type WebhookView = z.infer<typeof WebhookView>
 
@@ -458,3 +471,99 @@ export const CreateAdminRequest = z.object({
 })
 export type CreateAdminRequest = z.infer<typeof CreateAdminRequest>
 export const SetupWizardRequest = CreateAdminRequest // identical payload; distinct names for routes
+
+// =====================================================================
+// Post-v1 wave: namespaces, personal webhooks, template detection, full
+// Web Push, email diff helpers.
+// =====================================================================
+
+// ---------- multiple inboxes / namespaces ----------
+export const NAMESPACE_SLUG_PATTERN = '^[a-z0-9][a-z0-9-]{1,31}$'
+
+/** Lower-cased recipient domain mapped to a namespace by SMTP RCPT TO routing. */
+export const NamespaceDomain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/, 'must be a domain like acme.test')
+
+export const NamespaceView = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  recipientDomains: z.array(z.string()),
+  isDefault: z.boolean(),
+  createdAt: z.string(),
+})
+export type NamespaceView = z.infer<typeof NamespaceView>
+
+export const NamespaceListResponse = z.object({ items: z.array(NamespaceView) })
+export type NamespaceListResponse = z.infer<typeof NamespaceListResponse>
+
+export const NamespaceCreateRequest = z.strictObject({
+  slug: z.string().regex(new RegExp(NAMESPACE_SLUG_PATTERN)),
+  name: z.string().min(1).max(80),
+  recipientDomains: z.array(NamespaceDomain).max(50).default([]),
+})
+export type NamespaceCreateRequest = z.infer<typeof NamespaceCreateRequest>
+
+export const NamespaceUpdateRequest = z.strictObject({
+  name: z.string().min(1).max(80).optional(),
+  recipientDomains: z.array(NamespaceDomain).max(50).optional(),
+})
+export type NamespaceUpdateRequest = z.infer<typeof NamespaceUpdateRequest>
+
+export const NamespaceMembersView = z.object({ userIds: z.array(z.string()) })
+export type NamespaceMembersView = z.infer<typeof NamespaceMembersView>
+
+export const NamespaceMembersPutRequest = z.strictObject({ userIds: z.array(z.string()).max(500) })
+export type NamespaceMembersPutRequest = z.infer<typeof NamespaceMembersPutRequest>
+
+// ---------- template detection ----------
+export const TemplateGroup = z.object({
+  templateId: z.string(),
+  label: z.string(),
+  senderDomain: z.string().nullable(),
+  messageIds: z.array(z.string()),
+  count: z.number().int().min(2),
+})
+export type TemplateGroup = z.infer<typeof TemplateGroup>
+
+export const TemplateListResponse = z.object({ groups: z.array(TemplateGroup) })
+export type TemplateListResponse = z.infer<typeof TemplateListResponse>
+
+// ---------- full Web Push (service worker) ----------
+export const PushCriteria = z
+  .object({
+    mode: z.enum(['all', 'criteria']),
+    fromContains: z.string().trim().max(120).optional(),
+    subjectContains: z.string().trim().max(200).optional(),
+  })
+  .refine((c) => c.mode === 'all' || Boolean(c.fromContains || c.subjectContains), {
+    message: 'criteria mode needs fromContains or subjectContains',
+  })
+export type PushCriteria = z.infer<typeof PushCriteria>
+
+export const DEFAULT_PUSH_CRITERIA: PushCriteria = { mode: 'all' }
+
+export const PushConfigView = z.object({
+  enabled: z.boolean(),
+  publicKey: z.string().nullable(),
+  subject: z.string().nullable(),
+})
+export type PushConfigView = z.infer<typeof PushConfigView>
+
+export const PushSubscribeRequest = z.strictObject({
+  endpoint: z.string().url().max(2000),
+  keys: z.object({
+    p256dh: z.string().min(16).max(500),
+    auth: z.string().min(8).max(200),
+  }),
+  criteria: PushCriteria.optional(),
+})
+export type PushSubscribeRequest = z.infer<typeof PushSubscribeRequest>
+
+export const PushUnsubscribeRequest = z.strictObject({ endpoint: z.string().min(1).max(2000) })
+
+export const PushCriteriaPatch = z.strictObject({ criteria: PushCriteria })
+export type PushCriteriaPatch = z.infer<typeof PushCriteriaPatch>
