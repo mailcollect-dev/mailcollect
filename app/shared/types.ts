@@ -84,6 +84,9 @@ export interface Webhook {
   status: string
   createdAt: string
   updatedAt: string
+  /** namespace scoping + personal webhook owner (post-v1 namespaces/webhooks) */
+  namespaceId?: string
+  ownerUserId?: string | null
 }
 /** integ-fix2 H3: mirror of the backend DeliveryRecord wire (status
  *  ok|failed|pending, statusCode, attempt, error, durationMs, createdAt). */

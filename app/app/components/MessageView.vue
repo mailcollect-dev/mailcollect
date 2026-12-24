@@ -84,6 +84,11 @@ async function ensureRaw() {
 const headerRows = computed(() => detail.value?.headers ?? [])
 const headersText = computed(() => headersToText(headerRows.value))
 
+function compareWith() {
+  if (!id.value) return
+  void navigateTo(`/compare?a=${encodeURIComponent(id.value)}`)
+}
+
 function pickTab(tab: MessageTab) {
   activeTab.value = tab
   setTab(tab)
@@ -284,6 +289,7 @@ async function markUnread() {
             />
             <UButton icon="i-lucide-archive" size="sm" color="neutral" variant="ghost" aria-label="Archive" title="Archive (e)" @click="doArchive" />
             <UButton icon="i-lucide-mail" size="sm" color="neutral" variant="ghost" aria-label="Mark unread" title="Mark unread (u)" @click="markUnread" />
+            <UButton icon="i-lucide-git-compare" size="sm" color="neutral" variant="ghost" aria-label="Compare" title="Compare with another message" @click="compareWith" />
             <UButton icon="i-lucide-trash-2" size="sm" color="neutral" variant="ghost" aria-label="Delete" title="Delete (#)" @click="doDelete" />
           </div>
         </div>

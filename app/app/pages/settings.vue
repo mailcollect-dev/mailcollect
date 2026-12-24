@@ -8,6 +8,7 @@ import {
 } from '#shared/utils/condition-builder'
 import { SHORTCUT_DEFS } from '#shared/utils/shortcuts'
 import { readBrowserNotifyChoice, writeBrowserNotifyChoice } from '#shared/utils/notify'
+import { buildSubscribeBody, normalizeCriteria, urlBase64ToUint8Array } from '#shared/utils/push'
 
 const { user } = useSession()
 const { prefs, patch } = usePrefs()
@@ -45,6 +46,109 @@ async function setBrowserNotify(on: boolean) {
   } else {
     writeBrowserNotifyChoice(window.localStorage, false)
     notifyChoice.value = false
+  }
+}
+
+// ---------- full Web Push (post-v1: service worker + VAPID + per-user criteria) ----------
+const pushSupported = ref(false)
+const pushConfig = ref<{ enabled: boolean; publicKey: string | null; subject: string | null } | null>(null)
+const pushSubscribed = ref(false)
+const pushBusy = ref(false)
+const pushMode = ref<'all' | 'criteria'>('all')
+const pushFrom = ref('')
+const pushSubject = ref('')
+
+function syncPushSupport() {
+  if (typeof window === 'undefined') return
+  pushSupported.value = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+}
+
+async function refreshPushState() {
+  try {
+    pushConfig.value = await apiFetch('/api/v1/push/config')
+  } catch {
+    pushConfig.value = null
+  }
+  if (!pushSupported.value) return
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/sw.js')
+    const sub = reg ? await reg.pushManager.getSubscription() : null
+    pushSubscribed.value = Boolean(sub)
+  } catch {
+    pushSubscribed.value = false
+  }
+}
+
+onMounted(async () => {
+  syncPushSupport()
+  await refreshPushState()
+})
+
+function currentPushCriteria() {
+  return normalizeCriteria({ mode: pushMode.value, fromContains: pushFrom.value, subjectContains: pushSubject.value })
+}
+
+async function enablePush(on: boolean) {
+  if (pushBusy.value) return
+  pushBusy.value = true
+  try {
+    if (on) {
+      if (!pushSupported.value || !pushConfig.value?.enabled || !pushConfig.value.publicKey) {
+        toast.add({ title: 'Push notifications are unavailable', description: 'This browser or server does not support Web Push.', color: 'error' })
+        return
+      }
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+      if (perm !== 'granted') {
+        toast.add({ title: 'Notifications blocked by the browser', color: 'error' })
+        return
+      }
+      const reg = await navigator.serviceWorker.register('/sw.js')
+      await navigator.serviceWorker.ready
+      const existing = await reg.pushManager.getSubscription()
+      const sub = existing ?? await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(pushConfig.value.publicKey),
+      })
+      const json = sub.toJSON()
+      const keys = json.keys ?? {}
+      if (!json.endpoint || !keys.p256dh || !keys.auth) {
+        toast.add({ title: 'Browser returned an incomplete push subscription', color: 'error' })
+        return
+      }
+      const body = buildSubscribeBody(
+        { endpoint: json.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } },
+        currentPushCriteria(),
+      )
+      await apiFetch('/api/v1/push/subscribe', { method: 'POST', body })
+      pushSubscribed.value = true
+      toast.add({ title: 'Push notifications enabled', color: 'success' })
+    } else {
+      const reg = await navigator.serviceWorker.getRegistration('/sw.js')
+      const sub = reg ? await reg.pushManager.getSubscription() : null
+      if (sub) {
+        await apiFetch('/api/v1/push/subscribe', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => null)
+        await sub.unsubscribe()
+      }
+      pushSubscribed.value = false
+      toast.add({ title: 'Push notifications disabled', color: 'info' })
+    }
+  } catch (e) {
+    toast.add({ title: 'Push setup failed', description: errMessage(e), color: 'error' })
+  } finally {
+    pushBusy.value = false
+  }
+}
+
+async function savePushCriteria() {
+  if (pushBusy.value) return
+  pushBusy.value = true
+  try {
+    await apiFetch('/api/v1/push/criteria', { method: 'PATCH', body: { criteria: currentPushCriteria() } })
+    toast.add({ title: 'Push criteria saved', color: 'success' })
+  } catch (e) {
+    toast.add({ title: 'Could not save push criteria', description: errMessage(e), color: 'error' })
+  } finally {
+    pushBusy.value = false
   }
 }
 
@@ -292,6 +396,46 @@ const themes: Array<{ value: ThemePref; label: string }> = [
             @update:model-value="(v: boolean) => setBrowserNotify(v)"
           />
         </div>
+      </UCard>
+      <UCard class="mt-3">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <div class="text-sm font-medium">Background push notifications (Web Push)</div>
+            <div class="text-xs text-dimmed">
+              The server pushes new-message notifications through a service worker, so they arrive
+              even when this tab is closed. Criteria filter what you are notified about.
+            </div>
+            <div v-if="!pushSupported" class="text-xs text-dimmed mt-1">This browser does not support Web Push.</div>
+            <div v-else-if="pushConfig && !pushConfig.enabled" class="text-xs text-warning mt-1">Push is disabled on this server.</div>
+          </div>
+          <USwitch
+            :model-value="pushSubscribed"
+            :disabled="pushBusy || !pushSupported || !pushConfig?.enabled"
+            data-testid="push-toggle"
+            @update:model-value="(v: boolean) => enablePush(v)"
+          />
+        </div>
+        <div class="mt-3 grid gap-2 sm:grid-cols-3">
+          <USelect
+            v-model="pushMode"
+            :items="[{ value: 'all', label: 'All new mail I can see' }, { value: 'criteria', label: 'Only matching mail' }]"
+            value-key="value"
+            size="sm"
+            aria-label="Push criteria mode"
+          />
+          <UInput v-model="pushFrom" size="sm" placeholder="From contains…" :disabled="pushMode !== 'criteria'" />
+          <UInput v-model="pushSubject" size="sm" placeholder="Subject contains…" :disabled="pushMode !== 'criteria'" />
+        </div>
+        <UButton
+          class="mt-2"
+          size="xs"
+          variant="outline"
+          color="neutral"
+          label="Save push criteria"
+          :disabled="!pushSubscribed || pushBusy"
+          data-testid="push-save-criteria"
+          @click="savePushCriteria"
+        />
       </UCard>
     </section>
 

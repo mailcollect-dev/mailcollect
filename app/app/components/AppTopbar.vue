@@ -4,6 +4,15 @@ const emit = defineEmits<{ (e: 'openMenu'): void }>()
 const { user, logout } = useSession()
 const { q } = useMessages()
 const mode = useLiveMode()
+const { active: activeNs, items: nsItems, load: loadNamespaces, setActive: setActiveNs } = useNamespaces()
+const nsOptions = computed(() => nsItems.value.map(n => ({ value: n.slug, label: n.name })))
+onMounted(() => { void loadNamespaces() })
+function onNsChange(value: string | undefined) {
+  const slug = value || 'default'
+  if (slug === activeNs.value) return
+  setActiveNs(slug)
+  if (import.meta.client) window.location.reload()
+}
 // L2: /ingest/simulate exists only in the mock instance
 const proxyMode = useState<boolean>('proxy-mode', () => false)
 const toast = useToast()
@@ -56,6 +65,18 @@ function cycleMode() {
       <BrandMark :size="22" />
       <span class="hidden sm:inline">MailCollect</span>
     </NuxtLink>
+
+    <USelect
+      v-if="nsOptions.length > 1"
+      :model-value="activeNs"
+      :items="nsOptions"
+      value-key="value"
+      size="xs"
+      class="w-28 sm:w-36 shrink-0"
+      aria-label="Namespace"
+      data-testid="namespace-picker"
+      @update:model-value="onNsChange"
+    />
 
     <div class="flex-1 max-w-xl mx-2">
       <UInput

@@ -29,6 +29,8 @@ export default defineEventHandler(async (event) => {
     status: 'active',
     createdAt: now,
     updatedAt: now,
+    namespaceId: 'default',
+    ownerUserId: null,
   }
   d.webhooks.push(webhook)
   audit(admin.email, 'webhook.create', webhook.url)

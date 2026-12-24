@@ -92,9 +92,15 @@ export async function apiFetch<T>(url: string, init: ApiInit = {}): Promise<T> {
   } else {
     fetcher = $fetch
   }
+  let namespaceHeaders: Record<string, string> | undefined
+  try {
+    const activeNs = useState<string>('mc-namespace', () => 'default').value
+    if (activeNs && activeNs !== 'default') namespaceHeaders = { 'x-mailcollect-namespace': activeNs }
+  } catch { /* outside a Nuxt context */ }
   try {
     return await fetcher<T>(url, {
       method: init.method ?? 'GET',
+      ...(namespaceHeaders ? { headers: namespaceHeaders } : {}),
       ...(init.responseType ? { responseType: init.responseType } : {}),
       ...(init.body !== undefined ? { body: init.body } : {}),
       ...(init.query ? { query: init.query } : {}),

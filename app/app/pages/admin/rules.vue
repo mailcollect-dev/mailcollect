@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rawRuleBody, ruleFromRaw, ruleToRaw } from '#shared/utils/raw-rule'
 import type { RuleTarget, VisibilityRule } from '@mailcollect/shared'
 import type { AdminGroup, MockUserRef } from '#shared/types'
 import {
@@ -50,6 +51,9 @@ const eTargets = ref<Array<{ kind: 'anonymous' | 'user' | 'group'; targetId: str
 const eGroup = ref<DraftGroup>(emptyGroup())
 const eEnabled = ref(true)
 const eError = ref('')
+// Raw YAML/JSON editing (post-v1): edit the same rule document as YAML or JSON.
+const eRawMode = ref(false)
+const eRawText = ref('')
 
 const targetKindItems = [
   { value: 'anonymous', label: 'Anonymous' },
@@ -69,6 +73,8 @@ function startCreate() {
   eGroup.value = emptyGroup()
   eEnabled.value = true
   eError.value = ''
+  eRawMode.value = false
+  eRawText.value = ''
   editOpen.value = true
 }
 
@@ -82,26 +88,56 @@ function startEdit(r: VisibilityRule) {
   eGroup.value = draftFromConditionGroup(r.match)
   eEnabled.value = r.enabled
   eError.value = ''
+  eRawMode.value = false
+  eRawText.value = ruleToRaw({ kind: r.kind, targets: r.targets, match: r.match, enabled: r.enabled })
   editOpen.value = true
+}
+
+function currentRuleBody() {
+  const built = buildConditionGroup(eGroup.value)
+  const targets: RuleTarget[] = []
+  for (const t of eTargets.value) {
+    if (t.kind === 'anonymous') targets.push({ kind: 'anonymous' })
+    else if (t.kind === 'user') { if (t.targetId) targets.push({ kind: 'user', userId: t.targetId }) }
+    else if (t.targetId) targets.push({ kind: 'group', groupId: t.targetId })
+  }
+  return { kind: eKind.value, targets, match: built.ok ? built.group : null, enabled: eEnabled.value }
+}
+
+function toggleRawMode() {
+  if (!eRawMode.value) eRawText.value = ruleToRaw(currentRuleBody() as never)
+  eRawMode.value = !eRawMode.value
+  eError.value = ''
 }
 
 async function save() {
   eError.value = ''
-  const built = buildConditionGroup(eGroup.value)
-  if (!built.ok) { eError.value = built.errors.join('; '); return }
-  const targets: RuleTarget[] = []
-  for (const t of eTargets.value) {
-    if (t.kind === 'anonymous') targets.push({ kind: 'anonymous' })
-    else if (t.kind === 'user') {
-      if (!t.targetId) { eError.value = 'Pick a target user'; return }
-      targets.push({ kind: 'user', userId: t.targetId })
-    } else {
-      if (!t.targetId) { eError.value = 'Pick a target group'; return }
-      targets.push({ kind: 'group', groupId: t.targetId })
+  let body: { kind: 'allow' | 'deny'; targets: RuleTarget[]; match: Record<string, unknown>; enabled: boolean }
+  if (eRawMode.value) {
+    try {
+      const raw = rawRuleBody(ruleFromRaw(eRawText.value))
+      body = { kind: raw.kind, targets: raw.targets as unknown as RuleTarget[], match: raw.match, enabled: raw.enabled }
+    } catch (e) {
+      eError.value = (e as Error).message
+      return
     }
+  } else {
+    const built = buildConditionGroup(eGroup.value)
+    if (!built.ok) { eError.value = built.errors.join('; '); return }
+    const targets: RuleTarget[] = []
+    for (const t of eTargets.value) {
+      if (t.kind === 'anonymous') targets.push({ kind: 'anonymous' })
+      else if (t.kind === 'user') {
+        if (!t.targetId) { eError.value = 'Pick a target user'; return }
+        targets.push({ kind: 'user', userId: t.targetId })
+      } else {
+        if (!t.targetId) { eError.value = 'Pick a target group'; return }
+        targets.push({ kind: 'group', groupId: t.targetId })
+      }
+    }
+    body = { kind: eKind.value, targets, match: built.group as unknown as Record<string, unknown>, enabled: eEnabled.value }
   }
   try {
-    const body = { kind: eKind.value, targets, match: built.group, enabled: eEnabled.value }
     if (editId.value) await apiFetch(`/api/v1/admin/rules/${editId.value}`, { method: 'PATCH', body })
     else await apiFetch('/api/v1/admin/rules', { method: 'POST', body })
     toast.add({ title: 'Rule saved — visibility is recomputed at query time', color: 'success' })
@@ -194,6 +230,15 @@ async function toggleEnabled(r: VisibilityRule) {
       <template #body>
         <div class="space-y-4">
           <UAlert v-if="eError" color="error" variant="subtle" :title="eError" />
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-muted">Edit this rule as structured fields or as raw YAML/JSON.</span>
+            <UButton size="xs" variant="outline" color="neutral" :label="eRawMode ? 'Structured editor' : 'Raw YAML/JSON'" data-testid="rule-raw-toggle" @click="toggleRawMode" />
+          </div>
+          <div v-if="eRawMode" class="space-y-2" data-testid="rule-raw-editor">
+            <UTextarea v-model="eRawText" :rows="16" class="w-full font-mono text-xs" spellcheck="false" aria-label="Rule YAML or JSON" />
+            <p class="text-xs text-dimmed">Fields: kind (allow|deny), targets, match (condition group), enabled. YAML or JSON both accepted.</p>
+          </div>
+          <template v-if="!eRawMode">
           <UFormField label="Effect">
             <div class="flex gap-2">
               <UButton
@@ -243,6 +288,7 @@ async function toggleEnabled(r: VisibilityRule) {
             <USwitch v-model="eEnabled" />
             <span class="text-sm">Enabled</span>
           </div>
+          </template>
         </div>
       </template>
       <template #footer>

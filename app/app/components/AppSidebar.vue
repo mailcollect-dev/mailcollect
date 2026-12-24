@@ -129,9 +129,11 @@ const viewLabel = computed(() => {
 
     <template v-if="isAdmin">
       <div class="text-xs font-semibold text-dimmed uppercase tracking-wider px-2 pt-4 pb-1">Admin</div>
+      <UButton icon="i-lucide-webhook" color="neutral" variant="ghost" size="sm" block justify label="My webhooks" class="justify-start" @click="goAdmin('/webhooks')" />
       <UButton icon="i-lucide-users" color="neutral" variant="ghost" size="sm" block justify label="Users" class="justify-start" @click="goAdmin('/admin/users')" />
       <UButton icon="i-lucide-shield" color="neutral" variant="ghost" size="sm" block justify label="Visibility rules" class="justify-start" @click="goAdmin('/admin/rules')" />
       <UButton icon="i-lucide-webhook" color="neutral" variant="ghost" size="sm" block justify label="Webhooks" class="justify-start" @click="goAdmin('/admin/webhooks')" />
+      <UButton icon="i-lucide-inbox" color="neutral" variant="ghost" size="sm" block justify label="Namespaces" class="justify-start" @click="goAdmin('/admin/namespaces')" />
       <UButton icon="i-lucide-scroll-text" color="neutral" variant="ghost" size="sm" block justify label="Audit log" class="justify-start" @click="goAdmin('/admin/audit')" />
       <UButton icon="i-lucide-settings" color="neutral" variant="ghost" size="sm" block justify label="Instance settings" class="justify-start" @click="goAdmin('/admin/settings')" />
     </template>

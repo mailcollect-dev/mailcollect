@@ -1,6 +1,7 @@
 // Module-scoped singleton for the dev mock. Nitro reloads this on file edits
 // (fresh seed), which is the intended dev behaviour.
 import { createSeedDb, type Db, type StoredMessage, type UserState } from './seed'
+import type { NamespaceView, PushCriteria } from '@mailcollect/shared'
 
 let _db: Db | null = null
 
@@ -57,4 +58,34 @@ export function ensureSystemFolders(d: Db, userId: string): void {
       d.folders.push({ id, userId, name, system: true })
     }
   }
+}
+
+// ---------- post-v1 mock state: namespaces + push subscriptions ----------
+export function namespacesDb(): NamespaceView[] {
+  const d = db() as Db & { namespaces?: NamespaceView[] }
+  if (!d.namespaces) {
+    d.namespaces = [{
+      id: 'default',
+      slug: 'default',
+      name: 'Default',
+      recipientDomains: [],
+      isDefault: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }]
+  }
+  return d.namespaces
+}
+
+export interface MockPushSubscription {
+  userId: string
+  endpoint: string
+  p256dh: string
+  auth: string
+  criteria: PushCriteria
+}
+
+export function pushSubsDb(): MockPushSubscription[] {
+  const d = db() as Db & { pushSubs?: MockPushSubscription[] }
+  if (!d.pushSubs) d.pushSubs = []
+  return d.pushSubs
 }

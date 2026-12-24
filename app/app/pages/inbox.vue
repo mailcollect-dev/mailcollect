@@ -1,8 +1,24 @@
 <script setup lang="ts">
 import { isEditableTarget, resolveShortcut } from '#shared/utils/shortcuts'
-import type { WsEvent } from '@mailcollect/shared'
+import type { TemplateGroup, WsEvent } from '@mailcollect/shared'
 
 const msgs = useMessages()
+const templatesOn = ref(false)
+const templateGroups = ref<TemplateGroup[]>([])
+async function loadTemplates() {
+  try {
+    const res = await apiFetch<{ groups: TemplateGroup[] }>('/api/v1/templates')
+    templateGroups.value = res.groups ?? []
+  } catch {
+    templateGroups.value = []
+  }
+}
+watch(templatesOn, (on) => { if (on) void loadTemplates() })
+const visibleGroups = computed(() =>
+  templateGroups.value
+    .map(g => ({ ...g, ids: g.messageIds.filter(id => msgs.findItem(id)) }))
+    .filter(g => g.ids.length > 1),
+)
 const { prefs, patch } = usePrefs()
 const { refresh: refreshFolders, moveDestinations } = useFolders()
 const live = useLiveUpdates()
@@ -238,7 +254,15 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
     <div class="flex items-center gap-2 px-3 py-2 border-b border-default flex-wrap">
       <h1 class="text-sm font-semibold mr-1">{{ folderLabel }}</h1>
       <UButton
-        size="xs" variant="ghost" color="neutral"
+        size="xs" color="neutral"
+        data-testid="templates-toggle"
+        :variant="templatesOn ? 'solid' : 'ghost'"
+        icon="i-lucide-copy"
+        label="Templates"
+        title="Group messages that share a detected template"
+        @click="templatesOn = !templatesOn"
+      />
+      <UButton
         :icon="prefs.threadingEnabled ? 'i-lucide-git-merge' : 'i-lucide-list'"
         :label="prefs.threadingEnabled ? 'Threaded' : 'Flat'"
         class="min-h-7"
@@ -314,6 +338,21 @@ function toggleSplit() { void patch({ splitView: !prefs.value.splitView }) }
         :class="selectedId && prefs.splitView ? 'lg:hidden xl:block' : ''"
         aria-label="Message list"
       >
+        <div v-if="templatesOn" class="p-3 border-b border-default space-y-2" data-testid="template-groups">
+          <div class="text-xs text-muted">Template groups on this page ({{ visibleGroups.length }})</div>
+          <div v-if="visibleGroups.length === 0" class="text-xs text-dimmed">
+            No messages on this page share a detected template yet.
+          </div>
+          <button
+            v-for="g in visibleGroups"
+            :key="g.templateId"
+            class="w-full text-left rounded-md border border-default p-2 hover:bg-elevated/50"
+            @click="openMessage(g.ids[0]!)"
+          >
+            <div class="text-sm font-medium truncate">{{ g.label }}</div>
+            <div class="text-xs text-muted">{{ g.count }} messages · {{ g.senderDomain ?? 'unknown sender' }}</div>
+          </button>
+        </div>
         <MessageList :selected-id="selectedId" @select="openMessage" @star="id => act(() => msgs.toggleStar(id), null)" />
       </section>
 
