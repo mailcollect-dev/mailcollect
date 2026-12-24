@@ -4,6 +4,18 @@ All notable changes to MailCollect. Versions are tagged on release branches
 (see [docs/RELEASE-FLOW.md](docs/RELEASE-FLOW.md)); GitHub release notes are
 derived from the matching section below.
 
+## 1.4.0 — 2026-12-24
+
+### Added
+- **(backend)**: namespaces, personal webhooks, Web Push, template detection
+- **(app)**: post-v1 UI — compare diff, raw rule editor, templates, Web Push, namespaces, personal webhooks
+- **(cli)**: add --namespace header wiring and open command
+- **(shared)**: post-v1 wire contracts (namespaces, push, templates, webhook owner)
+
+### Internal
+- **(status)**: document the v1.4 post-v1 wave
+- **(release)**: 1.4.0
+
 ## 1.3.0 — 2026-12-23
 
 ### Added
