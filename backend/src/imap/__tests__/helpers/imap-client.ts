@@ -1,6 +1,7 @@
 // Minimal raw-socket IMAP test client: line/literal-aware response reader used
 // by the imap suite (mirrors pop3's Pop3TestClient; zero dependencies).
 import { connect, type Socket } from 'node:net'
+import { connect as tlsConnect, type TLSSocket } from 'node:tls'
 
 export interface RespEntry {
   line?: string
@@ -178,6 +179,33 @@ export class ImapTestClient {
   async idleStart(tag: string): Promise<string> {
     this.write(`${tag} IDLE\r\n`)
     return this.expectContinue()
+  }
+
+  /** Upgrade the existing plaintext socket with a client-side TLS handshake (STARTTLS). */
+  async upgradeTls(servername = 'localhost'): Promise<void> {
+    const plain = this.socket
+    plain.removeAllListeners('data')
+    plain.removeAllListeners('close')
+    plain.removeAllListeners('error')
+    this.buf = Buffer.alloc(0)
+    const secured: TLSSocket = tlsConnect({ socket: plain, servername, rejectUnauthorized: false })
+    await new Promise<void>((resolve, reject) => {
+      secured.once('secureConnect', () => resolve())
+      secured.once('error', reject)
+    })
+    secured.on('data', (d: Buffer) => {
+      this.buf = Buffer.concat([this.buf, d])
+      this.wake()
+    })
+    secured.on('close', () => {
+      this.closed = true
+      this.wake()
+    })
+    secured.on('error', () => {
+      this.closed = true
+      this.wake()
+    })
+    this.socket = secured as unknown as Socket
   }
 
   async idleDone(tag: string): Promise<CommandResponse> {

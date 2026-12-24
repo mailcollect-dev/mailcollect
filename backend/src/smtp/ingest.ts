@@ -43,6 +43,11 @@ export interface Envelope {
   rcptTo: string[]
 }
 
+export interface IngestOptions {
+  /** Override the stored receivedAt (IMAP APPEND internaldate). ISO-8601 UTC. */
+  receivedAt?: string
+}
+
 /** Flatten a mailparser address group into bare addresses. */
 function addresses(value: AddressObject | AddressObject[] | string | string[] | undefined): string[] {
   if (!value) return []
@@ -113,8 +118,10 @@ export async function ingestMessage(
   deps: IngestDeps,
   raw: Buffer,
   envelope: Envelope,
+  options?: IngestOptions,
 ): Promise<StoredMessageMeta> {
   const id = newId('msg')
+  const receivedAt = options?.receivedAt ?? new Date().toISOString()
 
   // Raw bytes FIRST (content-addressed), before any parsing can fail on them.
   const rawPath = await deps.files.saveRaw(id, raw)
@@ -127,7 +134,7 @@ export async function ingestMessage(
     const meta: StoredMessageMeta = {
       id,
       rawPath,
-      receivedAt: new Date().toISOString(),
+      receivedAt,
       ...salvageMeta(raw, envelope, newId, GENERATED_MESSAGE_ID_DOMAIN),
     }
     await deps.messages.insert(meta)
@@ -155,7 +162,7 @@ export async function ingestMessage(
   const meta: StoredMessageMeta = {
     id,
     rawPath,
-    receivedAt: new Date().toISOString(),
+    receivedAt,
     from: sender?.address || addresses(parsed.from)[0] || envelope.from || '',
     to: addresses(parsed.to).length ? addresses(parsed.to) : envelope.rcptTo,
     cc: addresses(parsed.cc),

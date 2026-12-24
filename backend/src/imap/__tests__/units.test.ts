@@ -181,6 +181,7 @@ describe('imap env config', () => {
     expect(s!.port).toBe(1143)
     expect(s!.host).toBe('127.0.0.1')
     expect(s!.tlsPort).toBeNull()
+    expect(s!.starttls).toBe(false)
     expect(s!.timeoutMin).toBe(30)
     expect(s!.maxConnections).toBe(64)
     expect(s!.anonymousPassword).toBeUndefined()
@@ -202,6 +203,16 @@ describe('imap env config', () => {
     expect(s!.tlsPort).toBe(1994)
     expect(s!.tlsCert).toBe('/tmp/cert.pem')
     expect(s!.tlsKey).toBe('/tmp/key.pem')
+    // STARTTLS defaults on whenever cert+key are configured; IMAP_STARTTLS=0 turns it off
+    expect(s!.starttls).toBe(true)
+    expect(
+      readImapSettings({ IMAP_TLS_CERT: '/tmp/cert.pem', IMAP_TLS_KEY: '/tmp/key.pem', IMAP_STARTTLS: '0' })!.starttls,
+    ).toBe(false)
+    expect(
+      readImapSettings({ IMAP_TLS_CERT: '/tmp/cert.pem', IMAP_TLS_KEY: '/tmp/key.pem', IMAP_STARTTLS: 'false' })!
+        .starttls,
+    ).toBe(false)
+    expect(readImapSettings({ IMAP_TLS_CERT: '/tmp/cert.pem' })!.starttls).toBe(false)
     const off = readImapSettings({
       IMAP_TLS_CERT: '/tmp/cert.pem',
       IMAP_TLS_KEY: '/tmp/key.pem',

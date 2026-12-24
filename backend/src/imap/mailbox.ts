@@ -757,11 +757,13 @@ export async function appendMessage(
   folder: Folder,
   raw: Buffer,
   flags: { seen: boolean; flagged: boolean },
+  options?: { receivedAt?: string },
 ): Promise<AppendResult> {
   const meta = await ingestMessage(
     { files: storage.files, messages: storage.messages, bus, logger },
     raw,
     { from: '', rcptTo: [user.email] },
+    options?.receivedAt ? { receivedAt: options.receivedAt } : undefined,
   )
   // insert() grants Inbox membership for every identity's Inbox; when the
   // client is appending into a different mailbox, move the appender's copy.
@@ -790,6 +792,7 @@ export interface ImapDetail {
   subject: string
   messageId: string | null
   inReplyTo: string | null
+  references: string[]
   size: number
   rawPath: string
   bodyText: string
@@ -809,6 +812,7 @@ export async function loadDetail(storage: ImapStorage, messageId: string): Promi
     subject: parsed.subject,
     messageId: parsed.messageId,
     inReplyTo: parsed.inReplyTo,
+    references: parsed.references ?? [],
     size: parsed.size,
     rawPath: parsed.rawPath,
     bodyText: parsed.bodyText ?? '',

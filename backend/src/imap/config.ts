@@ -7,7 +7,11 @@
 //   IMAP_TLS_PORT           default 1993 — implicit TLS (IMAPS) listener, active
 //                           only when IMAP_TLS_CERT and IMAP_TLS_KEY are both set;
 //                           0 disables the TLS listener.
-//   IMAP_TLS_CERT/KEY       PEM file paths for the implicit-TLS listener.
+//   IMAP_TLS_CERT/KEY       PEM file paths for the implicit-TLS listener and
+//                           the STARTTLS upgrade on the plaintext port.
+//   IMAP_STARTTLS           default enabled when cert+key are configured;
+//                           set 0/false to keep the plaintext port open for
+//                           plaintext LOGIN (cert is then implicit-TLS only).
 //   IMAP_TIMEOUT_MIN        idle timeout, default 30 minutes (RFC 3501 §5.4
 //                           requires at least 30 minutes); fractional accepted for tests.
 //   IMAP_MAX_CONNECTIONS    default 64 concurrent sessions.
@@ -21,6 +25,8 @@ export interface ImapSettings {
   tlsPort: number | null
   tlsCert?: string
   tlsKey?: string
+  /** Offer STARTTLS on the plaintext port (requires cert+key); auth is refused pre-TLS when true. */
+  starttls: boolean
   timeoutMin: number
   maxConnections: number
   maxMessageSize: number
@@ -64,13 +70,18 @@ export function readImapSettings(env: Record<string, string | undefined> = proce
     if (raw !== undefined) tlsPort = null // TLS port explicitly configured but cert/key missing: stay plaintext-only
   }
 
+  const hasCerts = Boolean(tlsCert && tlsKey)
+  const starttlsRaw = (env.IMAP_STARTTLS ?? '').trim().toLowerCase()
+  const starttls = hasCerts && !['0', 'false', 'no', 'off'].includes(starttlsRaw)
+
   const anon = (env.IMAP_ANONYMOUS_PASSWORD ?? '').trim()
 
   return {
     host,
     port,
     tlsPort,
-    ...(tlsCert && tlsKey ? { tlsCert, tlsKey } : {}),
+    ...(hasCerts ? { tlsCert, tlsKey } : {}),
+    starttls,
     timeoutMin,
     maxConnections,
     maxMessageSize,

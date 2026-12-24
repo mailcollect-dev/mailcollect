@@ -3,24 +3,30 @@
 //
 // Scope (documented in docs/IMAP.md):
 //  * Capabilities: IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT
-//    NAMESPACE ID SASL-IR AUTH=PLAIN. No CONDSTORE/QRESYNC/SORT/ESEARCH/keywords.
+//    NAMESPACE ID SASL-IR AUTH=PLAIN ESEARCH CONDSTORE QRESYNC ENABLE SORT
+//    THREAD=REFERENCES THREAD=ORDEREDSUBJECT (+ STARTTLS LOGINDISABLED before
+//    TLS when certificates are configured). No keywords/BINARY/CATENATE/ACL.
 //  * Mailboxes are MailCollect folders (INBOX/Starred/Archive + user folders);
 //    see mailbox.ts for the UID / flag / EXPUNGE mapping decisions.
 //  * Auth: LOGIN and AUTHENTICATE PLAIN against the users store (argon2, same
 //    verifier as HTTP/POP3), disabled users refused, per-IP failure throttle
 //    copied from the POP3 listener. The anonymous identity is reachable with
 //    IMAP_ANONYMOUS_PASSWORD + username "anonymous" when that env var is set.
-//  * TLS: plaintext listener (IMAP_PORT) plus optional implicit-TLS listener
-//    (IMAP_TLS_PORT with IMAP_TLS_CERT/KEY). STARTTLS is not implemented.
+//  * TLS: plaintext listener (IMAP_PORT) with STARTTLS upgrade (RFC 3207,
+//    default when IMAP_TLS_CERT/KEY are configured; pre-TLS auth refused with
+//    LOGINDISABLED), plus optional implicit-TLS listener (IMAP_TLS_PORT).
 //  * IDLE: new mail in the selected mailbox is announced from the in-process
 //    bus (`message_ingested`), and NOOP re-syncs the selected mailbox.
 //  * Literals: synchronizing {n} and non-synchronizing {n+} literals are
 //    framed by the session reader; a literal larger than IMAP_MAX_MESSAGE_SIZE
 //    is refused with NO [TOOBIG] and the connection is closed.
+//  * SORT / THREAD (RFC 5256) and ESEARCH (RFC 4731) are implemented on top of
+//    the shared search-key parser; APPEND honours the optional date-time and
+//    is stored as the message's receivedAt (internaldate).
 
 import { readFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
-import { createServer as createTlsServer } from 'node:tls'
+import { createSecureContext, createServer as createTlsServer, TLSSocket, type SecureContext } from 'node:tls'
 import { verify as verifyArgon2 } from '@node-rs/argon2'
 import type { Folder } from '@mailcollect/shared'
 import type { EventBus, StoredMessageMeta } from '../contracts.js'
@@ -45,6 +51,8 @@ export interface ImapListenerOptions {
   tlsPort?: number | null
   tlsCert?: string
   tlsKey?: string
+  /** Offer STARTTLS on the plaintext port when certs are configured (default true). */
+  starttls?: boolean
   timeoutMin?: number
   maxConnections?: number
   maxMessageSize?: number
@@ -96,6 +104,8 @@ interface ImapSession {
   condstore: boolean
   /** QRESYNC enabled via ENABLE QRESYNC (implies condstore) */
   qresync: boolean
+  /** True once the connection is running over TLS (implicit or STARTTLS) */
+  secure: boolean
 }
 
 /** One inclusive numeric range from an IMAP sequence-set (already resolved: '*' → max). */
@@ -184,6 +194,15 @@ const sleepMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeo
 
 class BadCommand extends Error {}
 
+type SearchPred = (e: mb.ImapEntry) => Promise<boolean> | boolean
+
+interface SearchContext {
+  entries: mb.ImapEntry[]
+  byUid: boolean
+  usedModseq: boolean
+  getDetail: (id: string) => Promise<mb.ImapDetail | null>
+}
+
 function wireMailboxName(folder: Folder): string {
   if (folder.system && folder.name.toLowerCase() === 'inbox') return 'INBOX'
   return encodeUtf7(folder.name)
@@ -235,6 +254,38 @@ function dayOfIso(iso: string): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
 }
 
+/** RFC 5256 §2.3 base subject: strip leading [blobs] / Re:/Fwd: leaders and trailing (fwd) trailers. */
+function baseSubject(subject: string): string {
+  let s = subject.trim()
+  for (;;) {
+    const before = s
+    s = s.replace(/^\s*\[[^\]]*\]\s*/, '')
+    s = s.replace(/^\s*(?:re|fwd?|fw)\s*(?:\[[^\]]*\]\s*)?:\s*/i, '')
+    s = s.trim()
+    if (s === before) break
+  }
+  s = s.replace(/\s*\(fwd(?::[^)]*)?\)\s*$/i, '').trim()
+  return s
+}
+
+/** Parse an IMAP APPEND date-time (RFC 3501 `"dd-Mon-yyyy HH:MM:SS +HHMM"`) to ISO-8601 UTC. */
+function parseAppendDateTime(value: string): string | null {
+  const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})$/.exec(value.trim())
+  if (!m) return null
+  const day = Number(m[1])
+  const mon = MONTHS.indexOf(m[2]!.toLowerCase())
+  const year = Number(m[3])
+  const hh = Number(m[4])
+  const mm = Number(m[5])
+  const ss = Number(m[6])
+  if (mon < 0 || day < 1 || day > 31 || hh > 23 || mm > 59 || ss > 59) return null
+  const sign = m[7] === '+' ? 1 : -1
+  const offMin = Number(m[8]) * 60 + Number(m[9])
+  const utcMs = Date.UTC(year, mon, day, hh, mm, ss) - sign * offMin * 60_000
+  if (!Number.isFinite(utcMs)) return null
+  return new Date(utcMs).toISOString()
+}
+
 export class ImapListener {
   private readonly opts: ImapListenerOptions
   private readonly timeoutMs: number
@@ -247,6 +298,8 @@ export class ImapListener {
   private actualTlsPort = 0
   private readonly authFails = new Map<string, { hits: number; windowStart: number }>()
   private readonly ingestHandler: (payload: { meta: StoredMessageMeta }) => void
+  /** TLS material for the implicit-TLS listener and STARTTLS upgrades */
+  private tlsContext: SecureContext | null = null
 
   constructor(opts: ImapListenerOptions) {
     this.opts = opts
@@ -265,26 +318,32 @@ export class ImapListener {
     const address = await this.listenNet(this.opts.port)
     this.actualPort = address
     let tlsPort: number | null = null
-    if (this.opts.tlsPort && this.opts.tlsCert && this.opts.tlsKey) {
+    if (this.opts.tlsCert && this.opts.tlsKey) {
       try {
         const cert = readFileSync(this.opts.tlsCert)
         const key = readFileSync(this.opts.tlsKey)
-        const tls = createTlsServer({ cert, key }, (socket) => this.onConnection(socket as unknown as Socket))
-        this.tlsServer = tls
-        tls.on('error', (err: Error) => {
-          this.opts.logger.warn({ err: err.message }, 'imap tls server error (contained)')
-        })
-        tlsPort = await new Promise<number>((resolve, reject) => {
-          tls.once('error', reject)
-          tls.listen(this.opts.tlsPort as number, this.opts.host, () => {
-            const addr = tls.address()
-            resolve(typeof addr === 'object' && addr ? addr.port : (this.opts.tlsPort as number))
+        // Context is needed for the implicit-TLS listener AND for STARTTLS on
+        // the plaintext listener (even when IMAP_TLS_PORT=0).
+        this.tlsContext = createSecureContext({ cert, key })
+        if (this.opts.tlsPort) {
+          const tls = createTlsServer({ cert, key }, (socket) => this.onConnection(socket as unknown as Socket, true))
+          this.tlsServer = tls
+          tls.on('error', (err: Error) => {
+            this.opts.logger.warn({ err: err.message }, 'imap tls server error (contained)')
           })
-        })
-        this.actualTlsPort = tlsPort
+          tlsPort = await new Promise<number>((resolve, reject) => {
+            tls.once('error', reject)
+            tls.listen(this.opts.tlsPort as number, this.opts.host, () => {
+              const addr = tls.address()
+              resolve(typeof addr === 'object' && addr ? addr.port : (this.opts.tlsPort as number))
+            })
+          })
+          this.actualTlsPort = tlsPort
+        }
       } catch (err) {
-        this.opts.logger.error({ err: String(err) }, 'imap TLS listener failed to start (continuing plaintext-only)')
+        this.opts.logger.error({ err: String(err) }, 'imap TLS setup failed (continuing without TLS / STARTTLS)')
         this.tlsServer = undefined
+        this.tlsContext = null
         tlsPort = null
       }
     }
@@ -344,11 +403,18 @@ export class ImapListener {
 
   // ---------------- connection plumbing ----------------
 
-  private capabilityLine(): string {
-    return 'IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT NAMESPACE ID SASL-IR AUTH=PLAIN ESEARCH CONDSTORE QRESYNC ENABLE'
+  private starttlsAvailable(): boolean {
+    return this.opts.starttls !== false && this.tlsContext !== null
   }
 
-  private onConnection(socket: Socket): void {
+  private capabilityLine(s: ImapSession): string {
+    let caps =
+      'IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT NAMESPACE ID SASL-IR AUTH=PLAIN ESEARCH CONDSTORE QRESYNC ENABLE SORT THREAD=REFERENCES THREAD=ORDEREDSUBJECT'
+    if (!s.secure && this.starttlsAvailable()) caps += ' STARTTLS LOGINDISABLED'
+    return caps
+  }
+
+  private onConnection(socket: Socket, implicitTls = false): void {
     socket.setNoDelay(true)
     if (this.sessions.size >= this.maxConnections) {
       socket.write('* BYE mailcollect IMAP server at connection limit\r\n')
@@ -370,9 +436,16 @@ export class ImapListener {
       refreshing: false,
       condstore: false,
       qresync: false,
+      secure: implicitTls,
     }
     this.sessions.add(s)
+    this.attachSocketHandlers(s, socket)
 
+    this.writeLine(s, `* OK [CAPABILITY ${this.capabilityLine(s)}] mailcollect IMAP4rev1 server ready`)
+  }
+
+  /** Attach the per-session socket plumbing (also re-attached after a STARTTLS upgrade). */
+  private attachSocketHandlers(s: ImapSession, socket: Socket): void {
     socket.setTimeout(this.timeoutMs)
     socket.on('timeout', () => {
       if (!s.closed) {
@@ -398,8 +471,6 @@ export class ImapListener {
         idle.resolve()
       }
     })
-
-    this.writeLine(s, `* OK [CAPABILITY ${this.capabilityLine()}] mailcollect IMAP4rev1 server ready`)
   }
 
   private onData(s: ImapSession, chunk: Buffer): void {
@@ -563,7 +634,7 @@ export class ImapListener {
       s.user = { id: ANONYMOUS_USER_ID, email: ANONYMOUS_EMAIL }
       s.state = 'authenticated'
       this.opts.logger.info({ user: ANONYMOUS_EMAIL }, 'imap login ok (anonymous)')
-      this.writeLine(s, `${tag} OK [CAPABILITY ${this.capabilityLine()}] logged in`)
+      this.writeLine(s, `${tag} OK [CAPABILITY ${this.capabilityLine(s)}] logged in`)
       return
     }
     try {
@@ -579,7 +650,7 @@ export class ImapListener {
       s.user = { id: user.id, email: user.email }
       s.state = 'authenticated'
       this.opts.logger.info({ user: user.email }, 'imap login ok')
-      this.writeLine(s, `${tag} OK [CAPABILITY ${this.capabilityLine()}] logged in`)
+      this.writeLine(s, `${tag} OK [CAPABILITY ${this.capabilityLine(s)}] logged in`)
     } catch (err) {
       this.opts.logger.error({ err: String(err) }, 'imap login handler failure')
       this.writeLine(s, `${tag} NO [UNAVAILABLE] authentication temporarily unavailable`)
@@ -620,7 +691,7 @@ export class ImapListener {
           this.writeLine(s, '* NAMESPACE (("" "/")) NIL NIL')
           return this.writeLine(s, `${tag} OK NAMESPACE completed`)
         case 'STARTTLS':
-          return this.writeLine(s, `${tag} NO [CANNOT] STARTTLS is not supported; use the implicit TLS port or plaintext`)
+          return await this.cmdStarttls(s, tag)
         case 'ENABLE':
           return await this.cmdEnable(s, tag, cur)
         case 'LOGIN':
@@ -655,6 +726,10 @@ export class ImapListener {
           return await this.cmdStore(s, tag, cur, false)
         case 'SEARCH':
           return await this.cmdSearch(s, tag, cur, false)
+        case 'SORT':
+          return await this.cmdSort(s, tag, cur, false)
+        case 'THREAD':
+          return await this.cmdThread(s, tag, cur, false)
         case 'COPY':
           return await this.cmdCopyMove(s, tag, cur, false, false)
         case 'MOVE':
@@ -677,6 +752,10 @@ export class ImapListener {
               return await this.cmdStore(s, tag, cur, true)
             case 'SEARCH':
               return await this.cmdSearch(s, tag, cur, true)
+            case 'SORT':
+              return await this.cmdSort(s, tag, cur, true)
+            case 'THREAD':
+              return await this.cmdThread(s, tag, cur, true)
             case 'COPY':
               return await this.cmdCopyMove(s, tag, cur, true, false)
             case 'MOVE':
@@ -772,8 +851,52 @@ export class ImapListener {
   // ---------------- simple commands ----------------
 
   private cmdCapability(s: ImapSession, tag: string): void {
-    this.writeLine(s, `* CAPABILITY ${this.capabilityLine()}`)
+    this.writeLine(s, `* CAPABILITY ${this.capabilityLine(s)}`)
     this.writeLine(s, `${tag} OK CAPABILITY completed`)
+  }
+
+  // ---------------- STARTTLS ----------------
+
+  /** Auth requires TLS when STARTTLS is offered on this listener (RFC 3207 + LOGINDISABLED). */
+  private tlsRequired(s: ImapSession): boolean {
+    return !s.secure && this.starttlsAvailable()
+  }
+
+  private async cmdStarttls(s: ImapSession, tag: string): Promise<void> {
+    if (s.state !== 'notAuthenticated' || s.user) {
+      return this.writeLine(s, `${tag} BAD STARTTLS is only valid before authentication`)
+    }
+    if (s.secure) return this.writeLine(s, `${tag} BAD already using TLS`)
+    if (!this.starttlsAvailable() || !this.tlsContext) {
+      return this.writeLine(s, `${tag} NO [CANNOT] STARTTLS is not available (no TLS certificate configured)`)
+    }
+    const plain = s.socket
+    // Stop parsing plaintext commands: the TLS ClientHello arrives as soon as the
+    // client sees the OK response (bytes that beat the callback stay buffered
+    // because the socket pauses when it has no data listener).
+    plain.removeAllListeners('data')
+    plain.write(`${tag} OK Begin TLS negotiation now\r\n`, () => {
+      try {
+        this.upgradeToTls(s)
+      } catch (err) {
+        this.opts.logger.error({ err: String(err) }, 'imap STARTTLS upgrade failed')
+        this.closeSession(s)
+      }
+    })
+  }
+
+  /** Wrap the accepted plaintext socket in a server-side TLS socket (RFC 3207). */
+  private upgradeToTls(s: ImapSession): void {
+    if (s.closed || !this.tlsContext) return
+    const plain = s.socket
+    plain.removeAllListeners()
+    const secured = new TLSSocket(plain, { isServer: true, secureContext: this.tlsContext })
+    s.socket = secured as unknown as Socket
+    s.secure = true
+    s.buf = Buffer.alloc(0)
+    s.tokens = []
+    s.pendingLiteral = null
+    this.attachSocketHandlers(s, secured as unknown as Socket)
   }
 
   private cmdLogout(s: ImapSession, tag: string): void {
@@ -796,6 +919,9 @@ export class ImapListener {
 
   private async cmdLogin(s: ImapSession, tag: string, cur: TokenCursor): Promise<void> {
     if (s.state !== 'notAuthenticated') return this.writeLine(s, `${tag} BAD already authenticated`)
+    if (this.tlsRequired(s)) {
+      return this.writeLine(s, `${tag} NO [PRIVACYREQUIRED] TLS is required before authentication (issue STARTTLS)`)
+    }
     const username = cur.string()
     const password = cur.string()
     if (username === null || password === null) return this.writeLine(s, `${tag} BAD LOGIN requires a user name and password`)
@@ -804,6 +930,9 @@ export class ImapListener {
 
   private async cmdAuthenticate(s: ImapSession, tag: string, cur: TokenCursor): Promise<void> {
     if (s.state !== 'notAuthenticated') return this.writeLine(s, `${tag} BAD already authenticated`)
+    if (this.tlsRequired(s)) {
+      return this.writeLine(s, `${tag} NO [PRIVACYREQUIRED] TLS is required before authentication (issue STARTTLS)`)
+    }
     const mech = cur.atom()
     if (!mech || mech.toUpperCase() !== 'PLAIN') {
       return this.writeLine(s, `${tag} NO [CANNOT] unsupported authentication mechanism`)
@@ -1008,12 +1137,14 @@ export class ImapListener {
       return this.writeLine(s, `${tag} OK ${resp} completed`)
     }
     const folders = await mb.listMailboxes(this.opts.storage, s.user!.id)
+    const names = folders.map((f) => f.name)
     const regex = wildcardRegex(ref + pattern)
     for (const f of folders) {
       if (subscribedOnly && !f.subscribed) continue
       const wire = wireMailboxName(f)
       if (!regex.test(wire)) continue
-      const attrs: string[] = ['\\HasNoChildren']
+      const hasChildren = names.some((n) => n.length > f.name.length && n.startsWith(`${f.name}/`))
+      const attrs: string[] = [hasChildren ? '\\HasChildren' : '\\HasNoChildren']
       if (f.system && f.name.toLowerCase() === 'archive') attrs.push('\\Archive')
       if (f.system && f.name.toLowerCase() === 'starred') attrs.push('\\Flagged')
       this.writeLine(s, `* ${resp} (${attrs.join(' ')}) "/" ${mime.imapQuote(wire)}`)
@@ -1135,17 +1266,25 @@ export class ImapListener {
     const next0 = cur.peek()
     if (next0 && next0.type === 'lparen') flagTokens = cur.list()
     let literal: Token | null = null
+    let dateRaw: string | null = null
     const next1 = cur.next()
     if (next1) {
       if (next1.type === 'literal') literal = next1
       else {
-        // optional date-time string
+        // optional date-time string before the literal
+        if (next1.type === 'string' || next1.type === 'atom') dateRaw = next1.value
         const next2 = cur.next()
         if (next2 && next2.type === 'literal') literal = next2
       }
     }
     if (!literal || literal.type !== 'literal') {
       return this.writeLine(s, `${tag} BAD APPEND requires message literal`)
+    }
+    let receivedAt: string | undefined
+    if (dateRaw !== null) {
+      const parsedDate = parseAppendDateTime(dateRaw)
+      if (parsedDate === null) return this.writeLine(s, `${tag} BAD invalid APPEND date-time`)
+      receivedAt = parsedDate
     }
     const folder = await mb.resolveFolder(this.opts.storage, s.user!.id, decodeUtf7(rawName))
     if (!folder) return this.writeLine(s, `${tag} NO [TRYCREATE] no such mailbox`)
@@ -1162,6 +1301,7 @@ export class ImapListener {
         folder,
         literal.value,
         { seen: flags.has('\\SEEN'), flagged: flags.has('\\FLAGGED') },
+        receivedAt ? { receivedAt } : undefined,
       )
       this.opts.logger.info({ user: s.user!.email, mailbox: folder.name, bytes: literal.value.length }, 'imap append ok')
       if (s.selected && s.selected.folder.id === folder.id) {
@@ -1575,203 +1715,17 @@ export class ImapListener {
         }
       }
     }
-    const detailCache = new Map<string, mb.ImapDetail | null>()
-    const getDetail = async (id: string): Promise<mb.ImapDetail | null> => {
-      if (!detailCache.has(id)) detailCache.set(id, await mb.loadDetail(this.opts.storage, id))
-      return detailCache.get(id) ?? null
-    }
-    const includesCi = (haystack: string, needle: string): boolean =>
-      haystack.toLowerCase().includes(needle.toLowerCase())
     const entries = sel.entries
-    let usedModseq = false
-
-    const parseKey = async (c: TokenCursor): Promise<(e: mb.ImapEntry) => Promise<boolean> | boolean> => {
-      const t = c.peek()
-      if (!t) throw new BadCommand('SEARCH missing key')
-      if (t.type === 'lparen') {
-        const inner = c.list() ?? []
-        const ic = new TokenCursor(inner)
-        const preds: Array<(e: mb.ImapEntry) => Promise<boolean> | boolean> = []
-        while (!ic.atEnd()) preds.push(await parseKey(ic))
-        return async (e) => {
-          for (const p of preds) if (!(await p(e))) return false
-          return true
-        }
-      }
-      const tok = c.next()!
-      if (tok.type !== 'atom') throw new BadCommand('SEARCH keys must be atoms')
-      const key = tok.value.toUpperCase()
-      const strArg = (): string => {
-        const v = c.string()
-        if (v === null) throw new BadCommand(`SEARCH ${key} requires a string argument`)
-        return v
-      }
-      switch (key) {
-        case 'ALL':
-          return () => true
-        case 'SEEN':
-          return (e) => e.read
-        case 'UNSEEN':
-          return (e) => !e.read
-        case 'FLAGGED':
-          return (e) => e.starred
-        case 'UNFLAGGED':
-          return (e) => !e.starred
-        case 'DELETED':
-          return (e) => e.deleted
-        case 'UNDELETED':
-          return (e) => !e.deleted
-        case 'ANSWERED':
-        case 'DRAFT':
-        case 'RECENT':
-        case 'NEW':
-          return () => false
-        case 'UNANSWERED':
-        case 'UNDRAFT':
-        case 'OLD':
-          return () => true
-        case 'KEYWORD':
-          strArg()
-          return () => false
-        case 'UNKEYWORD':
-          strArg()
-          return () => true
-        case 'MODSEQ': {
-          // MODSEQ [<entry-name> <entry-type-req>] <mod-sequence-valzer>
-          let val = strArg()
-          if (!/^\d+$/.test(val)) {
-            const entryType = strArg().toUpperCase()
-            if (!['SHARED', 'PRIV', 'ALL'].includes(entryType)) {
-              throw new BadCommand('SEARCH MODSEQ has an invalid entry type')
-            }
-            val = strArg()
-          }
-          if (!/^\d+$/.test(val) || !Number.isSafeInteger(Number(val))) {
-            throw new BadCommand('SEARCH MODSEQ requires a mod-sequence')
-          }
-          const threshold = Number(val)
-          usedModseq = true
-          return (e) => e.modseq >= threshold
-        }
-        case 'FROM': {
-          const needle = strArg()
-          return (e) => includesCi(e.from, needle)
-        }
-        case 'SUBJECT': {
-          const needle = strArg()
-          return (e) => includesCi(e.subject, needle)
-        }
-        case 'TO': {
-          const needle = strArg()
-          return async (e) => {
-            const d = await getDetail(e.id)
-            return d ? includesCi(d.to.join(', '), needle) : false
-          }
-        }
-        case 'CC': {
-          const needle = strArg()
-          return async (e) => {
-            const d = await getDetail(e.id)
-            return d ? includesCi(d.cc.join(', '), needle) : false
-          }
-        }
-        case 'BCC': {
-          const needle = strArg()
-          return async (e) => {
-            const d = await getDetail(e.id)
-            return d ? includesCi(d.bcc.join(', '), needle) : false
-          }
-        }
-        case 'BODY': {
-          const needle = strArg()
-          return async (e) => {
-            const d = await getDetail(e.id)
-            return d ? includesCi(d.bodyText, needle) : false
-          }
-        }
-        case 'TEXT': {
-          const needle = strArg()
-          return async (e) => {
-            const d = await getDetail(e.id)
-            if (!d) return false
-            return (
-              includesCi(e.subject, needle) ||
-              includesCi(e.from, needle) ||
-              includesCi(d.to.join(', '), needle) ||
-              includesCi(d.cc.join(', '), needle) ||
-              includesCi(d.bcc.join(', '), needle) ||
-              includesCi(d.bodyText, needle)
-            )
-          }
-        }
-        case 'HEADER': {
-          const name = strArg().toLowerCase()
-          const value = strArg()
-          return async (e) => {
-            const d = await getDetail(e.id)
-            if (!d) return false
-            const hv = d.headers[name]
-            if (hv === undefined) return false
-            return value === '' ? hv.length > 0 : includesCi(hv, value)
-          }
-        }
-        case 'LARGER': {
-          const n = Number(strArg())
-          return (e) => e.size > n
-        }
-        case 'SMALLER': {
-          const n = Number(strArg())
-          return (e) => e.size < n
-        }
-        case 'SINCE':
-        case 'BEFORE':
-        case 'ON':
-        case 'SENTON':
-        case 'SENTSINCE':
-        case 'SENTBEFORE': {
-          const day = parseImapDate(strArg())
-          if (day === null) throw new BadCommand(`SEARCH ${key} requires a valid date`)
-          return (e) => {
-            const d = dayOfIso(e.receivedAt)
-            if (key === 'SINCE' || key === 'SENTSINCE') return d >= day
-            if (key === 'BEFORE' || key === 'SENTBEFORE') return d < day
-            return d === day
-          }
-        }
-        case 'UID': {
-          const setText = strArg()
-          const uidSet = this.resolveSet(setText, entries, true)
-          if (!uidSet) throw new BadCommand('SEARCH UID requires a valid set')
-          return (e) => uidSet.has(e.seq)
-        }
-        case 'NOT': {
-          const inner = await parseKey(c)
-          return async (e) => !(await inner(e))
-        }
-        case 'OR': {
-          const a = await parseKey(c)
-          const b = await parseKey(c)
-          return async (e) => (await a(e)) || (await b(e))
-        }
-        default: {
-          if (/^[\d*:,]+$/.test(tok.value)) {
-            const set = this.resolveSet(tok.value, entries, byUid)
-            if (!set) throw new BadCommand('SEARCH invalid sequence set')
-            return (e) => set.has(e.seq)
-          }
-          throw new BadCommand(`unsupported SEARCH key '${tok.value}'`)
-        }
-      }
-    }
-
-    const preds: Array<(e: mb.ImapEntry) => Promise<boolean> | boolean> = []
+    const ctx = this.newSearchContext(entries, byUid)
+    let preds: SearchPred[]
     try {
-      while (!cur.atEnd()) preds.push(await parseKey(cur))
+      preds = await this.parseSearchKeys(cur, ctx, 'SEARCH')
     } catch (err) {
       if (err instanceof BadCommand) return this.writeLine(s, `${tag} BAD ${err.message}`)
       throw err
     }
     if (preds.length === 0) return this.writeLine(s, `${tag} BAD SEARCH requires at least one key`)
+    const usedModseq = ctx.usedModseq
 
     // SEARCH MODSEQ is a CONDSTORE enabling command.
     if (usedModseq) this.announceHighest(s, this.enableCondstore(s))
@@ -1838,6 +1792,565 @@ export class ImapListener {
       this.writeLine(s, `* SEARCH ${nums.join(' ')}`)
     }
     this.writeLine(s, `${tag} OK ${byUid ? 'UID SEARCH' : 'SEARCH'} completed`)
+  }
+
+  // ---------------- search key parser (shared by SEARCH / SORT / THREAD) ----------------
+
+  private newSearchContext(entries: mb.ImapEntry[], byUid: boolean): SearchContext {
+    const detailCache = new Map<string, mb.ImapDetail | null>()
+    return {
+      entries,
+      byUid,
+      usedModseq: false,
+      getDetail: async (id: string) => {
+        if (!detailCache.has(id)) detailCache.set(id, await mb.loadDetail(this.opts.storage, id))
+        return detailCache.get(id) ?? null
+      },
+    }
+  }
+
+  private async parseSearchKeys(cur: TokenCursor, ctx: SearchContext, label: string): Promise<SearchPred[]> {
+    const preds: SearchPred[] = []
+    while (!cur.atEnd()) preds.push(await this.parseSearchKey(cur, ctx, label))
+    return preds
+  }
+
+  /** One search-key (RFC 3501 §6.4.4 grammar), recursive for NOT/OR/parentheses. */
+  private async parseSearchKey(c: TokenCursor, ctx: SearchContext, label: string): Promise<SearchPred> {
+    const t = c.peek()
+    if (!t) throw new BadCommand(`${label} missing key`)
+    if (t.type === 'lparen') {
+      const inner = c.list() ?? []
+      const ic = new TokenCursor(inner)
+      const preds: SearchPred[] = []
+      while (!ic.atEnd()) preds.push(await this.parseSearchKey(ic, ctx, label))
+      return async (e) => {
+        for (const p of preds) if (!(await p(e))) return false
+        return true
+      }
+    }
+    const tok = c.next()!
+    if (tok.type !== 'atom') throw new BadCommand(`${label} keys must be atoms`)
+    const key = tok.value.toUpperCase()
+    const strArg = (): string => {
+      const v = c.string()
+      if (v === null) throw new BadCommand(`${label} ${key} requires a string argument`)
+      return v
+    }
+    const includesCi = (haystack: string, needle: string): boolean =>
+      haystack.toLowerCase().includes(needle.toLowerCase())
+    /** Sent date from the Date header when parseable, else the stored receivedAt. */
+    const sentDayOf = async (e: mb.ImapEntry): Promise<number> => {
+      const d = await ctx.getDetail(e.id)
+      const raw = d?.headers['date']
+      if (raw) {
+        const ms = Date.parse(raw)
+        if (!Number.isNaN(ms)) {
+          const dt = new Date(ms)
+          return Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate())
+        }
+      }
+      return dayOfIso(e.receivedAt)
+    }
+    switch (key) {
+      case 'ALL':
+        return () => true
+      case 'SEEN':
+        return (e) => e.read
+      case 'UNSEEN':
+        return (e) => !e.read
+      case 'FLAGGED':
+        return (e) => e.starred
+      case 'UNFLAGGED':
+        return (e) => !e.starred
+      case 'DELETED':
+        return (e) => e.deleted
+      case 'UNDELETED':
+        return (e) => !e.deleted
+      case 'ANSWERED':
+      case 'DRAFT':
+      case 'RECENT':
+      case 'NEW':
+        return () => false
+      case 'UNANSWERED':
+      case 'UNDRAFT':
+      case 'OLD':
+        return () => true
+      case 'KEYWORD':
+        strArg()
+        return () => false
+      case 'UNKEYWORD':
+        strArg()
+        return () => true
+      case 'MODSEQ': {
+        // MODSEQ [<entry-name> <entry-type-req>] <mod-sequence-valzer>
+        let val = strArg()
+        if (!/^\d+$/.test(val)) {
+          const entryType = strArg().toUpperCase()
+          if (!['SHARED', 'PRIV', 'ALL'].includes(entryType)) {
+            throw new BadCommand(`${label} MODSEQ has an invalid entry type`)
+          }
+          val = strArg()
+        }
+        if (!/^\d+$/.test(val) || !Number.isSafeInteger(Number(val))) {
+          throw new BadCommand(`${label} MODSEQ requires a mod-sequence`)
+        }
+        const threshold = Number(val)
+        ctx.usedModseq = true
+        return (e) => e.modseq >= threshold
+      }
+      case 'FROM': {
+        const needle = strArg()
+        return (e) => includesCi(e.from, needle)
+      }
+      case 'SUBJECT': {
+        const needle = strArg()
+        return (e) => includesCi(e.subject, needle)
+      }
+      case 'TO': {
+        const needle = strArg()
+        return async (e) => {
+          const d = await ctx.getDetail(e.id)
+          return d ? includesCi(d.to.join(', '), needle) : false
+        }
+      }
+      case 'CC': {
+        const needle = strArg()
+        return async (e) => {
+          const d = await ctx.getDetail(e.id)
+          return d ? includesCi(d.cc.join(', '), needle) : false
+        }
+      }
+      case 'BCC': {
+        const needle = strArg()
+        return async (e) => {
+          const d = await ctx.getDetail(e.id)
+          return d ? includesCi(d.bcc.join(', '), needle) : false
+        }
+      }
+      case 'BODY': {
+        const needle = strArg()
+        return async (e) => {
+          const d = await ctx.getDetail(e.id)
+          return d ? includesCi(d.bodyText, needle) : false
+        }
+      }
+      case 'TEXT': {
+        const needle = strArg()
+        return async (e) => {
+          const d = await ctx.getDetail(e.id)
+          if (!d) return false
+          return (
+            includesCi(e.subject, needle) ||
+            includesCi(e.from, needle) ||
+            includesCi(d.to.join(', '), needle) ||
+            includesCi(d.cc.join(', '), needle) ||
+            includesCi(d.bcc.join(', '), needle) ||
+            includesCi(d.bodyText, needle)
+          )
+        }
+      }
+      case 'HEADER': {
+        const name = strArg().toLowerCase()
+        const value = strArg()
+        return async (e) => {
+          const d = await ctx.getDetail(e.id)
+          if (!d) return false
+          const hv = d.headers[name]
+          if (hv === undefined) return false
+          return value === '' ? hv.length > 0 : includesCi(hv, value)
+        }
+      }
+      case 'LARGER': {
+        const n = Number(strArg())
+        return (e) => e.size > n
+      }
+      case 'SMALLER': {
+        const n = Number(strArg())
+        return (e) => e.size < n
+      }
+      case 'SINCE':
+      case 'BEFORE':
+      case 'ON': {
+        const day = parseImapDate(strArg())
+        if (day === null) throw new BadCommand(`${label} ${key} requires a valid date`)
+        return (e) => {
+          const d = dayOfIso(e.receivedAt)
+          if (key === 'SINCE') return d >= day
+          if (key === 'BEFORE') return d < day
+          return d === day
+        }
+      }
+      case 'SENTON':
+      case 'SENTSINCE':
+      case 'SENTBEFORE': {
+        const day = parseImapDate(strArg())
+        if (day === null) throw new BadCommand(`${label} ${key} requires a valid date`)
+        return async (e) => {
+          const d = await sentDayOf(e)
+          if (key === 'SENTSINCE') return d >= day
+          if (key === 'SENTBEFORE') return d < day
+          return d === day
+        }
+      }
+      case 'UID': {
+        const setText = strArg()
+        const uidSet = this.resolveSet(setText, ctx.entries, true)
+        if (!uidSet) throw new BadCommand(`${label} UID requires a valid set`)
+        return (e) => uidSet.has(e.seq)
+      }
+      case 'NOT': {
+        const inner = await this.parseSearchKey(c, ctx, label)
+        return async (e) => !(await inner(e))
+      }
+      case 'OR': {
+        const a = await this.parseSearchKey(c, ctx, label)
+        const b = await this.parseSearchKey(c, ctx, label)
+        return async (e) => (await a(e)) || (await b(e))
+      }
+      default: {
+        if (/^[\d*:,]+$/.test(tok.value)) {
+          const set = this.resolveSet(tok.value, ctx.entries, ctx.byUid)
+          if (!set) throw new BadCommand(`${label} invalid sequence set`)
+          return (e) => set.has(e.seq)
+        }
+        throw new BadCommand(`unsupported ${label} key '${tok.value}'`)
+      }
+    }
+  }
+
+  /** Evaluate a predicate list against every entry (AND semantics). */
+  private async matchEntries(entries: mb.ImapEntry[], preds: SearchPred[]): Promise<mb.ImapEntry[]> {
+    const matched: mb.ImapEntry[] = []
+    for (const e of entries) {
+      let ok = true
+      for (const p of preds) {
+        if (!(await p(e))) {
+          ok = false
+          break
+        }
+      }
+      if (ok) matched.push(e)
+    }
+    return matched
+  }
+
+  // ---------------- SORT / THREAD (RFC 5256) ----------------
+
+  private async cmdSort(s: ImapSession, tag: string, cur: TokenCursor, byUid: boolean): Promise<void> {
+    const sel = this.requireSelected(s, tag)
+    if (!sel) return
+    const criteriaToks = cur.list()
+    if (!criteriaToks) return this.writeLine(s, `${tag} BAD SORT requires a sort criteria list`)
+    const allowed = new Set(['ARRIVAL', 'CC', 'DATE', 'FROM', 'SIZE', 'SUBJECT', 'TO'])
+    const criteria: Array<{ key: string; reverse: boolean }> = []
+    const cc = new TokenCursor(criteriaToks)
+    while (!cc.atEnd()) {
+      const tok = cc.next()!
+      if (tok.type !== 'atom') return this.writeLine(s, `${tag} BAD invalid sort criterion`)
+      let key = tok.value.toUpperCase()
+      let reverse = false
+      if (key === 'REVERSE') {
+        const next = cc.next()
+        if (!next || next.type !== 'atom') return this.writeLine(s, `${tag} BAD REVERSE requires a sort key`)
+        key = next.value.toUpperCase()
+        reverse = true
+      }
+      if (!allowed.has(key)) return this.writeLine(s, `${tag} BAD unsupported sort key '${key}'`)
+      criteria.push({ key, reverse })
+    }
+    if (criteria.length === 0) return this.writeLine(s, `${tag} BAD SORT requires at least one sort criterion`)
+    const charset = cur.string()
+    if (charset === null) return this.writeLine(s, `${tag} BAD SORT requires a charset`)
+    if (!['UTF-8', 'US-ASCII', 'UTF8'].includes(charset.toUpperCase())) {
+      return this.writeLine(s, `${tag} NO [BADCHARSET (UTF-8 US-ASCII)] unsupported charset`)
+    }
+    const ctx = this.newSearchContext(sel.entries, byUid)
+    let preds: SearchPred[]
+    try {
+      preds = await this.parseSearchKeys(cur, ctx, 'SORT')
+    } catch (err) {
+      if (err instanceof BadCommand) return this.writeLine(s, `${tag} BAD ${err.message}`)
+      throw err
+    }
+    if (preds.length === 0) return this.writeLine(s, `${tag} BAD SORT requires search criteria`)
+    if (ctx.usedModseq) this.announceHighest(s, this.enableCondstore(s))
+    const matched = await this.matchEntries(sel.entries, preds)
+
+    interface SortRow {
+      e: mb.ImapEntry
+      vals: Array<string | number>
+    }
+    const rows: SortRow[] = []
+    for (const e of matched) {
+      let detail: mb.ImapDetail | null = null
+      for (const c of criteria) {
+        if (c.key === 'TO' || c.key === 'CC') {
+          detail = await ctx.getDetail(e.id)
+          break
+        }
+      }
+      const vals: Array<string | number> = criteria.map((c) => {
+        switch (c.key) {
+          case 'ARRIVAL':
+          case 'DATE': {
+            const ms = Date.parse(e.receivedAt)
+            return Number.isNaN(ms) ? 0 : ms
+          }
+          case 'SIZE':
+            return e.size
+          case 'SUBJECT':
+            return baseSubject(e.subject).toLowerCase()
+          case 'FROM':
+            return e.from.toLowerCase()
+          case 'TO':
+            return (detail?.to ?? []).join(', ').toLowerCase()
+          case 'CC':
+            return (detail?.cc ?? []).join(', ').toLowerCase()
+          default:
+            return ''
+        }
+      })
+      rows.push({ e, vals })
+    }
+    const compareVals = (a: string | number, b: string | number): number => {
+      if (typeof a === 'number' && typeof b === 'number') return a - b
+      const as = String(a)
+      const bs = String(b)
+      return as < bs ? -1 : as > bs ? 1 : 0
+    }
+    rows.sort((x, y) => {
+      for (let i = 0; i < criteria.length; i++) {
+        let r = compareVals(x.vals[i]!, y.vals[i]!)
+        if (criteria[i]!.reverse) r = -r
+        if (r !== 0) return r
+      }
+      // RFC 5256 §2.2: tie-break by ascending message number (sequence number order)
+      return x.e.seq - y.e.seq
+    })
+    const nums = rows.map((r) => (byUid ? r.e.uid : r.e.seq))
+    this.writeLine(s, nums.length > 0 ? `* SORT ${nums.join(' ')}` : '* SORT')
+    this.writeLine(s, `${tag} OK ${byUid ? 'UID SORT' : 'SORT'} completed`)
+  }
+
+  private async cmdThread(s: ImapSession, tag: string, cur: TokenCursor, byUid: boolean): Promise<void> {
+    const sel = this.requireSelected(s, tag)
+    if (!sel) return
+    const algoTok = cur.atom()
+    const algo = (algoTok ?? '').toUpperCase()
+    if (algo !== 'ORDEREDSUBJECT' && algo !== 'REFERENCES') {
+      return this.writeLine(s, `${tag} BAD unsupported THREAD algorithm '${algoTok ?? ''}'`)
+    }
+    const charset = cur.string()
+    if (charset === null) return this.writeLine(s, `${tag} BAD THREAD requires a charset`)
+    if (!['UTF-8', 'US-ASCII', 'UTF8'].includes(charset.toUpperCase())) {
+      return this.writeLine(s, `${tag} NO [BADCHARSET (UTF-8 US-ASCII)] unsupported charset`)
+    }
+    const ctx = this.newSearchContext(sel.entries, byUid)
+    let preds: SearchPred[]
+    try {
+      preds = await this.parseSearchKeys(cur, ctx, 'THREAD')
+    } catch (err) {
+      if (err instanceof BadCommand) return this.writeLine(s, `${tag} BAD ${err.message}`)
+      throw err
+    }
+    if (preds.length === 0) return this.writeLine(s, `${tag} BAD THREAD requires search criteria`)
+    if (ctx.usedModseq) this.announceHighest(s, this.enableCondstore(s))
+    const matched = await this.matchEntries(sel.entries, preds)
+    const num = (e: mb.ImapEntry): number => (byUid ? e.uid : e.seq)
+    if (matched.length === 0) {
+      this.writeLine(s, '* THREAD')
+      return this.writeLine(s, `${tag} OK ${byUid ? 'UID THREAD' : 'THREAD'} completed`)
+    }
+
+    const dateCache = new Map<string, number>()
+    const dateOf = async (e: mb.ImapEntry): Promise<number> => {
+      const cached = dateCache.get(e.id)
+      if (cached !== undefined) return cached
+      const d = await ctx.getDetail(e.id)
+      let ms = Number.NaN
+      const raw = d?.headers['date']
+      if (raw) ms = Date.parse(raw)
+      if (Number.isNaN(ms)) ms = Date.parse(e.receivedAt)
+      const val = Number.isNaN(ms) ? 0 : ms
+      dateCache.set(e.id, val)
+      return val
+    }
+
+    if (algo === 'ORDEREDSUBJECT') {
+      const groups = new Map<string, mb.ImapEntry[]>()
+      for (const e of matched) {
+        const base = baseSubject(e.subject).toLowerCase()
+        const key = base === '' ? `\u0000${e.uid}` : base
+        const arr = groups.get(key) ?? []
+        arr.push(e)
+        groups.set(key, arr)
+      }
+      const dates = new Map<mb.ImapEntry, number>()
+      for (const e of matched) dates.set(e, await dateOf(e))
+      const ordered = Array.from(groups.values()).map((g) => {
+        g.sort((a, b) => dates.get(a)! - dates.get(b)! || a.seq - b.seq)
+        return g
+      })
+      ordered.sort((a, b) => dates.get(a[0]!)! - dates.get(b[0]!)! || a[0]!.seq - b[0]!.seq)
+      const rendered = ordered.map((g) => `(${g.map((e) => num(e)).join(' ')})`)
+      this.writeLine(s, `* THREAD ${rendered.join('')}`)
+      return this.writeLine(s, `${tag} OK ${byUid ? 'UID THREAD' : 'THREAD'} completed`)
+    }
+
+    // REFERENCES algorithm: Message-ID / References / In-Reply-To graph with ghost
+    // nodes for missing ancestors (RFC 5256 §2.2).
+    interface TNode {
+      id: string
+      entry: mb.ImapEntry | null
+      children: TNode[]
+      parent: TNode | null
+      date: number
+    }
+    const byId = new Map<string, TNode>()
+    const allNodes: TNode[] = []
+    const ensureNode = (id: string, date = 0): TNode => {
+      let n = byId.get(id)
+      if (!n) {
+        n = { id, entry: null, children: [], parent: null, date }
+        byId.set(id, n)
+        allNodes.push(n)
+      }
+      return n
+    }
+    const realNodes = new Map<mb.ImapEntry, TNode>()
+    for (const e of matched) {
+      const d = await ctx.getDetail(e.id)
+      const date = await dateOf(e)
+      const mid = d?.messageId?.trim() || null
+      let node: TNode
+      if (mid) {
+        const existing = byId.get(mid)
+        if (!existing) {
+          node = ensureNode(mid, date)
+          node.entry = e
+          node.date = date
+        } else if (existing.entry === null) {
+          existing.entry = e
+          existing.date = date
+          node = existing
+        } else {
+          // duplicate Message-ID: own root node
+          node = { id: mid, entry: e, children: [], parent: null, date }
+          allNodes.push(node)
+        }
+      } else {
+        node = { id: `\u0000${e.id}`, entry: e, children: [], parent: null, date }
+        allNodes.push(node)
+      }
+      realNodes.set(e, node)
+    }
+    const isAncestor = (anc: TNode, node: TNode): boolean => {
+      let cur: TNode | null = node.parent
+      while (cur) {
+        if (cur === anc) return true
+        cur = cur.parent
+      }
+      return false
+    }
+    const link = (parent: TNode, child: TNode): void => {
+      if (parent === child || child.parent || isAncestor(child, parent)) return
+      parent.children.push(child)
+      child.parent = parent
+    }
+    for (const e of [...matched].sort((a, b) => a.seq - b.seq)) {
+      const node = realNodes.get(e)!
+      const d = await ctx.getDetail(e.id)
+      const rawRefs: string[] = []
+      for (const r of d?.references ?? []) if (typeof r === 'string' && r.trim()) rawRefs.push(r.trim())
+      if (d?.inReplyTo && d.inReplyTo.trim()) rawRefs.push(d.inReplyTo.trim())
+      const mid = d?.messageId?.trim() || null
+      const refs = [...new Set(rawRefs)].filter((r) => r !== mid)
+      if (refs.length === 0) continue
+      const chain: TNode[] = refs.map((id) => ensureNode(id))
+      for (let i = 0; i < chain.length - 1; i++) link(chain[i]!, chain[i + 1]!)
+      link(chain[chain.length - 1]!, node)
+    }
+
+    // Flatten ghost nodes: a ghost with a parent hands its children to that parent;
+    // a ghost root with one child promotes it, a ghost root with several children
+    // stays and renders as nested threads (RFC 5256 example `((3)(5))`).
+    let roots: TNode[] = allNodes.filter((n) => n.parent === null)
+    for (let pass = 0; pass < 20; pass++) {
+      let changed = false
+      for (const n of allNodes) {
+        for (let i = 0; i < n.children.length; i++) {
+          const ch = n.children[i]!
+          if (ch.entry === null) {
+            const promoted = ch.children.filter((g) => g.parent === ch)
+            for (const g of promoted) g.parent = n
+            n.children.splice(i, 1, ...promoted)
+            ch.children = []
+            changed = true
+            break
+          }
+        }
+        if (changed) break
+      }
+      if (changed) {
+        roots = allNodes.filter((n) => n.parent === null)
+        continue
+      }
+      roots = allNodes.filter((n) => n.parent === null && (n.entry !== null || n.children.length > 0))
+      for (let i = 0; i < roots.length; i++) {
+        const r = roots[i]!
+        if (r.entry === null && r.children.length === 1) {
+          const only = r.children[0]!
+          only.parent = null
+          r.children = []
+          roots.splice(i, 1, only)
+          changed = true
+          break
+        }
+      }
+      if (!changed) break
+    }
+
+    const subtreeDate = (n: TNode): number =>
+      n.entry !== null ? n.date : childrenDate(n.children)
+    const childrenDate = (kids: TNode[]): number => {
+      let min = Number.POSITIVE_INFINITY
+      for (const k of kids) min = Math.min(min, subtreeDate(k))
+      return Number.isFinite(min) ? min : 0
+    }
+    const firstNum = (n: TNode): number => {
+      if (n.entry !== null) return num(n.entry)
+      for (const c of n.children) {
+        const v = firstNum(c)
+        if (v > 0) return v
+      }
+      return 0
+    }
+    const sortTree = (nodes: TNode[]): void => {
+      nodes.sort((a, b) => subtreeDate(a) - subtreeDate(b) || firstNum(a) - firstNum(b))
+      for (const n of nodes) sortTree(n.children)
+    }
+    sortTree(roots)
+
+    const render = (n: TNode): string => {
+      if (n.entry === null) {
+        return `(${n.children.map(render).join('')})`
+      }
+      const members: number[] = [num(n.entry)]
+      let cur = n
+      while (cur.children.length === 1) {
+        const child = cur.children[0]!
+        if (child.entry === null) break
+        members.push(num(child.entry))
+        cur = child
+      }
+      let out = `(${members.join(' ')}`
+      if (cur.children.length > 1) out += ` ${cur.children.map(render).join('')}`
+      out += ')'
+      return out
+    }
+    this.writeLine(s, `* THREAD ${roots.map(render).join('')}`)
+    this.writeLine(s, `${tag} OK ${byUid ? 'UID THREAD' : 'THREAD'} completed`)
   }
 
   // ---------------- COPY / MOVE / EXPUNGE ----------------
