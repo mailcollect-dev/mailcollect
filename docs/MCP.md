@@ -351,8 +351,15 @@ connector, or agents that cannot spawn a process). Sketch, not planned for v1:
   /app/mcp/src/main.ts "$@"`) and the install filter `--filter @mailcollect/mcp...`;
   from a checkout via `node --import tsx /path/to/mailcollect/mcp/src/main.ts` or
   `pnpm --filter @mailcollect/mcp start`.
-- **Later (open question §10.2 Q1):** publish `@mailcollect/mcp` to npm (would drop
-  `"private"`, declare `files`/`tsx` as a dep, and the CLI precedent would want the same).
+- **npm: not for v1** (§10.2 Q1 resolved). No workspace is published today: the images are
+  the distribution channel and the CLI ships inside `mailcollect-all` as a
+  tsx-from-source wrapper. An npm package would add the repo's first build/publish
+  pipeline (compiled JS or `tsx` at runtime, provenance, claiming the `@mailcollect`
+  scope — `@mailcollect/mcp` and `@mailcollect/cli` are unclaimed on the registry today)
+  for one persona the image can cover. The fallback for "laptop agent + remote instance,
+  no checkout" is a small `mailcollect/mcp` OCI image on the existing Docker Hub release
+  pipeline, or the §7 HTTP shape; the official MCP registry lists OCI packages and
+  remote-only entries, so npm is not required for discovery either.
 - **Host configuration** (illustrative; host syntax moves — the values to configure are
   `command`, `args` and `env`; the two shapes below are the common `mcpServers` JSON for
   Claude Code/Desktop, Cursor, … and Codex's TOML `mcp_servers` table):
@@ -460,10 +467,17 @@ this design is accepted.
 
 ### 10.2 Open questions (decisions needed at implementation time)
 
-1. **Publish to npm?** All workspaces are `private: true` today; the design works without
-   publishing (image + repo). Publishing `@mailcollect/mcp` (and eventually the CLI) is a
-   separate distribution decision.
-2. **Does `mcp` ship in the images in v1?** If yes: add it to `scripts/gen-notices.mjs`
+1. **Publish to npm? — resolved: no for v1.** Nobody *needs* it: the local Docker user
+   runs the bin inside `mailcollect-all` (§8); a repo/CI user has the checkout; the only
+   persona without a no-npm path is a laptop agent talking to a *remote* instance with
+   neither Docker nor a checkout. All workspaces are `private: true` today with no publish
+   job and no npm credentials in CI, and the CLI precedent is an image wrapper — npm would
+   add the repo's first build/publish pipeline for that one case. Revisit when (a) that
+   persona shows up concretely, (b) the package grows a compiled-JS build for another
+   reason, or (c) the MCP registry entry wants an npm package (it also accepts OCI and
+   remote-only entries, checked 2026-12-24).
+2. **Does `mcp` ship in the images in v1?** (This is the real distribution decision now
+   that Q1 is closed — without it the only install path is a checkout.) If yes: add it to `scripts/gen-notices.mjs`
    `SHIP`, bump the `Dockerfile.all` filter, and regenerate notices (package count grows
    from 861 with the Apache-2.0 SDK subtree). If it stays a repo-only tool, notices are
    unaffected — but then `docker exec` installs need a local build.
