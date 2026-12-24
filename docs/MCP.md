@@ -1,6 +1,9 @@
 # MCP server (agent-facing surface) — design
 
-> Status: **proposal, not implemented** (written 2026-12-24 against `main` @ v1.4.1).
+> Status: **proposal, not implemented** (rev 2, 2026-12-24, against `main` @ v1.4.1).
+> Rev 2 replaces the stdio-package shape of rev 1 with an **in-server MCP endpoint**:
+> the backend serves it itself, there is nothing to install, and tools call the existing
+> `/api/v1` handlers in-process. See Appendix C for what changed and why.
 > Source of truth for requirements stays `PROJECT_NOTES.md`; conventions from
 > `ARCHITECTURE.md`; the IMAP milestone (`feat/imap-server`) is unrelated to this work.
 
@@ -10,22 +13,37 @@ Add a first-party **MCP (Model Context Protocol) server** so coding agents (Clau
 Codex, Cursor, Hermes, …) can wait for, read and inspect captured mail as typed tool
 calls instead of shelling out to the CLI or hand-rolling curl.
 
-**Recommendation:** a new `mcp/` workspace package (`@mailcollect/mcp`, bin
-`mailcollect-mcp`) that speaks **stdio** to the host and the existing REST API
-(`/api/v1/*`) to MailCollect, reusing the same credentials the CLI uses
-(`MAILCOLLECT_BASE_URL` / `MAILCOLLECT_TOKEN` `mc_*` / `MAILCOLLECT_NAMESPACE`).
-**Read-only by default**; state-changing tools only when `MAILCOLLECT_MCP_WRITE=1`.
-The backend, storage, `shared/` contracts and `AppEnv` are untouched. An in-backend
-Streamable-HTTP endpoint is designed as a later, optional shape (§7) and deferred.
+**Recommendation — MCP is a wrapper for the API, served by the API server itself.**
+
+- **One new route**: `POST /api/v1/mcp` (Streamable HTTP, stateless, per-request
+  `McpServer`), registered **only when `MCP_ENABLED=1`** (default off). No new process,
+  image, port or package to install. Behind it sits the SDK v2 handler
+  (`createMcpHandler` + `toNodeHandler`) mounted on the existing Fastify app.
+- **Same auth as everything else**: the route sits under the same `/api/v1` surface, so
+  the existing authenticate preHandler resolves a personal `mc_*` token (or JWT / cookie
+  / anonymous), and the existing CSRF guard, rate limit, namespace resolution, visibility
+  rules, validation and error envelopes apply unchanged. "Point your agent at
+  `https://<host>/api/v1/mcp` with an `Authorization` header" is the whole client setup.
+- **Tools call the API, literally**: each tool forwards the caller's credentials to the
+  app's own route handler via `app.inject()` (Fastify's in-process HTTP). No business
+  logic is duplicated; the MCP layer only shapes input/output, truncates, and strips
+  payloads that would blow a context window.
+- **14 tools**: 10 read tools always; 4 state-changing tools only with
+  `MCP_ALLOW_WRITE=1`. Read-only by default because mail bodies are attacker-controlled
+  text entering a model's context. No admin tools, no `messages/:id/release`.
+- **Nothing else changes**: no `shared/` contracts, no storage, no `AppEnv` beyond two
+  boolean flags, no docker image composition (the backend image is rebuilt with the two
+  SDK dependencies).
 
 Why now: Mailpit — the product this project tracks for parity — has **explicitly
 declined** a built-in MCP server repeatedly (`axllent/mailpit#636`, `#637`, `#657`,
-`#752` — the last closed 2026-10-17 as *not planned*; the maintainer points at the REST API
-and an unofficial community server). Community Mailpit MCP servers exist and are
-thin wrappers over its REST API, which is exactly the kind of work this repo's CLI
-already proves is small. MailCollect's differentiators (real accounts, visibility
-rules, per-user `mc_*` tokens, namespaces, analysis: link check / compat / spam /
-screenshots / templates) have no community adapter at all.
+`#752` — the last closed 2026-10-17 as *not planned*; "an MCP layer would only wrap the
+same endpoints … adds a new network surface"). In MailCollect the wrapper runs *inside*
+the server that already authenticates, authorizes and rate-limits those endpoints, behind
+an opt-in flag — the network-surface objection does not apply, and the cost is one route
+plus one flag. MailCollect's differentiators (accounts, visibility rules, per-user tokens,
+namespaces, analysis: link check / compat / spam / screenshots / templates) have no
+adapter anywhere else.
 
 ## 2. Goals / non-goals
 
@@ -35,16 +53,17 @@ screenshots / templates) have no community adapter at all.
   calls: wait for the message (backlog-first, like `mailcollect wait`), read its text
   or HTML, get its links with status codes, check HTML/client compatibility, read the
   spam score, list attachments, and fetch an attachment or a rendered screenshot.
-- Same identity and visibility model as the UI/CLI: a personal API token sees exactly
-  what its user sees, in the namespace it is a member of; `default` namespace works for
-  zero-config anonymous installs.
-- Works against `docker run mailcollect/mailcollect-all` and team deployments with no
-  backend change, no new listening port, no new env var in `AppEnv`.
-- One source of truth for shapes: tool inputs/outputs are derived from the zod
-  contracts in `shared/`.
-- Safe defaults against indirect prompt injection (email content is attacker-controlled
-  text entering a model's context): read-only tools, no admin surface, no relay/release,
-  hard payload caps, no credentials as tool arguments.
+- **Zero install**: an operator sets `MCP_ENABLED=1` on an existing deployment; a user
+  mints a token (`mailcollect tokens create` / Settings → API tokens) and configures
+  their MCP host with a URL and an `Authorization` header. A zero-config anonymous
+  instance works with no header at all.
+- Same identity and visibility model as the UI/CLI: a token sees exactly what its user
+  sees, in the namespace it is a member of.
+- One source of truth for shapes and behaviour: tool inputs/outputs derive from the zod
+  contracts in `shared/`; every data operation goes through the same `/api/v1` handler
+  the UI and CLI use.
+- Safe defaults against indirect prompt injection: read-only tools, no admin surface, no
+  relay/release, hard payload caps, no credentials as tool arguments.
 
 **Non-goals (v1)**
 
@@ -52,147 +71,252 @@ screenshots / templates) have no community adapter at all.
   settings, retention, audit log) and no per-user filter/webhook/push CRUD.
 - No `POST /messages/:id/release` (forward/replay) — that sends real mail; never expose
   it to a model.
-- No mutations at all unless explicitly enabled (see `MAILCOLLECT_MCP_WRITE`).
-- No OAuth 2.1 authorization server, no hosted/remote MCP endpoint, no session marks
-  (see §7 for the deferred HTTP shape).
-- No resources/prompts surface in v1 (tools only); `compare_messages` deferred (the
-  diff is browser code in `app/shared/utils/diff.ts`, there is no API for it).
-- No new REST endpoints, no storage/schema changes, no `shared/` edits.
+- No mutations at all unless `MCP_ALLOW_WRITE=1`.
+- No OAuth 2.1 authorization-server/discovery endpoints, no browser-based web connectors
+  (see §7), no MCP sessions / resumability / server-initiated GET streams, no Tasks
+  extension, no resources or prompts (tools only), no `compare_messages` (the diff is
+  browser code in `app/shared/utils/diff.ts`, there is no API for it).
+- No stdio package, no npm publish, no separate sidecar or image (Appendix C).
 
 ## 3. Prior art and the gap (checked 2026-12-24)
 
 | | Mailpit | MailCollect (this proposal) |
 |---|---|---|
-| Built-in MCP | **No** — maintainer declined `#636`/`#637`/`#657`/`#752` ("an MCP layer would only wrap the same endpoints … adds a new network surface") | `mcp/` stdio package over the same REST API the CLI uses |
-| Community MCP | ≥3 unofficial wrappers (`CeDJeY/mailpit-mcp-server`, `exabyteso/mailpit_mcp`, `amirhmoradi/mailpit-mcp`), 0–1★ on the two inspected, wrap the single global inbox | first-party, in-repo, versioned with the API contracts |
+| Built-in MCP | **No** — maintainer declined `#636`/`#637`/`#657`/`#752` ("an MCP layer would only wrap the same endpoints … adds a new network surface") | `POST /api/v1/mcp` on the API server, opt-in (`MCP_ENABLED=1`) |
+| Community MCP | ≥3 unofficial wrappers (`CeDJeY/mailpit-mcp-server`, `exabyteso/mailpit_mcp`, `amirhmoradi/mailpit-mcp`), 0–1★ on the two inspected, wrap the single global inbox, each needs its own install/config | first-party, in-repo, versioned with the API contracts, nothing to install |
 | Identity | single global inbox (Basic auth at most) | `mc_*` user tokens, visibility rules, namespaces |
-| Wait primitive | none (poll list yourself) | `wait_for_message` with `wait` backlog-first semantics |
-| Analysis exposed | via REST (`/api/v1/...` check endpoints) | `get_analysis` + `get_screenshot` tools over `GET /messages/:id/analysis` |
-| OpenAPI | `/api/v1/swagger.json` | none (candidate follow-up, §10.2 Q7) |
+| Wait primitive | none (poll list yourself) | `wait_for_message` with `wait` backlog-first semantics, woken in-process |
+| Analysis exposed | via REST (`/api/v1/...` check endpoints) | `get_analysis` + `get_screenshot` tools over the analysis view |
+| OpenAPI | `/api/v1/swagger.json` | none (candidate follow-up, §11 Q6) |
 
-The honest counter-argument (the Mailpit maintainer's) is that an agent with a shell can
-call the REST API itself. Two answers: (1) the MCP surface is cheap *for us* because the
-CLI already defines the exact client/query/error conventions to copy; (2) the value is in
-the semantics, not the transport — backlog-first `wait`, a single-call analysis summary
-without base64 screenshots, image/attachment content blocks, truncation that tells the
-model it truncated, and 404-preserving visibility errors. An OpenAPI bridge would not
-produce those.
+The honest counter-argument is that an agent with a shell can call the REST API itself.
+The value is in semantics, not transport: backlog-first `wait`, a single-call analysis
+summary without base64 screenshots, image/attachment content blocks, truncation that
+tells the model it truncated, and 404-preserving visibility errors. Doing that inside the
+server costs one route and one tool registry — no new deployable, no auth story.
 
-## 4. Architecture (recommended: stdio sidecar package)
+## 4. Architecture (Streamable HTTP inside the backend)
 
 ```
-┌────────────────┐   JSON-RPC over stdio    ┌──────────────────────────┐   HTTPS/HTTP   ┌──────────────────────┐
-│ MCP host /     │ ◀──────────────────────▶ │ mailcollect-mcp (mcp/)   │ ─────────────▶ │ MailCollect backend  │
-│ coding agent   │  tools/list, tools/call  │  tools → shared schemas  │  Bearer mc_*   │  /api/v1/*           │
-└────────────────┘  (stdout = protocol,     │  client.ts (fetch+zod)   │  X-MailCollect-│  visibility rules,   │
-                    logs on stderr)          │  stdio via serveStdio()  │  Namespace     │  namespaces, analysis│
-┌────────────────┐                           └──────────────────────────┘                └──────────────────────┘
-│ mailcollect CLI│  same REST surface, same env vars, same contracts (sibling precedent)
-└────────────────┘
+MCP host / coding agent
+  │  POST /api/v1/mcp        Streamable HTTP (JSON-RPC), Accept: application/json, text/event-stream
+  │  Authorization: Bearer mc_…        (optional: zero-config anonymous instance)
+  │  X-MailCollect-Namespace: <slug>   (optional per-request default namespace)
+  ▼
+MailCollect backend (Fastify, existing app)
+  ├─ authenticate preHandler (existing) ─────────────▶ viewer = { anonymous | user, role }
+  ├─ Origin guard (same check as the WS route) ──────▶ 403 cross-origin browser calls
+  ├─ /api/v1/mcp route (only when MCP_ENABLED=1)
+  │     reply.hijack() → toNodeHandler(createMcpHandler(factory))(req.raw, reply.raw, req.body)
+  │     factory({ authInfo }) builds a fresh McpServer per HTTP request:
+  │        authInfo = { viewer, namespaceSlug }   (set on request.raw.auth by the route)
+  │        tools ── injectedApi(method, path, {query, body, namespace})
+  │                   └─ app.inject() with forwarded Authorization/Cookie + X-MailCollect-Namespace
+  │                        └─ existing /api/v1 route handler (zod parse, resolveNamespace,
+  │                           visibility, analysis view, error envelope) ──▶ storage
+  └─ ctx.bus  ('message_ingested' wake-up for wait_for_message)
 ```
 
-- **Package:** `mcp/` added to the pnpm workspace list (`pnpm-workspace.yaml` +
-  root `package.json` `workspaces`). Name `@mailcollect/mcp`, `"private": true` for v1
-  (nothing in this repo is published to npm; distribution is the image + repo, §8), bin
-  `mailcollect-mcp` → `src/main.ts` (`#!/usr/bin/env node`, run as
-  `node --import tsx mcp/src/main.ts`, same as the CLI wrapper).
-- **Transport:** stdio only. `serveStdio(factory)` from `@modelcontextprotocol/server/stdio`
-  owns the transport (SDK v2 — verified against the v2 docs on 2026-12-24; v1's
-  `new StdioServerTransport()` + `server.connect()` is replaced by `serveStdio`).
-  stdout carries JSON-RPC only; every log goes to stderr (SDK `logger` option routed to
-  `console.error`).
-- **Data path:** REST only, never the DB — the CLI rule (`cli` never opens SQLite) holds
-  for `mcp` too. `mcp/src/client.ts` is a fork of `cli/src/client.ts` (176 lines: fetch +
-  zod parse + base URL/token/namespace env + error-envelope mapping). No retries beyond
-  one `Retry-After`-aware retry inside `wait_for_message`.
-- **Server factory:** `buildServer(client, opts)` returns an `McpServer` with every tool
-  registered; transport-agnostic so the deferred HTTP shape (§7) can reuse it verbatim.
-- **Wire shapes:** import schemas (and `z`, the shared zod v4 instance — pnpm strict
-  `node_modules` means the package must not `import 'zod'` directly; `shared` re-exports
-  its instance) from `@mailcollect/shared`. Tool `inputSchema`/`outputSchema` are built
-  from those or from small tool-local extensions of them.
+### 4.1 Mounting the endpoint
 
-### File map
+Verified against the SDK v2 docs (2026-12-24; see Appendix B): the Fastify recipe is
+`createMcpHandler(factory)` (from `@modelcontextprotocol/server`) → `toNodeHandler(handler)`
+(from `@modelcontextprotocol/node`), then a route that hands it `request.raw`,
+`reply.raw` and the already-parsed `request.body`:
 
-```
-mcp/
-  package.json            @mailcollect/mcp, private, bin mailcollect-mcp, deps: @mailcollect/shared,
-                          @modelcontextprotocol/server, tsx; dev: @modelcontextprotocol/client, vitest, typescript, @types/node
-  tsconfig.json           mirrors cli/tsconfig.json
-  vitest.config.ts
-  src/
-    main.ts               entry: config from env → buildServer → serveStdio; SIGINT/SIGTERM → handle.close()
-    config.ts             env parsing: base URL, token, namespace, write flag, caps, timeout
-    client.ts             REST client (fork of cli/src/client.ts): get / getRaw / patch; ApiError envelope
-    server.ts             buildServer(client, opts): registers tools, stderr logger, name/version from package.json
-    tools/
-      messages.ts         list_messages, get_message, search_messages, wait_for_message
-      analysis.ts         get_analysis, get_screenshot, rerun_analysis (write-gated)
-      attachments.ts      get_attachment
-      organize.ts         list_folders, list_namespaces, list_templates; write: set_message_state, move_message, delete_message
-    format.ts             truncation, body selection, MessageDetail → MessageView, analysis base64 stripping
-  src/__tests__/          unit + stdio e2e (see §9)
+```ts
+// backend/src/api/routes/mcp.ts (new, ~40 lines) — sketch
+if (ctx.env.MCP_ENABLED) {
+  const handler = createMcpHandler(({ authInfo }) => buildMcpServer(ctx, authInfo, app))
+  const node = toNodeHandler(handler)
+  app.all('/api/v1/mcp', { preHandler: [originGuard] }, async (request, reply) => {
+    reply.hijack()                               // the Node handler writes reply.raw itself
+    request.raw.auth = scopeFromRequest(request) // { viewer, namespaceSlug } → factory's authInfo
+    await node(request.raw, reply.raw, request.body)
+  })
+  registerShutdownHook(() => handler.close())    // abort in-flight calls on drain (index.ts)
+}
 ```
 
-**Dependency / licence impact.** `@modelcontextprotocol/server` is **Apache-2.0** (new
-licence in the tree — `THIRD-PARTY-NOTICES.md` currently lists 16 terms across 861
-packages). It must be recorded in `docs/THIRD-PARTY.md` and the notices regenerated
-(`pnpm run notices`). If the package ships inside the images, `scripts/gen-notices.mjs`
-`SHIP` set (`shared`, `backend`, `cli`, `app`) must gain `mcp`, and the all-in-one
-Dockerfile's install filter (`--filter @mailcollect/backend... --filter @mailcollect/cli...`)
-must gain `--filter @mailcollect/mcp...`. Facts on the SDK in Appendix B (§12).
+- Mounted at root scope next to `registerWsRoute` (full path `/api/v1/mcp`) so the route
+  and the MCP tools share one `app` reference for `app.inject()`.
+- `app.all` so the handler answers every method (POST serves JSON-RPC; other methods get
+  the transport's spec responses).
+- **Disabled ⇒ the route does not exist** (Fastify 404) — no handler, no cost, nothing
+  to probe for unauthenticated callers.
+- `factory` runs **once per HTTP request**; the instance holds no state between requests,
+  so the endpoint is stateless and horizontal scaling needs nothing (same as the REST
+  API). Sessions, resumability, server-initiated streams are not offered in v1.
+- `reply.hijack()` because the SDK handler writes directly to the Node response
+  (including SSE streams when progress notifications are emitted). Verify in M1 that
+  Fastify logs / error handlers do not double-send after a hijack.
+- `handler.close()` is registered as a shutdown hook so `index.ts`'s SIGTERM drain aborts
+  in-flight MCP calls (`wait_for_message` could be holding a request open).
 
-## 5. Configuration (env only; no CLI flags)
+### 4.2 Auth, origin and CSRF
+
+- The route lives under the same authenticated surface as every `/api/v1` route: the
+  app-level `authenticate` preHandler (`api/auth.ts`) resolves, in order, a personal
+  `mc_*` API token from `Authorization: Bearer`, a JWT bearer, the `mc_at` cookie, or the
+  shared anonymous identity. `request.viewer` is what counts; the route copies it into
+  `authInfo` — **no second auth system**.
+- Recommended: a **user-scope** `mc_*` token; admin tokens work but unlock nothing extra
+  (no admin tools). Anonymous works when the instance allows it (zero-config mode),
+  exactly as the web UI does.
+- **CSRF**: cookie-authenticated cross-origin requests are already refused by the guard
+  in `api/auth.ts`; bearer-token clients are not CSRF-able.
+- **Origin (DNS-rebinding / hostile page)**: reuse the rule the WS route already applies
+  (`api/routes/ws.ts` `crossOrigin`): if an `Origin` header is present and its host ≠
+  the request's `Host`, answer 403 before the handler runs. Non-browser clients send no
+  `Origin` and pass. Cross-origin browser MCP connectors are not supported in v1 (§7);
+  the API's CORS default is deny-all and a hijacked response carries no CORS headers
+  anyway.
+- **Auth failures** surface as the API's standard 401/403 JSON error envelope (from the
+  preHandler), not as an OAuth `WWW-Authenticate` challenge. Hosts that require OAuth
+  discovery to connect are out of scope for v1 — desktop/CLI agents that accept a static
+  header are the audience.
+
+### 4.3 How tools reach the API: `app.inject()`
+
+Every tool is a thin translation over an existing route, called **in-process** with
+Fastify's `app.inject()`:
+
+```
+injectedApi('GET', '/api/v1/messages', { query, namespace })   →   inject({
+  method: 'GET', url: '/api/v1/messages?…',
+  headers: { authorization, cookie, 'x-mailcollect-namespace': arg ?? requestDefault },
+})                                                             →   the real route handler
+```
+
+- Forwarded credentials: the outer request's `Authorization` and `Cookie` headers (if
+  any). Everything else (zod `parseInput`, `resolveNamespace`, `loadScoped` visibility,
+  `buildAnalysisView`, `mimeBodies`, state patch validation, error envelopes, the
+  `{error:{code,message,details}}` shape) is the route's own, unchanged.
+- Namespace: a tool's `namespace` argument overrides; otherwise the outer request's
+  `X-MailCollect-Namespace` header applies; otherwise `default` — the same resolution
+  path as the REST API (`resolveNamespace` → 404 `unknown namespace: <slug>` on miss or
+  non-membership).
+- Binary responses (`/messages/:id/raw`, `/messages/:id/attachments/:attId`) are read
+  from `inject`'s `rawPayload` Buffer; JSON responses are parsed and, where the tool
+  reshapes them, validated against the shared schema.
+- Why inject instead of calling `storage` directly: the route handlers are the single
+  source of truth for visibility, namespace access and validation; they are covered by
+  the existing api suite; and nothing in the integrator-owned route files has to be
+  refactored or extracted. It is literally "a wrapper for the API".
+- Known caveat to verify in M1: injected requests re-run the route's hooks, including
+  the global rate limiter (@fastify/rate-limit, 500 req/min per IP), keyed to the
+  loopback bucket. One tool call is therefore 1 outer POST + 1–2 injected requests — far
+  below the budget for an agent, but if it ever binds, the hot read tools can be moved
+  to direct storage calls or the injected path can carry a loopback-only marker.
+- `wait_for_message` does **not** poll the HTTP route: it awaits `ctx.bus.on('message_ingested')`
+  (the in-process event bus already in `ApiContext`) as a wake-up and then re-runs the
+  same injected list query — §6.1.
+
+### 4.4 Code layout and seams touched
+
+```
+backend/src/mcp/
+  server.ts        buildMcpServer(ctx, authInfo, app): registers tools on a fresh McpServer,
+                   SDK logger routed to the Fastify logger, name/version from package.json
+  api.ts           injectedApi(...): app.inject wrapper, header forwarding, error-envelope →
+                   ToolError mapping, rawPayload handling
+  tools/
+    messages.ts    list_messages, get_message, search_messages, wait_for_message
+    analysis.ts    get_analysis, get_screenshot, rerun_analysis (write-gated)
+    attachments.ts get_attachment
+    organize.ts    list_folders, list_namespaces, list_templates;
+                   write: set_message_state, move_message, delete_message
+  format.ts        truncation, body selection, MessageView / AnalysisOut shaping, caps
+  __tests__/       unit + integration (see §10)
+backend/src/api/routes/mcp.ts   the route (mounted only when MCP_ENABLED)
+backend/src/api/app.ts         +5 lines: mount the route; drain hook
+backend/src/core/config.ts     +2 env vars (EnvSchema)
+backend/src/contracts.ts       AppEnv: +2 optional booleans
+backend/package.json           deps: @modelcontextprotocol/server, @modelcontextprotocol/node;
+                               dev: @modelcontextprotocol/client
+```
+
+No new workspace, no new process, no `shared/` edits, no storage/schema changes, no
+Dockerfile changes (the backend image is rebuilt from the updated backend dependency
+graph).
+
+### 4.5 Dependencies and licence impact
+
+- `@modelcontextprotocol/server` **2.6.0** (Apache-2.0; SDK v2 line; MCP spec
+  **2026-07-28**; `engines.node >= 20`; deps `zod`, `@opentelemetry/api`,
+  `@modelcontextprotocol/core`) and `@modelcontextprotocol/node` **2.1.3** (Apache-2.0;
+  deps `hono`, `@hono/node-server`) — `toNodeHandler` lives there.
+- `@modelcontextprotocol/fastify` **2.0.1** is **not** needed: it exists to create a
+  separate Fastify app (`createMcpFastifyApp`); mounting into the existing app uses
+  `createMcpHandler` + `toNodeHandler` directly (the SDK's own Fastify recipe). We write
+  the Origin guard ourselves (WS-route precedent), since `allowedHosts` lists are
+  localhost-oriented and wrong for arbitrary self-hosted hostnames.
+- `@modelcontextprotocol/client` **2.6.0** (Apache-2.0) as a backend **devDependency**
+  for tests (`Client`, `StreamableHTTPClientTransport`, `InMemoryTransport`).
+- Apache-2.0 is a new licence term in the tree: record it in `docs/THIRD-PARTY.md`,
+  run `pnpm run notices` (the generated file currently lists 16 terms / 861 packages;
+  the backend is already in the `SHIP` set of `scripts/gen-notices.mjs`, so no script
+  change is needed) and keep `notices:check` green.
+- `@modelcontextprotocol/sdk` 1.32.3 is the previous (v1.x) line, now bug/security fixes
+  only — do not start there; `fastmcp` / `mcp-handler` are third-party frameworks with
+  extra runtime deps — rejected (Appendix B).
+
+## 5. Configuration
+
+### 5.1 Server (two new env vars, validated in `core/config.ts`)
 
 | Variable | Default | Notes |
 |---|---|---|
-| `MAILCOLLECT_BASE_URL` (alias `MAILCOLLECT_URL`) | — (required) | API base, e.g. `http://127.0.0.1:8080`; normalised the same way `cli/src/client.ts` does (`normalizeBaseUrl`). In `docker exec` against the all-in-one image that is `http://127.0.0.1:8080` |
-| `MAILCOLLECT_TOKEN` | unset → anonymous | `mc_*` personal token, **user scope** is sufficient (admin tokens work but unlock nothing extra). Sent as the HTTP `Authorization` header (scheme `Bearer`, value = the token); when unset, requests resolve to the shared anonymous identity, so a zero-config local instance works |
-| `MAILCOLLECT_NAMESPACE` | `default` | default namespace for every call; per-call `namespace` argument overrides. `default` (or empty) sends no header, matching the CLI |
-| `MAILCOLLECT_MCP_WRITE` | unset (read-only) | `1` registers the write tools (§6.2). Anything else = read-only |
-| `MAILCOLLECT_MCP_MAX_CHARS` | `20000` | default body truncation budget (clamped 1000..200000); a per-call `maxChars` overrides |
-| `MAILCOLLECT_MCP_MAX_ATTACHMENT_BYTES` | `1048576` | attachments larger than this are refused with instructions instead of being returned |
-| `MAILCOLLECT_MCP_TIMEOUT_MS` | `15000` | per-request HTTP timeout; `wait_for_message` and `rerun_analysis` use their own longer budgets |
+| `MCP_ENABLED` | off | `1`/`true`/`on` registers `POST /api/v1/mcp`. Booleanish parsing like `SMTP_AUTH`/`MC_TRUST_PROXY`. Off = the route does not exist |
+| `MCP_ALLOW_WRITE` | off | `1` registers the 4 state-changing tools (`set_message_state`, `move_message`, `delete_message`, `rerun_analysis`); anything else = read-only |
 
-**Missing configuration never crashes the host.** The server starts with no env at all;
-every tool then returns `isError: true` with the recovery text ("MAILCOLLECT_BASE_URL is
-not set — point it at the API, e.g. http://127.0.0.1:8080"). Hosts hide child stderr, so
-a startup crash would surface as an opaque "server exited".
+Read at boot via `EnvSchema` → `AppEnv` (`contracts.ts`), so `parseEnv` validates them
+and the README configuration table documents them. Everything else is a code constant in
+v1 (not env-configurable): body `maxChars` default 20 000 / cap 200 000; attachment cap
+1 MiB; `wait_for_message` default 30 s / cap 120 s; wake-up fallback 1 s.
+
+### 5.2 Client (nothing to install)
+
+| What | How |
+|---|---|
+| Endpoint URL | `http(s)://<mailcollect-host>/api/v1/mcp` (through the app proxy on `:3000` also works — it forwards `/api/v1`, POST included; direct to the API port is the shorter path) |
+| Credential | `Authorization: Bearer mc_…` header — mint with `mailcollect tokens create "agent"` (scope `user`), Settings → API tokens, or `POST /api/v1/auth/tokens` (`ApiTokenCreateRequest`: `label`, `scopes: user\|admin`, `expiresAt`) |
+| Namespace default | optional `X-MailCollect-Namespace: <slug>` header on the MCP request, or the per-call `namespace` argument |
+| No token | zero-config / anonymous instances only — same access model as the web UI |
 
 ## 6. Tool catalogue
 
-14 tools total: 10 read tools always registered, 4 write tools only with
-`MAILCOLLECT_MCP_WRITE=1`. Every tool also takes an optional `namespace` (slug) that
-overrides `MAILCOLLECT_NAMESPACE` for that call. Every tool returns
-`structuredContent` (validated against its `outputSchema`) **and** a `content` text block
-carrying the same JSON — hosts differ in which one they show the model; revisit this if
-token duplication shows up in practice.
+14 tools: 10 read tools always registered, 4 write tools only with `MCP_ALLOW_WRITE=1`.
+Every tool takes an optional `namespace` (slug) overriding the request default. Every
+tool returns `structuredContent` (validated against its `outputSchema`) **and** a
+`content` text block with the same JSON — hosts differ in which they show the model;
+revisit if token duplication shows up in practice.
 
 Conventions:
 
 - Limits mirror the REST contracts: `ListQuery.limit` 1..200 (default **20** here, vs the
   API's 50 — smaller context), `query` ≤ 300 chars, `SearchQuery.q` 1..300.
 - Ordering is the API's: newest first (`receivedAt desc, id desc`).
-- `404` answers are passed through verbatim (`no visible message: <id>`): invisible,
-  cross-namespace and missing are deliberately indistinguishable; never "soften" this.
-- A `wait` timeout is **not** an error — it is a normal result `{ "timedOut": true }`,
-  mirroring CLI exit code 3, so the agent can branch.
+- `404` answers pass through verbatim (`no visible message: <id>`): invisible,
+  cross-namespace and missing stay indistinguishable.
+- A `wait` timeout is **not** an error — a normal result `{ "timedOut": true }`, mirroring
+  CLI exit code 3.
 - Errors are tool errors (`isError: true`, JSON-RPC success), never protocol errors (§6.4).
 
 ### 6.1 Read tools (always registered)
 
-| Tool | Backing call | Input | Output |
+| Tool | Injected call | Input | Output |
 |---|---|---|---|
-| `list_messages` | `GET /messages` | `query?`, `folder?`, `read?: all\|read\|unread`, `starred?`, `from?`, `to?`, `subject?`, `before?`, `after?` (ISO-8601 UTC), `limit?` (1–200, dflt 20), `cursor?`, `namespace?` | `{ items: MessageSummary[], nextCursor, total }` |
-| `get_message` | `GET /messages/:id` (+ `/raw` for raw) | `id`, `format?: text\|html\|raw` (dflt `text`), `maxChars?` (dflt env, max 200000), `includeHeaders?` (dflt true), `namespace?` | `MessageView` (below) |
-| `wait_for_message` | poll `GET /messages` (`limit: 1`) | filters as `list_messages` minus `cursor`/`limit`; `timeoutSeconds?` (0–300, dflt 30), `pollIntervalMs?` (500–5000, dflt 1000), `includeBody?` (dflt true), `format?`, `maxChars?`, `namespace?` | `{ timedOut: false, message: MessageView }` or `{ timedOut: true, timeoutSeconds }` |
-| `search_messages` | `GET /search` | `q` (1–300), `limit?` (1–200, dflt 20), `namespace?` | `{ items: MessageSummary[], total, q, nextCursor: null }` |
-| `get_analysis` | `GET /messages/:id/analysis` | `id`, `namespace?` | `AnalysisOut` (below) |
-| `get_screenshot` | `GET /messages/:id/analysis` | `id`, `profile?: desktop\|mobile` (dflt `desktop`), `namespace?` | MCP `image` content block (`image/png` base64) — no structuredContent |
-| `get_attachment` | `GET /messages/:id` then `/messages/:id/attachments/:attId` | `id`, `attachmentId`, `namespace?` | content blocks only: `image` (image/*), `text` (text/*, JSON, XML, CSV), or an embedded `resource` with base64 `blob` (everything else), §6.3 |
-| `list_folders` | `GET /folders` | `namespace?` | `{ items: FolderWithCount[] }` |
-| `list_namespaces` | `GET /namespaces` | — | `{ items: NamespaceView[] }` (only namespaces the viewer may access) |
-| `list_templates` | `GET /templates` | `namespace?` | `{ groups: TemplateGroup[], totalGroups }`; each group's `messageIds` capped at 50 client-side (count stays exact) |
+| `list_messages` | `GET /api/v1/messages` | `query?`, `folder?`, `read?: all\|read\|unread`, `starred?`, `from?`, `to?`, `subject?`, `before?`, `after?` (ISO-8601 UTC), `limit?` (1–200, dflt 20), `cursor?`, `namespace?` | `{ items: MessageSummary[], nextCursor, total }` |
+| `get_message` | `GET /api/v1/messages/:id` (+ `/raw` for raw) | `id`, `format?: text\|html\|raw` (dflt `text`), `maxChars?` (dflt 20000, max 200000), `includeHeaders?` (dflt true), `namespace?` | `MessageView` (below) |
+| `wait_for_message` | injected `GET /api/v1/messages` (`limit: 1`) + `ctx.bus` wake | filters as `list_messages` minus `cursor`/`limit`; `timeoutSeconds?` (0–120, dflt 30), `includeBody?` (dflt true), `format?`, `maxChars?`, `namespace?` | `{ timedOut: false, message: MessageView }` or `{ timedOut: true, timeoutSeconds }` |
+| `search_messages` | `GET /api/v1/search` | `q` (1–300), `limit?` (1–200, dflt 20), `namespace?` | `{ items: MessageSummary[], total, q, nextCursor: null }` |
+| `get_analysis` | `GET /api/v1/messages/:id/analysis` | `id`, `namespace?` | `AnalysisOut` (below) |
+| `get_screenshot` | same route | `id`, `profile?: desktop\|mobile` (dflt `desktop`), `namespace?` | MCP `image` content block (`image/png` base64) — no structuredContent |
+| `get_attachment` | `GET /api/v1/messages/:id` then `/messages/:id/attachments/:attId` | `id`, `attachmentId`, `namespace?` | content blocks only: `image` (image/*), `text` (text/*, JSON, XML, CSV), or an embedded `resource` with base64 `blob` (everything else), §6.3 |
+| `list_folders` | `GET /api/v1/folders` | `namespace?` | `{ items: FolderWithCount[] }` |
+| `list_namespaces` | `GET /api/v1/namespaces` | — | `{ items: NamespaceView[] }` (namespaces the viewer may access) |
+| `list_templates` | `GET /api/v1/templates` | `namespace?` | `{ groups: TemplateGroup[], totalGroups }`; each group's `messageIds` capped at 50 client-side (count stays exact) |
 
 **`MessageView`** (returned by `get_message` and `wait_for_message`):
 
@@ -206,47 +330,42 @@ MessageSummary fields (id, receivedAt, from, to, subject, snippet, hasAttachment
 + bodyTruncated: boolean
 ```
 
-- `format: text` returns `textBody`. **HTML-only messages have `textBody: null`** (by
-  design — see `messages.ts` mimeBodies notes), so the handler falls back to `htmlBody`,
-  sets `format: 'html'` and says so in a `content` text prefix. Never returns an empty
-  body because of this.
-- `format: raw` fetches `/messages/:id/raw` (`message/rfc822`, inline attachments
-  included) and truncates at `maxChars` like the others.
+- `format: text` returns `textBody`. **HTML-only messages have `textBody: null`** (the
+  detail route's `mimeBodies` deliberately does not fabricate a text body from HTML), so
+  the handler falls back to `htmlBody`, sets `format: 'html'` and says so in a `content`
+  text prefix. Never an empty body because of this.
+- `format: raw` reads `/api/v1/messages/:id/raw` (`message/rfc822`, inline attachments
+  included) from the inject `rawPayload` and truncates at `maxChars` like the others.
 - Truncation is explicit: `body` ends with `\n…[truncated: showing <n> of <total> chars]`
-  and the flags are set. An agent can request more with a larger `maxChars` or read the
-  attachment/raw endpoints through the CLI/curl when it needs the whole thing.
+  and the flags are set. The agent can raise `maxChars`, or fetch the raw/attachment
+  through the API outside the context window.
 
-**`wait_for_message` semantics** (locked to `cli/src/commands/wait.ts`):
+**`wait_for_message` semantics** (locked to `cli/src/commands/wait.ts`, woken in-process):
 
-1. **Backlog-first:** the very first check is an immediate `GET /messages?limit=1` with the
-   filters. If a stored message matches, it answers at once — CI and "message arrived
-   before the agent started waiting" never race.
-2. Otherwise poll every `pollIntervalMs` until `timeoutSeconds` elapse; each poll is one
-   `GET /messages?limit=1` request.
+1. **Backlog-first:** the first check is an immediate injected `GET /api/v1/messages?limit=1`
+   with the filters. A stored match answers at once — "message arrived before the agent
+   started waiting" never races.
+2. Otherwise subscribe to `ctx.bus.on('message_ingested')`; on any ingest event re-run the
+   same list query; a 1 s timer covers deadline bookkeeping and a safety re-check. `bus.off`
+   in `finally`. **No HTTP polling**, no rate-limit spend per wait — an in-process
+   advantage of serving MCP from the backend.
 3. On timeout return `{ timedOut: true, timeoutSeconds }` with `isError` unset and text
-   pointing at the filter args (a stale message from an earlier run is the usual cause of
-   a surprise hit — see the uniqueness guidance in §10.2 Q8).
+   pointing at the filters (a stale earlier message is the usual cause of a surprise hit
+   — uniqueness guidance in §11 Q7).
 4. Progress: when the client supplied `_meta.progressToken`, emit
-   `notifications/progress` via `ctx.mcpReq.notify` once per poll with an increasing
-   `progress` (elapsed seconds) so hosts with display timeouts show movement. No token →
-   no notifications.
-5. Cancellation: stop on `ctx.mcpReq.signal` abort and return whatever is known
-   (`timedOut` result) without throwing.
-6. `429 RATE_LIMITED`: read `Retry-After`, sleep `min(retryAfter, 10s)` once and continue
-   if still before the deadline; a second 429 or one past the deadline surfaces as the
-   error (§6.4). One second polling = 60 req/min against the global **500 req/min per IP**
-   budget (`api/app.ts`), so one agent is cheap; the default was raised from the CLI's
-   500 ms deliberately.
-7. `includeBody: false` returns only the `MessageSummary` fields (cheaper follow-up when
-   the agent will call `get_message` with filters anyway).
+   `notifications/progress` via `ctx.mcpReq.notify` (increasing `progress` = elapsed
+   seconds, at most once per second). That also keeps proxies from cutting a long wait:
+   the response switches to SSE the moment a notification is emitted. No token → no
+   notifications → the response is buffered until the tool returns; keep such waits at
+   the 30 s default (proxy defaults, §7).
+5. Cancellation: stop on `ctx.mcpReq.signal` abort, unsubscribe, return the `timedOut`
+   shape without throwing.
+6. `timeoutSeconds` cap 120 s — below Node's default `requestTimeout` (300 s) and within
+   what a reverse proxy can be configured for (§7).
+7. `includeBody: false` returns only the `MessageSummary` fields.
 
-Why polling and not the WS hub: the hub (`/api/v1/ws`) exists and supports
-`?access_token=`, but it pushes `message_ingested` summaries for *everything* the viewer
-can see, so filters would have to be re-implemented client-side and a reconnecting
-socket is a second failure mode. Polling matches the CLI and is the portable primitive;
-a WS fast path is a possible later optimisation behind the same tool contract.
-
-**`AnalysisOut`** = `MessageAnalysisView` with the screenshot `dataBase64` stripped:
+**`AnalysisOut`** = the `MessageAnalysisView` the route returns, with screenshot
+`dataBase64` stripped:
 
 ```
 linkCheckEnabled, links: LinkCheckSummary | null, compat: CompatReport | null,
@@ -256,261 +375,254 @@ screenshots: { capturedAt, available, error?,
 capabilities: { linkCheck, spam, screenshots }
 ```
 
-Screenshots are the only way `get_analysis` output could blow up a context window
-(desktop 1280×800 and mobile 390×844 PNGs per message, `jobs/screenshots.ts`), so the
-base64 never travels in the analysis payload; `get_screenshot` turns one shot into an
-`image` content block on demand. When an instance has no Chromium sidecar,
-`capabilities.screenshots` is false and `get_screenshot` returns `isError` with that
-fact (not an empty image).
+Screenshots (desktop 1280×800, mobile 390×844 PNGs per message, `jobs/screenshots.ts`)
+are the only payload that could blow a context window, so the base64 never travels in the
+analysis result; `get_screenshot` turns one shot into an `image` content block on demand.
+When the instance has no Chromium sidecar, `capabilities.screenshots` is false and
+`get_screenshot` returns `isError` with that fact.
 
-### 6.2 Write tools (`MAILCOLLECT_MCP_WRITE=1` only)
+### 6.2 Write tools (`MCP_ALLOW_WRITE=1` only)
 
-Not registered — absent from `tools/list` — in the default read-only server, so the
-model cannot even attempt them.
+Not registered — absent from `tools/list` — in the default read-only server, so the model
+cannot even attempt them.
 
-| Tool | Backing call | Input | Output |
+| Tool | Injected call | Input | Output |
 |---|---|---|---|
-| `set_message_state` | `PATCH /messages/:id/state` | `id`, `read?`, `starred?`, `folderIds?` (≥1 required, enforced by the API), `namespace?` | `{ messageId, state }` |
-| `move_message` | `GET /folders` (resolve name-or-id, case-insensitive like the CLI) → `GET /messages/:id` → `PATCH /state` | `id`, `folder`, `namespace?` | `{ messageId, folder: {id, name}, folderIds }` — labels are **additive** (union), matching `mailcollect move` |
-| `delete_message` | `DELETE /messages/:id` | `id`, `namespace?` | `{ ok: true }` — per-user soft delete |
-| `rerun_analysis` | `POST /messages/:id/analysis/rerun` | `id`, `namespace?` | `AnalysisOut` — HTTP timeout 60 s; may take seconds (link checks, Chromium) |
+| `set_message_state` | `PATCH /api/v1/messages/:id/state` | `id`, `read?`, `starred?`, `folderIds?` (≥ 1 required — the route enforces it), `namespace?` | `{ messageId, state }` |
+| `move_message` | `GET /api/v1/folders` (resolve name/id, case-insensitive) → `GET /api/v1/messages/:id` → `PATCH …/state` | `id`, `folder`, `namespace?` | `{ messageId, folder: {id, name}, folderIds }` — labels are **additive** (union), matching `mailcollect move` |
+| `delete_message` | `DELETE /api/v1/messages/:id` | `id`, `namespace?` | `{ ok: true }` — per-user soft delete |
+| `rerun_analysis` | `POST /api/v1/messages/:id/analysis/rerun` | `id`, `namespace?` | `AnalysisOut` — in-flight request budget 60 s; may take seconds (link checks, Chromium) |
 
-Why writes are opt-in: message bodies are attacker-controlled text. The worst an
-injected instruction can do against the default server is consume context and mislead its
-own run; with writes enabled it can also delete/re-label that user's mail. The flag is
-set by the operator in the host configuration, not by the tool arguments, so injected mail
-text cannot turn it on. Admin surfaces stay out either way (§2).
+Why writes are opt-in: message bodies are attacker-controlled text. Against the default
+server an injected instruction can at worst waste context and mislead its own run; with
+writes enabled it can also delete or re-label that user's mail. The flag is set by the
+operator in the server env, not by tool arguments, so injected mail text cannot turn it
+on. Admin surfaces stay out either way (§2).
 
 ### 6.3 Attachments, sizes, truncation
 
-- `get_attachment` first reads `GET /messages/:id` to find `attachments[].id` and its
-  `size`. If `size > MAILCOLLECT_MCP_MAX_ATTACHMENT_BYTES`, return `isError: true` with
-  text: the filename, the size, the cap and the two ways to get the bytes outside the
-  model context (`GET /api/v1/messages/:id/attachments/:attId` with the bearer, or the
-  message's `attachments.zip`).
-- Otherwise fetch the bytes and pick a content block: `image/*` → `image` block (base64
-  comes straight from the API response); `text/*`, `*.json`, `*.xml`, `*.csv` → `text`
-  block (UTF-8, lossy decode allowed, capped at `maxChars`); anything else → an embedded
+- `get_attachment` first reads `GET /api/v1/messages/:id` (injected) to find
+  `attachments[].id` and `size`. If `size > 1 MiB` (constant), return `isError: true`
+  with the filename, size, cap and the two ways to get the bytes outside the model
+  context: `GET /api/v1/messages/:id/attachments/:attId` with the bearer, or the
+  message's `attachments.zip`.
+- Otherwise fetch the bytes from the attachment route's `rawPayload` and pick a content
+  block: `image/*` → `image` block; `text/*`, `*.json`, `*.xml`, `*.csv` → `text` block
+  (UTF-8, lossy decode allowed, capped at `maxChars`); anything else → an embedded
   `resource` block with `uri: mailcollect://messages/<id>/attachments/<attId>`, the
   `mimeType` and the base64 `blob`.
-- Caps everywhere a payload enters the model: body chars (`maxChars`, default 20 000, max
-  200 000), attachment bytes (1 MiB default), list page (≤ 200 summaries, default 20),
-  template message ids (50 per group). A hostile message (huge HTML, base64-bomb raw MIME)
-  can cost at most the configured caps per call.
+- Caps everywhere a payload enters the model: body chars (default 20 000, max 200 000),
+  attachment bytes (1 MiB), list page (≤ 200 summaries, default 20), template message ids
+  (50 per group). A hostile message (huge HTML, base64-bomb raw MIME) costs at most the
+  cap per call.
 
 ### 6.4 Errors
 
-All data-path failures come back as MCP **tool errors**: `{ isError: true, content:
-[{type: 'text', text}] }` (JSON-RPC success — the model reads and recovers). The SDK also
-converts a thrown exception into the same shape; the client's `ApiError` is caught and
-rendered explicitly so the API's `code` and `message` survive.
+Data-path failures come back as MCP **tool errors**: `{ isError: true, content:
+[{type: 'text', text}] }` (JSON-RPC success — the model reads and recovers). The
+injected client maps the API error envelope (`{ error: { code, message, details } }`)
+onto that text, so `code` and `message` survive; the SDK also converts a thrown
+exception into the same shape, but we catch explicitly so the mapping is ours.
 
 | Situation | Text the model sees |
 |---|---|
-| `AUTH_REQUIRED` (401) | `AUTH_REQUIRED: authentication required — set MAILCOLLECT_TOKEN to a personal API token …` |
-| `AUTH_INVALID` / `AUTH_TOKEN_EXPIRED` (401) | `<CODE>: … check MAILCOLLECT_TOKEN (mint a new token …) or MAILCOLLECT_BASE_URL` |
-| `FORBIDDEN` (403) | API message verbatim |
+| `AUTH_REQUIRED` (401) | `AUTH_REQUIRED: authentication required — send Authorization: Bearer <mc_* token> …` |
+| `AUTH_INVALID` / `AUTH_TOKEN_EXPIRED` (401) | `<CODE>: … check the token (mint a new one) or the namespace access` |
+| `FORBIDDEN` (403) | API message verbatim (e.g. CSRF/cross-origin refusals) |
 | `NOT_FOUND` (404) | API message verbatim (`no visible message: <id>`, `unknown namespace: <slug>`) — never elaborated |
 | `VALIDATION` (400/422) | API message + `details` (the shared zod issues) — the model fixes its arguments |
 | `RATE_LIMITED` (429) | `RATE_LIMITED: retry after <n>s` (from `Retry-After`) |
 | `INTERNAL` / `UPSTREAM_UNAVAILABLE` (5xx) | API message verbatim |
-| Unreachable / timed out | `Cannot reach MailCollect at <base URL>: <cause>` |
-| Tool argument schema violation | Produced by the SDK before the handler runs (`limit: Too big: expected number to be ≤200`) — nothing to implement |
+| Tool argument schema violation | Produced by the SDK before the handler runs (`limit: Too big: expected number to be ≤200`) |
 | `wait_for_message` timeout | **not an error**: `{ timedOut: true }` (§6.1) |
+| Auth failure at the HTTP layer (bad/expired token, cross-origin browser) | The API's standard 401/403 JSON error envelope returned by the preHandler — before MCP sees the request (no JSON-RPC response is produced) |
 
-Server-side config problems (no base URL, unknown namespace in the arg, write tool called
-somehow without the flag) use the same `isError` channel with recovery text. Protocol
-errors are reserved for genuinely malformed JSON-RPC/SDK requests.
+## 7. Protocol details, proxies, and client compatibility
 
-## 7. Deferred shape: in-backend Streamable HTTP
+- **Transport:** Streamable HTTP, stateless. POST carries JSON-RPC; the response is a
+  single `application/json` body, upgrading to an SSE stream only when a tool handler
+  emits a notification before its result (progress during `wait_for_message`). The
+  handler serves 2025-era clients from the same factory by default.
+- **Required request header:** `Accept: application/json, text/event-stream` (MCP spec;
+  every standard client sends it; a bare curl must add it). `Content-Type:
+  application/json` — the API's content-type contract already accepts only JSON.
+- **Reverse proxies:** SSE responses need buffering off (`proxy_buffering off` /
+  `X-Accel-Buffering: no` on nginx) and a read timeout ≥ the wait budget if long waits
+  are used (`proxy_read_timeout` defaults to 60 s). The app proxy on `:3000` forwards
+  `/api/v1` — verify it streams SSE unbuffered; document in `docs/DEPLOYMENT.md`. Default
+  waits (30 s) are safe everywhere.
+- **Node:** default `server.requestTimeout` 300 s is above the 120 s wait cap; no change
+  needed. A waiting handler holds one request open (memory-cheap); no extra concurrency
+  control in v1 beyond the 120 s cap and the global rate limit.
+- **Rate limit:** the route keeps the global 500 req/min per IP budget; a wait is one
+  held request, not a poll. (Injected sub-requests are the caveat in §4.3.)
+- **Not offered in v1:** GET SSE streams, sessions, resumability, Tasks, resources,
+  prompts, OAuth discovery / `WWW-Authenticate` challenges, cross-origin browser
+  connectors. Each has a clean later path (Appendix C, §11).
+- **Client check (manual):**
 
-Only if remote/hosted MCP is wanted later (e.g. a team gateway, a claude.ai-style web
-connector, or agents that cannot spawn a process). Sketch, not planned for v1:
+  ```sh
+  curl -s -X POST http://127.0.0.1:8080/api/v1/mcp \
+    -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    -H "Authorization: Bearer $MC_TOKEN" \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+  ```
 
-- Mount `POST /api/v1/mcp` inside the backend with SDK v2's `@modelcontextprotocol/fastify`
-  + `@modelcontextprotocol/node`: `createMcpFastifyApp({ allowedHosts: … })` (Host/Origin
-  validation — DNS-rebinding protection is built in), `createMcpHandler(factory)` +
-  `toNodeHandler`, and the caller's bearer verified from `request.headers.authorization`
-  and attached as `request.raw.auth` (handlers read it from the request context). Stateless
-  per-request factory, no session store.
-- Tool code is shared: `buildServer(client)` is transport-agnostic, and the HTTP mount
-  constructs the same `client` pointed at the backend's own loopback URL with the caller's
-  bearer (or wraps `app.inject`). Nothing in `tools/` changes.
-- Cost and why it waits: it edits integrator-owned seams (`backend/src/api/app.ts`,
-  `src/index.ts`), adds the MCP SDK to the backend's production graph, spends the shared
-  500 req/min per-IP budget, needs `allowedHosts` plumbing and its own tests — and the
-  spec's authorization story is **OAuth 2.1** (protected-resource metadata + resource
-  indicators), while our tokens are static bearers. Static bearer works for desktop agents
-  that can set headers; browser connectors would need OAuth discovery endpoints, which is
-  a project of its own. Revisit when someone needs the HTTP shape.
+## 8. Security
 
-## 8. Distribution, install, documentation
+Threats considered, with the control for each:
 
-- **Today:** inside the all-in-one image next to the CLI — `Dockerfile.all` gains a
-  `/usr/local/bin/mailcollect-mcp` wrapper (`cd /app/mcp && exec node --import tsx
-  /app/mcp/src/main.ts "$@"`) and the install filter `--filter @mailcollect/mcp...`;
-  from a checkout via `node --import tsx /path/to/mailcollect/mcp/src/main.ts` or
-  `pnpm --filter @mailcollect/mcp start`.
-- **npm: not for v1** (§10.2 Q1 resolved). No workspace is published today: the images are
-  the distribution channel and the CLI ships inside `mailcollect-all` as a
-  tsx-from-source wrapper. An npm package would add the repo's first build/publish
-  pipeline (compiled JS or `tsx` at runtime, provenance, claiming the `@mailcollect`
-  scope — `@mailcollect/mcp` and `@mailcollect/cli` are unclaimed on the registry today)
-  for one persona the image can cover. The fallback for "laptop agent + remote instance,
-  no checkout" is a small `mailcollect/mcp` OCI image on the existing Docker Hub release
-  pipeline, or the §7 HTTP shape; the official MCP registry lists OCI packages and
-  remote-only entries, so npm is not required for discovery either.
-- **Host configuration** (illustrative; host syntax moves — the values to configure are
-  `command`, `args` and `env`; the two shapes below are the common `mcpServers` JSON for
-  Claude Code/Desktop, Cursor, … and Codex's TOML `mcp_servers` table):
+| Threat | Control |
+|---|---|
+| Indirect prompt injection via email bodies | read-only default; no admin tools; no `messages/:id/release`; write tools absent unless the operator sets `MCP_ALLOW_WRITE=1`; credential is a header, never a tool argument; payload caps; tool descriptions label body content as untrusted data |
+| Credential leakage | tokens only in the `Authorization` header; request logging is already disabled with URL scrubbing (`access_token=***`); no token in URLs; tools never echo request headers |
+| Visibility / namespace bypass | every data path goes through the existing route handler (`resolveNamespace`, `loadScoped`, visibility rules); 404s stay indistinguishable |
+| Hostile browser page (DNS rebinding, CSRF) | `Origin`-vs-`Host` guard on the route (WS-route rule); existing CSRF guard for cookie auth; CORS default deny-all and hijacked responses carry no CORS headers |
+| Unauthenticated exposure | endpoint is opt-in (`MCP_ENABLED=1`); with anonymous access enabled it exposes exactly what the anonymous inbox already exposes; in team deployments anonymous is governed by visibility rules / disabled |
+| Resource exhaustion | body caps (20 000 default / 200 000 max), attachment cap 1 MiB, wait cap 120 s, list limit 200, global 500 req/min/IP rate limit; no recursive or bulk operations exposed |
+| Protocol churn | the SDK owns JSON-RPC/transport framing; the tool layer touches only shared contracts and injected routes |
 
-  ```jsonc
-  // .mcp.json / mcpServers block — Claude Code, Claude Desktop, Cursor, …
-  // Option A: reuse the all-in-one container the app is already sending mail to.
-  {
-    "mcpServers": {
-      "mailcollect": {
-        "command": "docker",
-        "args": ["exec", "-i",
-                 "-e", "MAILCOLLECT_BASE_URL=http://127.0.0.1:8080",
-                 "-e", "MAILCOLLECT_TOKEN=mc_…",
-                 "mailcollect", "mailcollect-mcp"]
-      }
+Never expose `release` (sends real mail) or admin tools to a model; that is a v1-and-beyond
+rule of this design.
+
+## 9. Documentation and rollout
+
+- This file becomes the reference (status → implemented, env table, tool list).
+- `README.md`: "MCP" bullet next to the CLI/API description, the two env vars in the
+  configuration table, a two-line "point your agent at `…/api/v1/mcp`" snippet.
+- `docs/DEPLOYMENT.md`: `MCP_ENABLED` / `MCP_ALLOW_WRITE`, token minting, reverse-proxy
+  notes (SSE buffering, read timeout), security posture (opt-in; anonymous exposure
+  mirrors the instance).
+- `ARCHITECTURE.md`: one line in the API section naming `/api/v1/mcp`.
+- `docs/THIRD-PARTY.md` + regenerated `THIRD-PARTY-NOTICES.md` (Apache-2.0 SDK).
+- `CHANGELOG.md` at release time (not in the feature PR). `docs/STATUS.json` is
+  integrator-owned — untouched.
+- Nothing to publish, no image composition change; `docker run mailcollect/mailcollect-all`
+  users opt in with `-e MCP_ENABLED=1`.
+
+Host configuration (illustrative — the values are the URL and the header; exact host
+syntax moves, so check the host's docs):
+
+```jsonc
+// Streamable-HTTP-capable MCP hosts that take a URL + headers (Cursor, VS Code, …)
+{
+  "mcpServers": {
+    "mailcollect": {
+      "url": "http://localhost:8080/api/v1/mcp",
+      "headers": { "Authorization": "Bearer mc_your_token_here" }
     }
   }
-  ```
+}
+```
 
-  ```jsonc
-  // Option B: from a checkout (no token = anonymous, fine for zero-config local).
-  {
-    "mcpServers": {
-      "mailcollect": {
-        "command": "node",
-        "args": ["--import", "tsx", "/path/to/mailcollect/mcp/src/main.ts"],
-        "env": { "MAILCOLLECT_BASE_URL": "http://127.0.0.1:8080", "MAILCOLLECT_NAMESPACE": "default" }
-      }
-    }
-  }
-  ```
+```sh
+# Claude Code (illustrative syntax): --transport http with the token header
+claude mcp add --transport http mailcollect http://localhost:8080/api/v1/mcp \
+  --header "Authorization: Bearer mc_your_token_here"
+```
 
-  ```toml
-  # Codex (~/.codex/config.toml)
-  [mcp_servers.mailcollect]
-  command = "node"
-  args = ["--import", "tsx", "/path/to/mailcollect/mcp/src/main.ts"]
-  env = { MAILCOLLECT_BASE_URL = "http://127.0.0.1:8080" }
-  ```
+## 10. Verification plan
 
-- **Docs to ship with the implementation:** this file becomes the reference (flip the
-  status line), README gains a short "AI agents / MCP" bullet next to the CLI section
-  with the env table rows above, `ARCHITECTURE.md` §1 layout line (`/mcp` workspace) and
-  §3 CLI line, `docs/DEPLOYMENT.md` notes the bin inside `mailcollect-all`, and
-  `docs/THIRD-PARTY.md` records the Apache-2.0 dependency.
-- **Token minting:** `mailcollect tokens create "agent"` (CLI), Settings → API tokens in
-  the UI, or `POST /api/v1/auth/tokens` with `{ "label": "agent", "scopes": "user" }`.
-  Token creation already accepts `scopes: user|admin` and optional `expiresAt`.
+Nothing is claimed without a run artifact; every gate is run from the worktree.
 
-## 9. Verification plan
-
-Nothing is claimed without a run artifact; every gate below is run from the worktree.
-
-1. **Unit (vitest, fake fetch — the CLI's test precedent):**
-   - tool input schemas accept/reject the API's own limits (via `@modelcontextprotocol/client`
-     in-memory, like the SDK docs' `Test a server` recipe) and `tools/list` names are exactly
-     the 10 read tools without the flag, 14 with it;
-   - `list_messages` query-string serialisation against `ListQuery`; cursor passthrough;
+1. **Unit (vitest, in `backend/src/mcp/__tests__`):**
+   - `buildMcpServer` over `InMemoryTransport.createLinkedPair()` with a fake injected
+     client: `tools/list` names are exactly the 10 read tools with `MCP_ALLOW_WRITE`
+     unset and 14 with it set; input limits match `ListQuery` (limit ≤ 200, q ≤ 300);
    - `get_message`: text/html/raw selection, HTML-only fallback (`textBody: null` →
      `format: 'html'`), truncation boundary (`maxChars` + 1), flags, `includeHeaders`;
-   - `get_analysis`: screenshot base64 never appears in structured output; template and
-     capabilities objects pass through;
+   - `get_analysis`: screenshot base64 never appears; template and capabilities pass
+     through; `get_screenshot`: image block, error when unavailable;
    - `get_attachment`: size gate, image/text/resource routing, 404 passthrough;
-   - `wait_for_message` with injected clock/sleep: backlog hit answers on the first call
-     (no sleep), timeout returns `{timedOut:true}` not an error, polls at the configured
-     interval, honours `Retry-After` once on 429, aborts on signal;
-   - error mapping table §6.4 for each API error code and for unreachable/timeout;
-   - namespace: per-call arg beats env, `default`/empty sends no header.
-2. **stdio e2e (real process):** spawn `node --import tsx mcp/src/main.ts` with a stub
-   server that mirrors the real response shapes (the CLI's `live-shape-stub.mjs` pattern),
-   connect with `@modelcontextprotocol/client` over stdio, `tools/list`, `tools/call`
-   happy paths, assert stdout carries only protocol lines (stderr has the banner) and the
-   process exits cleanly on stdin EOF.
-3. **Live smoke against a booted backend:** backend on ephemeral high ports with a
-   temporary `DATA_DIR` and admin bootstrap, `POST /auth/tokens` to mint an `mc_*`
-   token, send one real SMTP message through the SMTP listener, then: `wait_for_message` answers
-   from the backlog; a second `wait_for_message` with a unique `to:` answers when a new
-   SMTP message lands mid-wait; `get_message` returns the body; `get_analysis` returns the
-   link-check/compat blocks; cross-namespace id answers the 404 text; anonymous mode
-   (no token) sees the seeded allow-all inbox on a fresh instance.
-4. **Manual inspector check:** `npx @modelcontextprotocol/inspector node --import tsx
-   mcp/src/main.ts` → Tools tab lists and calls the surface (SDK-documented smoke).
+   - `wait_for_message` with injected clock/bus: backlog hit answers on the first call
+     (no wait), timeout returns `{timedOut:true}` (not an error), an ingest event wakes
+     it and re-queries, abort signal stops it and unregisters the listener;
+   - error mapping table §6.4 for each API error code; namespace arg/header/default.
+2. **Route + integration (real stack, `makeApi({ envOptions: { MCP_ENABLED: true, … } })`):**
+   listen on an ephemeral port, reuse `makeApi`'s `mc_*` token, drive a real `Client` +
+   `StreamableHTTPClientTransport` from `@modelcontextprotocol/client` (devDependency)
+   against `…/api/v1/mcp`:
+   - `initialize` + `tools/list`; `list_messages`, `get_message`, `search_messages`
+     against a seeded message; `get_attachment` binary via `rawPayload`;
+   - `wait_for_message` answers from the backlog; a second call returns when a message is
+     ingested mid-wait (storage insert + bus emit, or the SMTP listener);
+   - `X-MailCollect-Namespace` header and the `namespace` argument: member sees it,
+     non-member gets the 404 text, unknown slug gets `unknown namespace: <slug>`;
+   - anonymous request (no token) on a zero-config instance; invalid token → 401 error
+     envelope from the preHandler; `Origin: http://evil.example` → 403;
+   - `MCP_ENABLED` unset → `/api/v1/mcp` is 404; `MCP_ALLOW_WRITE` unset → write tools
+     absent from `tools/list`;
+   - injected-call rate-limit accounting observed (records the real numbers, §4.3).
+3. **Live smoke (manual, recorded into the PR):** boot `mailcollect-all` (or the backend)
+   with `MCP_ENABLED=1`, `curl` `tools/list` as above, `wait_for_message` over a real
+   SMTP send, and the same through a real host if available.
+4. **Proxies (if the app proxy is in the path):** confirm SSE progress from
+   `wait_for_message` passes the Nuxt `/api/v1` proxy unbuffered; record the result.
 5. **Gates:** `pnpm -r --workspace-concurrency=1 typecheck`, `pnpm -r
    --workspace-concurrency=1 test`, `pnpm run notices:check` (after `pnpm run notices`).
-   Revert harness mock report churn in `docs/reports/pkg-test` unless a report refresh is intended.
+   Revert harness mock report churn in `docs/reports/pkg-test` unless a refresh is
+   intended.
 
-Rough effort (estimate, not measured): ~600–900 LOC + tests for M1+M2, proportional to the
-CLI package (176-line client + 8 command files, 33 tests). No backend code.
+Rough effort (estimate, not measured): ~700–1000 LOC + tests inside `backend/` (mostly
+tool wrappers and their tests); no new package.
 
-## 10. Milestones and open questions
+## 11. Milestones and open questions
 
-### 10.1 Milestones
+### 11.1 Milestones
 
 Each milestone is a reviewable PR on `feat/mcp` (or stacked PRs); M1 does not merge until
 this design is accepted.
 
 | | Scope | Done when |
 |---|---|---|
-| **M0** | this design doc | reviewed; open questions §10.2 resolved or explicitly deferred |
-| **M1** | package skeleton (`mcp/`, workspace wiring), `config.ts`, `client.ts`, `buildServer`, read tools: `list_messages`, `get_message`, `search_messages`, `wait_for_message` | unit tests + stdio e2e against the shape-mirroring stub green; `pnpm -r typecheck` green; live smoke of the wait backlog/hit paths; notices regenerated (`notices:check`) |
-| **M2** | `get_analysis`, `get_screenshot`, `get_attachment`, `list_folders`, `list_namespaces`, `list_templates` | unit tests for base64 stripping, attachment routing/size gate, truncation caps; live analysis smoke |
-| **M3** | write tools behind `MAILCOLLECT_MCP_WRITE`, `Dockerfile.all` bin + filter (if §10.2 Q2 = ship), docs (this file flipped to implemented, README bullet, `ARCHITECTURE.md` lines, `docs/THIRD-PARTY.md`) | gates green; full tool list (10 / 14) asserted; image smoke via `docker exec -i … mailcollect-mcp` |
-| **M4** (deferred) | in-backend Streamable HTTP (§7), OAuth 2.1 metadata, Tasks extension, resources/prompts, `compare_messages` | only if a host/connector need appears |
+| **M0** | this design doc | reviewed; open questions §11.2 resolved or explicitly deferred |
+| **M1** | `MCP_ENABLED` env, route mount + origin guard + hijack, `handler.close()` drain hook, `injectedApi`, `buildMcpServer`, read tools: `list_messages`, `get_message`, `search_messages`, `wait_for_message` | unit + real-stack integration tests green; `pnpm -r typecheck` green; live curl smoke; notices regenerated (`notices:check`) |
+| **M2** | `get_analysis`, `get_screenshot`, `get_attachment`, `list_folders`, `list_namespaces`, `list_templates` | unit tests for base64 stripping, attachment routing/size gate, caps; live analysis smoke |
+| **M3** | `MCP_ALLOW_WRITE` tools, docs (this file flipped to implemented, README rows + bullet, `ARCHITECTURE.md` line, `DEPLOYMENT.md` proxy/security notes, `docs/THIRD-PARTY.md`) | gates green; tool list 10 / 14 asserted; image smoke with `MCP_ENABLED=1` |
+| **M4** (deferred) | OAuth discovery / browser connectors, resources & prompts, Tasks extension, `compare_messages`, GET stream | only if a host/connector need appears |
 
-### 10.2 Open questions (decisions needed at implementation time)
+### 11.2 Open questions (decisions needed at implementation time)
 
-1. **Publish to npm? — resolved: no for v1.** Nobody *needs* it: the local Docker user
-   runs the bin inside `mailcollect-all` (§8); a repo/CI user has the checkout; the only
-   persona without a no-npm path is a laptop agent talking to a *remote* instance with
-   neither Docker nor a checkout. All workspaces are `private: true` today with no publish
-   job and no npm credentials in CI, and the CLI precedent is an image wrapper — npm would
-   add the repo's first build/publish pipeline for that one case. Revisit when (a) that
-   persona shows up concretely, (b) the package grows a compiled-JS build for another
-   reason, or (c) the MCP registry entry wants an npm package (it also accepts OCI and
-   remote-only entries, checked 2026-12-24).
-2. **Does `mcp` ship in the images in v1?** (This is the real distribution decision now
-   that Q1 is closed — without it the only install path is a checkout.) If yes: add it to `scripts/gen-notices.mjs`
-   `SHIP`, bump the `Dockerfile.all` filter, and regenerate notices (package count grows
-   from 861 with the Apache-2.0 SDK subtree). If it stays a repo-only tool, notices are
-   unaffected — but then `docker exec` installs need a local build.
-3. **Wait ergonomics vs host tool timeouts.** Some hosts cap a tool call well below 30 s.
-   Defaults: `timeoutSeconds` 30, max 300, progress notifications every poll. Revisit if
-   real hosts cut calls short; the spec's **Tasks extension** (2026-07-28) is the
-   spec-native answer for long waits and a candidate for a later milestone.
-4. **Duplicate JSON in `structuredContent` + text content** (§6) — keep, or text-only until
-   a host is seen to mis-render one of them.
-5. **Write flag granularity** — one `MAILCOLLECT_MCP_WRITE=1` switch now; a per-tool
-   allowlist is more work with no demonstrated demand.
-6. **`compare_messages`** — would need a server-side diff (port of
-   `app/shared/utils/diff.ts`, bounded LCS, MAX_DP 600) or two `get_message` calls. Not in
-   v1; the agent can diff two bodies itself.
-7. **OpenAPI spec for the REST API** — Mailpit exposes `/api/v1/swagger.json`; MailCollect
-   has none. Separate, useful for generic API agents and docs, not required for this work.
-8. **Uniqueness guidance for `wait`.** Backlog-first `wait` can return a message from an
+1. **Flag naming** — `MCP_ENABLED` / `MCP_ALLOW_WRITE` are the proposed names (booleanish
+   `EnvSchema` entries, default off); rename before M1 lands if you prefer a different
+   prefix or a route toggle.
+2. **Anonymous MCP access** — this design mirrors the REST model (no token → anonymous
+   identity, governed by visibility rules, gated by the opt-in flag). Alternative: require
+   an authenticated user for every MCP call (stricter for zero-config instances, but then
+   a fresh `docker run` has no account to mint a token from without `create-admin`).
+   Decide before M1 lands.
+3. **Wait ergonomics vs proxies** — default 30 s, cap 120 s, progress notifications keep
+   proxies alive when the client asks for progress. Revisit if real hosts cut calls
+   short; the spec's Tasks extension (2026-07-28) is the spec-native answer for long
+   waits and a candidate for M4.
+4. **Duplicate JSON in `structuredContent` + text content** (§6) — keep, or text-only
+   until a host is seen to mis-render one of them.
+5. **Write flag granularity** — one `MCP_ALLOW_WRITE=1` switch now; a per-tool allowlist
+   is more work with no demonstrated demand.
+6. **OpenAPI spec for the REST API** — Mailpit exposes `/api/v1/swagger.json`;
+   MailCollect has none. Separate, useful for generic API agents and docs, not required
+   for this work.
+7. **Uniqueness guidance for `wait`.** Backlog-first `wait` can return a message from an
    earlier run matching loose filters. Document (and put in the tool description) the
    reliable pattern: capture `receivedAt` before triggering the flow and pass `after`, or
    use a per-run unique recipient (e.g. plus-addressing) or subject token.
+8. **`compare_messages`** — would need an API-side diff (port of
+   `app/shared/utils/diff.ts`, bounded LCS, MAX_DP 600) or two `get_message` calls. Not in
+   v1; the agent can diff two bodies itself.
 
-## 11. Appendix A — endpoint map (verified on `main` @ v1.4.1, 2026-12-24)
+## 12. Appendix A — tool ↔ route map (verified on `main` @ v1.4.1, 2026-12-24)
 
-| Tool | Method + path | Shared schema(s) |
+| Tool | Method + path (injected) | Shared schema(s) |
 |---|---|---|
 | `list_messages` | `GET /api/v1/messages` | `ListQuery` → `ListResult` (`MessageSummary`) |
-| `get_message` | `GET /api/v1/messages/:id`, `…/:id/raw` | `MessageDetail`; raw = `message/rfc822` |
-| `wait_for_message` | `GET /api/v1/messages?limit=1` (poll) | `ListQuery` → `MessageSummary` → `MessageDetail` |
-| `search_messages` | `GET /api/v1/search?q&limit` | inline `SearchQuery` (q ≤ 300, limit ≤ 200) → `{items,total,q,nextCursor}` |
+| `get_message` | `GET /api/v1/messages/:id`, `…/:id/raw` | `MessageDetail`; raw = `message/rfc822` (`rawPayload`) |
+| `wait_for_message` | `GET /api/v1/messages?limit=1` + `ctx.bus` `message_ingested` | `ListQuery` → `MessageDetail` |
+| `search_messages` | `GET /api/v1/search?q&limit` | local `SearchQuery` (q ≤ 300, limit ≤ 200) → `{items,total,q,nextCursor}` |
 | `get_analysis` / `get_screenshot` / `rerun_analysis` | `GET /api/v1/messages/:id/analysis`, `POST …/analysis/rerun` | `MessageAnalysisView` (+ `LinkCheckSummary`, `CompatReport`, `SpamReport`, `ScreenshotReport`) |
-| `get_attachment` | `GET /api/v1/messages/:id/attachments/:attId` | `AttachmentMeta` |
+| `get_attachment` | `GET /api/v1/messages/:id/attachments/:attId` | `AttachmentMeta`; bytes via `rawPayload` |
 | `list_folders` | `GET /api/v1/folders` | `FolderListResponse` / `FolderWithCount` |
-| `list_namespaces` | `GET /api/v1/namespaces` | `NamespaceListResponse` |
+| `list_namespaces` | `GET /api/v1/namespaces` | `NamespaceListResponse` (not namespace-scoped) |
 | `list_templates` | `GET /api/v1/templates` | `TemplateListResponse` / `TemplateGroup` |
 | `set_message_state` | `PATCH /api/v1/messages/:id/state` | `MessageStatePatch` → `{messageId, state}` |
 | `move_message` | `GET /api/v1/folders` + `GET /api/v1/messages/:id` + `PATCH …/state` | as above (same steps as `cli/src/commands/actions.ts` `move`) |
@@ -521,45 +633,86 @@ Deliberately **not** mapped: `/auth/*` (except token minting outside the MCP ser
 `/admin/settings`, `/admin/webhooks/*`, `/admin/retention/run`), `/messages/:id/release`,
 `/threads`, `/ws`, `/healthz`, `/metrics`, `/auth/me/preferences`.
 
-Also verified for the auth/env section: `ApiTokenCreateRequest` accepts the scope enum
-`user` or `admin`; auth resolves a personal `Authorization` bearer (`mc_*`), the `mc_at`
-cookie, or `?access_token=` and falls back to the shared anonymous identity when no
-credential is presented; every route runs the authenticate preHandler; a missing or
-disabled account falls back to "no valid credential". Namespace selection:
-`X-MailCollect-Namespace: <slug>` header (wins) or `?namespace=<slug>`, lower-cased,
-absent/`default` = the default namespace; unauthorized namespace → 404.
+Also verified for §4.2/§5: `ApiTokenCreateRequest` accepts `label`, the scope enum
+(`user` or `admin`, default `user`) and optional `expiresAt`; auth resolves a personal
+`Authorization` bearer (`mc_*`), the `mc_at` cookie, or `?access_token=` and falls back
+to the shared anonymous identity when no credential is presented; cookie-credentialed
+cross-origin requests are refused by the CSRF guard in `api/auth.ts`; namespace selection
+is `X-MailCollect-Namespace: <slug>` (wins) or `?namespace=<slug>`, lower-cased, absent
+or `default` = the default namespace, and `resolveNamespace` answers 404 `unknown
+namespace: <slug>` for unknown slugs and non-members alike.
 
-## 12. Appendix B — dependency facts (registry + docs checked 2026-12-24)
+## 13. Appendix B — dependency facts (registry + docs checked 2026-12-24)
 
 | Package | Version | Licence | Notes |
 |---|---|---|---|
-| `@modelcontextprotocol/server` | **2.6.0** (published 2026-12-17) | Apache-2.0 | SDK **v2** line; implements MCP spec **2026-07-28**; `engines.node >= 20` (repo runs Node 26, root `engines >=22`); deps: `zod`, `@opentelemetry/api`, `@modelcontextprotocol/core`; ~169 M downloads/month |
-| `@modelcontextprotocol/client` | 2.6.0 | Apache-2.0 | test-only (devDependency) for the in-process/stdio client |
-| `@modelcontextprotocol/fastify` | 2.0.1 | Apache-2.0 | optional, HTTP shape only (§7); peer `fastify ^5.2.0`, `@modelcontextprotocol/server ^2.3.0` |
-| `@modelcontextprotocol/node` | 2.1.3 | Apache-2.0 | optional, HTTP shape only (`toNodeHandler`) |
+| `@modelcontextprotocol/server` | **2.6.0** (published 2026-12-17) | Apache-2.0 | SDK **v2** line; implements MCP spec **2026-07-28**; `engines.node >= 20` (repo runs Node 26, root `engines >=22`); deps `zod`, `@opentelemetry/api`, `@modelcontextprotocol/core`; ~169 M downloads/month |
+| `@modelcontextprotocol/node` | **2.1.3** | Apache-2.0 | `toNodeHandler` (Node `(req, res, parsedBody?)` adapter); deps `hono`, `@hono/node-server`; also hosts `localhostHostValidation` / `localhostOriginValidation` (not used — wrong for arbitrary hostnames) |
+| `@modelcontextprotocol/client` | 2.6.0 | Apache-2.0 | test-only devDependency: `Client`, `StreamableHTTPClientTransport`, `InMemoryTransport.createLinkedPair()` |
+| `@modelcontextprotocol/fastify` | 2.0.1 | Apache-2.0 | **not needed** — exists for `createMcpFastifyApp` (its own Fastify instance); mounting into the existing app uses `createMcpHandler` + `toNodeHandler` |
 | `@modelcontextprotocol/sdk` (v1.x) | 1.32.3 | MIT | previous line, bug/security fixes only until ≥2027-01-27 — **do not start here** |
 | `fastmcp` / `mcp-handler` | 4.30.x / 2.6.0 | MIT / Apache-2.0 | third-party frameworks with extra runtime deps — rejected |
 
 SDK v2 API points this design relies on (from the v2 docs, 2026-12-24):
-`serveStdio(factory)` → `StdioServerHandle.close()`;
-`server.registerTool(name, { description, inputSchema, outputSchema }, handler)`
-with zod v4 schemas and `structuredContent`; tool errors = `{ content, isError: true }`
-(thrown errors are converted to the same); progress via `ctx.mcpReq._meta?.progressToken`
-+ `ctx.mcpReq.notify({ method: 'notifications/progress', params })`; cancellation via
-`ctx.mcpReq.signal`; `logger` option for SDK diagnostics (route to stderr on stdio);
-HTTP: `createMcpHandler(factory)` + `toNodeHandler` + `createMcpFastifyApp({ allowedHosts })`.
-`ProtocolError` / `ProtocolErrorCode` replace v1's `McpError` / `ErrorCode`.
+- Server/HTTP: `createMcpHandler(factory)` → `{ fetch, close, notify, bus }`; the factory
+  runs **once per request** and receives `{ era, authInfo, requestInfo }`;
+  `toNodeHandler(handler)` → `(req, res, parsedBody?)`; `authInfo` is pass-through
+  (`request.raw.auth` → `ctx.http.authInfo`); the default response is a single JSON body,
+  upgrading to SSE when a notification is emitted mid-call (`responseMode: 'json'|'sse'`
+  pins it); `handler.close()` aborts in-flight exchanges; 2025-era clients are served
+  statelessly from the same factory.
+- Tools: `new McpServer({ name, version })`, `registerTool(name, { description,
+  inputSchema, outputSchema }, handler)` with zod v4 schemas (import `z` from
+  `@mailcollect/shared` — pnpm strict `node_modules` forbids a direct `zod` import);
+  tool errors = `{ content, isError: true }` (thrown errors are converted to the same);
+  `structuredContent` + `outputSchema` for structured results; progress via
+  `ctx.mcpReq._meta?.progressToken` + `ctx.mcpReq.notify({ method:
+  'notifications/progress', params })`; cancellation via `ctx.mcpReq.signal`;
+  `logger` option for SDK diagnostics. `ProtocolError` / `ProtocolErrorCode` replace v1's
+  `McpError` / `ErrorCode`.
+- Client (tests): `new Client({ name, version })` +
+  `new StreamableHTTPClientTransport(url)` (attach the Authorization header through the
+  transport's request-init option); `InMemoryTransport.createLinkedPair()` for unit tests.
+- Spec framing: an MCP server is an OAuth *resource server* in the spec's model; SDK
+  helpers exist for OAuth discovery (`requireBearerAuth`, metadata routers), which v1
+  deliberately does not use — MailCollect's tokens are issuer-static `mc_*` bearers.
 
-## 13. Appendix C — what this design touches (implementation checklist)
+## 14. Appendix C — alternatives considered
 
-- [ ] `pnpm-workspace.yaml` + root `package.json` `workspaces`: add `mcp`
-- [ ] `mcp/` package (package.json, tsconfig, vitest config, src/*, tests)
-- [ ] `package.json` (root): maybe a `dev:mcp` script; `pnpm run notices` regenerated
-- [ ] `docs/THIRD-PARTY.md`: Apache-2.0 dependency election entry; regenerate
-      `THIRD-PARTY-NOTICES.md` (`notices:check` green)
-- [ ] if shipped in images: `Dockerfile.all` install filter + `mailcollect-mcp` wrapper,
-      `scripts/gen-notices.mjs` `SHIP` + `mcp`
-- [ ] `docs/MCP.md` status → implemented, env table, tool list; README "MCP" bullet;
-      `ARCHITECTURE.md` layout/CLI lines
+- **stdio sidecar package `@mailcollect/mcp` + npm (rev 1 of this doc, dropped):** requires
+  installing something per host (Node/`npx`, a Docker wrapper, or a checkout), adds a
+  second distribution channel (npm publish, build pipeline, scope ownership), and
+  duplicates the API client. Its only advantage — working without network access to the
+  server — is irrelevant for a tool whose whole job is talking to that server. Dropped
+  once it was pointed out that the MCP layer can simply live in the API server.
+- **Separate MCP container/sidecar calling the REST API over HTTP:** same wrapper, extra
+  deployable. Rejected.
+- **REST + OpenAPI bridge (what Mailpit's maintainer points at):** generic bridges
+  cannot express backlog-first wait, context-window-safe truncation, analysis summaries
+  without base64, or image/attachment content blocks — which is where the value is.
+- **Direct `storage` calls in tools (skipping `app.inject`):** faster on paper, but
+  duplicates route logic (visibility, namespace, validation) or forces a refactor of
+  `api/routes/messages.ts`; rejected for v1, kept as the fallback if the injected
+  rate-limit accounting (§4.3) ever binds.
+- **In-band write tools by default:** rejected — untrusted mail content must not be able
+  to mutate anything without an operator opt-in.
+
+## 15. Appendix D — implementation checklist
+
+- [ ] `backend/src/core/config.ts` `EnvSchema`: `MCP_ENABLED`, `MCP_ALLOW_WRITE`
+      (booleanish, default false); `backend/src/contracts.ts` `AppEnv`: the two optional
+      booleans
+- [ ] `backend/package.json`: deps `@modelcontextprotocol/server`, `@modelcontextprotocol/node`;
+      devDependency `@modelcontextprotocol/client`
+- [ ] `backend/src/mcp/*` (server, injected client, tools, format) and
+      `backend/src/api/routes/mcp.ts` (route, origin guard, hijack, auth scope)
+- [ ] `backend/src/api/app.ts`: mount when `ctx.env.MCP_ENABLED`; `handler.close()` drain
+      hook; `backend/src/index.ts` untouched unless the drain hook lives there
+- [ ] `backend/src/mcp/__tests__/*` + `backend/src/api/__tests__/mcp.test.ts`
+- [ ] `pnpm run notices` + `docs/THIRD-PARTY.md` (Apache-2.0 entry) — `notices:check` green
+- [ ] docs: `docs/MCP.md` (status → implemented), `README.md` (env rows + bullet +
+      snippet), `docs/DEPLOYMENT.md` (flag, token, proxy notes, security posture),
+      `ARCHITECTURE.md` (one line)
 - [ ] `CHANGELOG.md` at release time (not in the feature PR)
-- [ ] untouched on purpose: `shared/`, `backend/`, `docs/STATUS.json` (integrator-owned)
+- [ ] untouched on purpose: `shared/`, `backend/src/storage/**`, `docs/STATUS.json`,
+      Dockerfiles, `scripts/gen-notices.mjs`
