@@ -2,6 +2,7 @@
 const emit = defineEmits<{ (e: 'openMenu'): void }>()
 
 const { user, logout } = useSession()
+const { prefs, patch } = usePrefs()
 const { q } = useMessages()
 const mode = useLiveMode()
 const { active: activeNs, items: nsItems, load: loadNamespaces, setActive: setActiveNs } = useNamespaces()
@@ -48,13 +49,31 @@ const userItems = computed(() => [[
 ]])
 
 // color-mode switch (Nuxt UI v3 has no UColorMode* components; the module
-// provides useColorMode from @nuxtjs/color-mode)
-const colorMode = useColorMode()
-const modeIcon = computed(() =>
-  colorMode.value === 'dark' ? 'i-lucide-moon' : colorMode.value === 'light' ? 'i-lucide-sun' : 'i-lucide-monitor')
+// provides useColorMode from @nuxtjs/color-mode). Icons/labels follow the
+// CHOSEN preference (prefs.theme), not the resolved colorMode.value: with
+// preference 'system' the resolved value is light|dark, so keying the icon off
+// it made auto look identical to explicit light/dark. Auto gets its own
+// sun-moon icon; the tooltip names the live system mode.
+const { systemTheme } = useSystemTheme()
+const themeIcon = computed(() =>
+  prefs.value.theme === 'system'
+    ? 'i-lucide-sun-moon'
+    : prefs.value.theme === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun')
+const themeLabel = computed(() =>
+  prefs.value.theme === 'system'
+    ? 'Auto'
+    : prefs.value.theme === 'dark' ? 'Dark' : 'Light')
+const themeTooltip = computed(() =>
+  prefs.value.theme === 'system'
+    ? `Auto — follows system (${systemTheme.value})`
+    : `${themeLabel.value}${prefs.value.theme === systemTheme.value ? ' · matches system' : ''}`)
 function cycleMode() {
   const order = ['light', 'dark', 'system'] as const
-  colorMode.preference = order[(order.indexOf(colorMode.preference as typeof order[number]) + 1) % order.length]
+  const next = order[(order.indexOf(prefs.value.theme) + 1) % order.length]
+  // persist to the profile (usePrefs.patch also applies colorMode.preference);
+  // writing colorMode.preference directly is localStorage-only and gets
+  // overwritten by usePrefs().load() on the next full load.
+  void patch({ theme: next })
 }
 </script>
 
@@ -101,18 +120,17 @@ function cycleMode() {
 
     <UButton v-if="user && !proxyMode" icon="i-lucide-zap" color="neutral" variant="ghost" size="sm" aria-label="Simulate incoming mail" title="Simulate incoming mail (dev)" @click="simulate" />
 
-    <!-- colorMode.value is unknown on the server (resolved client-side by the
-         @nuxtjs/color-mode inline script), so render the icon client-only to
-         avoid SSR hydration class/icon mismatches -->
+    <!-- keep the control client-only: the live system-theme hint is resolved
+         from matchMedia in onMounted, so SSR renders the initial state only -->
     <ClientOnly>
-      <UTooltip :text="`Theme: ${colorMode.preference}`">
+      <UTooltip :text="themeTooltip">
         <UButton
-          :icon="modeIcon" color="neutral" variant="ghost" size="sm"
-          aria-label="Cycle light / dark / system theme" @click="cycleMode"
+          :icon="themeIcon" color="neutral" variant="ghost" size="sm"
+          :aria-label="`Theme: ${themeTooltip}. Cycle light / dark / auto theme`" @click="cycleMode"
         />
       </UTooltip>
       <template #fallback>
-        <UButton icon="i-lucide-monitor" color="neutral" variant="ghost" size="sm" disabled aria-label="Theme" />
+        <UButton icon="i-lucide-sun-moon" color="neutral" variant="ghost" size="sm" disabled aria-label="Theme" />
       </template>
     </ClientOnly>
 

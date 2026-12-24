@@ -12,6 +12,7 @@ import { buildSubscribeBody, normalizeCriteria, urlBase64ToUint8Array } from '#s
 
 const { user } = useSession()
 const { prefs, patch } = usePrefs()
+const { systemTheme } = useSystemTheme()
 const { folders } = useFolders()
 const toast = useToast()
 const shortcutsOpen = useState<boolean>('shortcuts-open', () => false)
@@ -322,10 +323,10 @@ async function copyToken() {
   }
 }
 
-const themes: Array<{ value: ThemePref; label: string }> = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+const themes: Array<{ value: ThemePref; label: string; icon: string }> = [
+  { value: 'system', label: 'Auto', icon: 'i-lucide-sun-moon' },
+  { value: 'light', label: 'Light', icon: 'i-lucide-sun' },
+  { value: 'dark', label: 'Dark', icon: 'i-lucide-moon' },
 ]
 </script>
 
@@ -358,16 +359,22 @@ const themes: Array<{ value: ThemePref; label: string }> = [
       <h2 class="text-sm font-semibold text-muted uppercase tracking-wide mb-3">Appearance</h2>
       <UCard>
         <UFormField label="Theme (stored in your profile, persists across devices)">
-          <div class="flex gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <UButton
               v-for="t in themes" :key="t.value"
               size="sm"
+              :icon="t.icon"
               :variant="prefs.theme === t.value ? 'solid' : 'outline'"
               :color="prefs.theme === t.value ? 'primary' : 'neutral'"
               :label="t.label"
               @click="patch({ theme: t.value })"
             />
           </div>
+          <p class="text-xs text-dimmed mt-2">
+            System is currently {{ systemTheme === 'dark' ? 'Dark' : 'Light' }}.
+            <template v-if="prefs.theme === 'system'">Auto follows it automatically.</template>
+            <template v-else-if="prefs.theme === systemTheme">Your selected mode matches the system setting.</template>
+          </p>
         </UFormField>
       </UCard>
     </section>
