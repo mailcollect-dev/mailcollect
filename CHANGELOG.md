@@ -4,6 +4,18 @@ All notable changes to MailCollect. Versions are tagged on release branches
 (see [docs/RELEASE-FLOW.md](docs/RELEASE-FLOW.md)); GitHub release notes are
 derived from the matching section below.
 
+## 1.4.1 — 2026-12-24
+
+### Fixed
+- **(shared)**: require https push subscription endpoints
+- **(security)**: close white-hat round 3 backend findings
+- **(security)**: enforce WS origin at app bridge; CSRF origin passthrough; drop x-powered-by
+
+### Internal
+- **(pentest)**: white-hat round 3 report + probes for v1.4 (findings fixed in v1.4.1)
+- **(security)**: document v1.4.1 webhook/push egress rules and status
+- **(release)**: 1.4.1
+
 ## 1.4.0 — 2026-12-24
 
 ### Added
