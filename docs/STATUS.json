@@ -1,7 +1,7 @@
 {
   "project": "mailcollect",
-  "phase": "v1.4-post-v1-wave",
-  "updatedAt": "2026-12-24T00:23:30Z",
+  "phase": "v1.4.1-security-fix",
+  "updatedAt": "2026-12-24T01:21:28Z",
   "environment": {
     "node": "v26.15.1 (local deep check; CI runs node 26)",
     "pnpm": "12.15.0 (pinned in .github/workflows/ci.yml)",
@@ -31,7 +31,7 @@
       "score": 9,
       "round": 2,
       "openIssues": [],
-      "state": "GATE PASS (9.0). 2026-12-24 post-v1 wave: backend 393/393 SQLite tests (31 files; new postv1 suites cover namespaces CRUD/membership/routing/isolation of messages/search/rules/webhooks, personal webhooks ownership, push subscribe/criteria/unsubscribe, template groups; jobs tests cover template heuristic, push worker criteria/visibility/410 cleanup, personal webhook owner visibility gating); typecheck green; new endpoints: /admin/namespaces (+members), /namespaces, /webhooks (personal), /push/config|subscribe|criteria, /templates; migrations 0006 namespaces+webhook ownership, 0007 message_templates, 0008 push_subscriptions; namespace-scoped messages/search/rules/webhooks via X-MailCollect-Namespace or ?namespace; web-push dependency (webpush CJS via createRequire)."
+      "state": "GATE PASS (9.0). 2026-12-24 post-v1 wave: backend 393/393 SQLite tests (31 files; new postv1 suites cover namespaces CRUD/membership/routing/isolation of messages/search/rules/webhooks, personal webhooks ownership, push subscribe/criteria/unsubscribe, template groups; jobs tests cover template heuristic, push worker criteria/visibility/410 cleanup, personal webhook owner visibility gating); typecheck green; new endpoints: /admin/namespaces (+members), /namespaces, /webhooks (personal), /push/config|subscribe|criteria, /templates; migrations 0006 namespaces+webhook ownership, 0007 message_templates, 0008 push_subscriptions; namespace-scoped messages/search/rules/webhooks via X-MailCollect-Namespace or ?namespace; web-push dependency (webpush CJS via createRequire). 2026-12-24 white-hat round 3 (docs/reports/pentest/REPORT-v1.4.md): 8 findings fixed in 1.4.1 \u2014 namespace-aware WS fan-out (VH-03), personal webhook private-target refusal + DNS pinning (VH-02), Web Push https/private guard + 10/user cap + disabled-owner skip (VH-04/06), template siblingCount visibility (VH-07); backend 400/400 (31 files)."
     },
     {
       "id": "smtp-jobs",
@@ -39,7 +39,7 @@
       "score": 9.0,
       "round": 3,
       "openIssues": [],
-      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets post-stuffing exact; per-IP failed-auth throttle added. MIME leniency (headers.ts salvage parser) in place. Deep check: SMTP AUTH now has the same per-IP failed-auth throttle as POP3 (10 free/60 s then +250 ms per excess, cap 3 s); webhook SSRF guard blocks IPv4-mapped/NAT64/6to4/::/96 spellings of 169.254.0.0/16.; parity wave: chaos mode (drop/tempfail/permfail/slow; off unless SMTP_CHAOS), SMTP_MAX_RECIPIENTS, POP3_ANONYMOUS_PASSWORD, analysis worker (link check/compat/spam/screenshots) with sidecar envs RSPAMD_URL/CHROMIUM_CDP_URL 2026-12-24 post-v1: ingest resolves namespace by RCPT TO domain; analysis worker stores template signature; PushWorker added (VAPID auto-gen/env, criteria + visibility filtering, 410 cleanup); webhook worker gates by namespace + owner visibility."
+      "state": "9.0 + POP3 critic 8.8 GATE PASS x2. POP3 F1 cleared: STAT/LIST/+OK octets post-stuffing exact; per-IP failed-auth throttle added. MIME leniency (headers.ts salvage parser) in place. Deep check: SMTP AUTH now has the same per-IP failed-auth throttle as POP3 (10 free/60 s then +250 ms per excess, cap 3 s); webhook SSRF guard blocks IPv4-mapped/NAT64/6to4/::/96 spellings of 169.254.0.0/16.; parity wave: chaos mode (drop/tempfail/permfail/slow; off unless SMTP_CHAOS), SMTP_MAX_RECIPIENTS, POP3_ANONYMOUS_PASSWORD, analysis worker (link check/compat/spam/screenshots) with sidecar envs RSPAMD_URL/CHROMIUM_CDP_URL 2026-12-24 post-v1: ingest resolves namespace by RCPT TO domain; analysis worker stores template signature; PushWorker added (VAPID auto-gen/env, criteria + visibility filtering, 410 cleanup); webhook worker gates by namespace + owner visibility. 2026-12-24 white-hat round 3: shared net-guard (non-public address classification + DNS-pinned lookup) used by webhook and push workers; disabled owners skipped; namespace-gated event fan-out."
     },
     {
       "id": "cli",
@@ -55,7 +55,7 @@
       "score": 9.5,
       "round": 9,
       "openIssues": [],
-      "state": "GATE PASS (9.5). 2026-12-24 post-v1 wave: app tests 57/57 (9 files, incl. new diff/raw-rule/push helper tests); app build green (client 1.38 MB / 398 kB gzip); harness web suite 12/12 at 1440x900 and 390x844 on the built mock app; Playwright smoke of the new pages passed (inbox Templates toggle + groups, settings Web Push card, /compare?a&b diff, /webhooks create, /admin/namespaces create, admin/rules raw YAML editor) with 0 console errors/pageerrors; mock handlers added for namespaces/push/templates/personal webhooks."
+      "state": "GATE PASS (9.5). 2026-12-24 post-v1 wave: app tests 57/57 (9 files, incl. new diff/raw-rule/push helper tests); app build green (client 1.38 MB / 398 kB gzip); harness web suite 12/12 at 1440x900 and 390x844 on the built mock app; Playwright smoke of the new pages passed (inbox Templates toggle + groups, settings Web Push card, /compare?a&b diff, /webhooks create, /admin/namespaces create, admin/rules raw YAML editor) with 0 console errors/pageerrors; mock handlers added for namespaces/push/templates/personal webhooks. 2026-12-24 white-hat round 3: app WS bridge origin check (VH-01), proxy origin pass-through (VH-05), x-powered-by removed (VH-08); app tests 60/60, web suite 12/12 on rebuilt app."
     },
     {
       "id": "harness",

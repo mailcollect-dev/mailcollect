@@ -191,5 +191,14 @@ a catcher real senders depend on.
   a membership row. CLI: `--namespace <slug>` / `MAILCOLLECT_NAMESPACE`.
 - **Personal webhooks**: signed-in users manage their own webhooks at
   `/webhooks` (API `/api/v1/webhooks`); they are namespace-scoped and only
-  fire for messages their owner can see. Admin webhooks remain under
-  `/admin/webhooks`.
+  fire for messages an enabled owner can see. Personal targets are restricted
+  to public http(s) hosts (loopback, RFC1918, link-local and ULA refused;
+  DNS is resolved once and pinned). Admin webhooks remain under
+  `/admin/webhooks` and keep the loopback self-test allowance. Put the
+  backend on an egress-restricted network as defense in depth.
+- **Web Push subscriptions**: endpoints must be `https:` URLs; the worker
+  refuses non-public addresses (DNS-pinned) and skips disabled accounts. Each
+  user may register at most 10 subscriptions.
+- **Reverse proxy**: preserve the browser `Host` and `Origin` headers when
+  fronting the app (the app proxy rewrites `Origin` to the backend base only
+  for its own origin, so the backend CSRF guard still rejects foreign origins).
