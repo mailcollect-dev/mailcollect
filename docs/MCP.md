@@ -101,7 +101,7 @@ server costs one route and one tool registry — no new deployable, no auth stor
 ```
 MCP host / coding agent
   │  POST /api/v1/mcp        Streamable HTTP (JSON-RPC), Accept: application/json, text/event-stream
-  │  Authorization: Bearer mc_…        (optional: zero-config anonymous instance)
+  │  Authorization header (Bearer + mc_ token; optional — zero-config anonymous instance)
   │  X-MailCollect-Namespace: <slug>   (optional per-request default namespace)
   ▼
 MailCollect backend (Fastify, existing app)
@@ -302,9 +302,32 @@ default 30 s / cap 120 s; wake-up fallback 1 s.
 | What | How |
 |---|---|
 | Endpoint URL | `http(s)://<mailcollect-host>/api/v1/mcp` (through the app proxy on `:3000` also works — it forwards `/api/v1`, POST included; direct to the API port is the shorter path) |
-| Credential | `Authorization: Bearer mc_…` header — mint with `mailcollect tokens create "agent"` (scope `user`), Settings → API tokens, or `POST /api/v1/auth/tokens` (`ApiTokenCreateRequest`: `label`, `scopes: user\|admin`, `expiresAt`) |
+| Credential | `Authorization` header (scheme `Bearer`, value = a personal `mc_*` token). **The agent never fetches the token itself — v1 has no OAuth/self-enrollment**: an operator mints it out-of-band and puts it in the MCP host config. See "Provisioning a token" below |
 | Namespace default | optional `X-MailCollect-Namespace: <slug>` header on the MCP request, or the per-call `namespace` argument |
 | No token | zero-config / anonymous instances only — same access model as the web UI |
+
+**Provisioning a token (out-of-band, once per agent).** The server never mints or returns
+credentials to a caller that has none; `POST /api/v1/auth/tokens` requires an
+authenticated user (`requireUser`). On a fresh instance:
+
+1. **Have an account.** First admin: `ADMIN_EMAIL` + `ADMIN_PASSWORD` on first boot, the
+   `/setup` wizard, or `mailcollect create-admin --email you@example.com --password '…'`
+   (`POST /api/v1/auth/create-admin`, open only while no admin exists; later admins need
+   an admin token via `--token`).
+2. **Get a session credential** (10-minute JWT): log in at the UI, or
+   `mailcollect auth login --base-url http://localhost:8080 --email you@example.com --password '…'`
+   — the CLI prints the JWT to stdout and does **not** persist it; pass it via
+   `MAILCOLLECT_TOKEN` for the next step.
+3. **Mint the agent's token:** the **API tokens** card on the `/settings` page, or
+   `MAILCOLLECT_TOKEN=<session JWT> mailcollect tokens create "agent" [--scopes user] [--expires <iso>]`,
+   or `POST /api/v1/auth/tokens` with the session bearer and body
+   `{ "label": "agent", "scopes": "user" }` (`scopes`: `user` or `admin`; optional `expiresAt`).
+   The response carries the `mc_…` token in plaintext **once**; only an argon2 hash is
+   stored. (Once you hold any `mc_*` token it can mint further tokens for its own user.)
+4. **Configure the MCP host** with the URL and the `Authorization` header (below). The
+   token is never a tool argument, never returned by a tool and not shown to the model.
+   Revoke/rotate with `mailcollect tokens delete <id>` or the UI; the agent then gets the
+   API's `AUTH_INVALID` envelope and the tool-error hint to mint a fresh token.
 
 ## 6. Tool catalogue
 
@@ -454,7 +477,7 @@ exception into the same shape, but we catch explicitly so the mapping is ours.
 
 | Situation | Text the model sees |
 |---|---|
-| `AUTH_REQUIRED` (401) | `AUTH_REQUIRED: authentication required — send Authorization: Bearer <mc_* token> …` |
+| `AUTH_REQUIRED` (401) | `AUTH_REQUIRED: authentication required — send an Authorization header with a personal API token (scheme Bearer) …` |
 | `AUTH_INVALID` / `AUTH_TOKEN_EXPIRED` (401) | `<CODE>: … check the token (mint a new one) or the namespace access` |
 | `FORBIDDEN` (403) | API message verbatim (e.g. CSRF/cross-origin refusals) |
 | `NOT_FOUND` (404) | API message verbatim (`no visible message: <id>`, `unknown namespace: <slug>`) — never elaborated |
@@ -547,7 +570,7 @@ syntax moves, so check the host's docs):
 ```sh
 # Claude Code (illustrative syntax): --transport http with the token header
 claude mcp add --transport http mailcollect http://localhost:8080/api/v1/mcp \
-  --header "Authorization: Bearer mc_your_token_here"
+  --header "Authorization: Bearer $MC_TOKEN"
 ```
 
 ## 10. Verification plan

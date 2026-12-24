@@ -217,12 +217,31 @@ docker run -d --name mailcollect -p 3000:3000 -p 1025:1025 -v mc-data:/data \
 #   -e MCP_ALLOW_WRITE=1
 ```
 
-- **Client setup (nothing to install):** mint a personal API token
-  (`mailcollect tokens create "agent"`, Settings → API tokens, or `POST /api/v1/auth/tokens`
-  with `{ "label": "agent", "scopes": "user" }`) and point a Streamable-HTTP-capable MCP
-  host at `https://<host>/api/v1/mcp` with `Authorization: Bearer mc_…`. A zero-config
-  instance with anonymous access enabled also answers without a token (same access model
-  as the web UI); send `X-MailCollect-Namespace: <slug>` to change the default namespace.
+- **Provisioning the token (out-of-band, once per agent):** the MCP endpoint never mints
+  or returns credentials to an unauthenticated caller — `POST /api/v1/auth/tokens` needs
+  an authenticated user. On a fresh instance:
+  1. Create the first admin account if none exists: `ADMIN_EMAIL` + `ADMIN_PASSWORD` on
+     first boot, the `/setup` wizard, or
+     `mailcollect create-admin --email you@example.com --password '<8+ chars>'`
+     (`POST /api/v1/auth/create-admin` is open only while no admin exists; adding another
+     admin later needs an admin token via `--token`).
+  2. Sign in once for a session credential (10-minute JWT): log in at the UI, or
+     `mailcollect auth login --base-url http://localhost:8080 --email you@example.com --password '<pw>'`
+     — the CLI prints the JWT to stdout and does not persist it; pass it via
+     `MAILCOLLECT_TOKEN` for the next step.
+  3. Mint the agent's token: the **API tokens** card on the `/settings` page, or
+     `MAILCOLLECT_TOKEN=<session JWT> mailcollect tokens create "agent" --scopes user`,
+     or `POST /api/v1/auth/tokens` with the session bearer and body
+     `{ "label": "agent", "scopes": "user" }` (optional `expiresAt`). The plaintext
+     `mc_…` token is returned exactly once; only an argon2 hash is stored.
+  4. Put it in the MCP host configuration (header `Authorization`, scheme `Bearer`, value
+     = the token). It is never a tool argument, never returned by a tool, never shown to
+     the model; revoke or rotate with `mailcollect tokens delete <id>` or the UI.
+- **Client setup (nothing to install):** point a Streamable-HTTP-capable MCP host at
+  `https://<host>/api/v1/mcp` with the `Authorization` header. Send
+  `X-MailCollect-Namespace: <slug>` to change the default namespace. A zero-config
+  instance with anonymous access enabled answers without a token (same access model as
+  the web UI) — nothing to provision.
 - **Auth / access:** the route lives under `/api/v1`, so the existing authenticate
   preHandler, CSRF guard, rate limit, visibility rules and namespace resolution apply.
   Auth failures are the API's normal 401/403 JSON error envelope (no OAuth discovery —
