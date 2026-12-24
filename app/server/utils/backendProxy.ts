@@ -58,14 +58,22 @@ export async function proxyToBackend(event: H3Event): Promise<boolean> {
       if (REQ_SKIP.has(name.toLowerCase())) continue
       headers[name] = value
     }
-    // Reverse-proxy origin normalization: the browser sends Origin/Referer of
-    // THIS app's host, but the upstream CSRF guard compares them against the
-    // upstream host (backend src/api/auth.ts) — with the app's real host they
-    // would never match, so authenticated POST/PATCH/DELETE would 403. As any
-    // first-party reverse proxy does (nginx proxy_set_header), rewrite them to
-    // the upstream base so same-site intent is preserved.
-    if (headers.origin) headers.origin = base
-    if (headers.referer) {
+    const requestHost = event.headers.get('host') ?? ''
+    const normalizeHost = (host: string): string => {
+      try { return new URL(`http://${host}`).host } catch { return host }
+    }
+    const ownHost = normalizeHost(requestHost)
+    const isOwnOrigin = (value: string): boolean => {
+      try { return normalizeHost(new URL(value).host) === ownHost } catch { return false }
+    }
+    // Reverse-proxy origin normalization (VH-05): rewrite Origin/Referer to the
+    // upstream base ONLY when the browser actually sent OUR origin. An earlier
+    // version rewrote every Origin unconditionally, which disabled the
+    // backend's CSRF origin guard through the proxy (evil Origin → rewritten to
+    // backend base → same-origin). Cross-origin Origin values now pass through
+    // untouched so the backend rejects them with 403.
+    if (headers.origin && isOwnOrigin(headers.origin)) headers.origin = base
+    if (headers.referer && isOwnOrigin(headers.referer)) {
       try { headers.referer = base + new URL(headers.referer).pathname }
       catch { headers.referer = base }
     }

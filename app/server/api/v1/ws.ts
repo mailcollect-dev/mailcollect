@@ -8,6 +8,7 @@
 // ?access_token= (backend routes/ws.ts accepts it). A failed upstream connect
 // closes with 1011 so the client falls back to /api/v1/live/events polling.
 import { attachSocket, detachSocket, type LiveSocket } from '../../utils/live'
+import { isCrossOriginRequest } from '../../utils/wsOrigin'
 
 interface UpgradeLike {
   headers?: { get?: (name: string) => string | null; cookie?: string } | Record<string, unknown>
@@ -37,6 +38,18 @@ const upstreams = new Map<object, WebSocket>()
 
 export default defineWebSocketHandler({
   open(peer) {
+    // VH-01: enforce the same-origin rule on the browser-facing upgrade before
+    // bridging upstream (the upstream socket carries no Origin header and
+    // authenticates with the mc_at cookie as ?access_token=, so without this
+    // check any Origin passed). Mirrors backend routes/ws.ts (close 4403).
+    if (isCrossOriginRequest((peer as unknown as { request?: unknown }).request)) {
+      try {
+        peer.close(4403, 'cross-origin websocket refused')
+      } catch {
+        /* socket already gone */
+      }
+      return
+    }
     const base = backendBaseUrl()
     if (!base) {
       attachSocket(peer as unknown as LiveSocket)
