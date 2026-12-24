@@ -46,7 +46,7 @@ mailcollect wait --subject deploy --timeout 60 --json   # scriptable ingestion
 - **Users & visibility** — multiple accounts; visibility rules decide what each user can see; admins see everything; audit log of admin actions.
 - **Rules & filters** — allow/deny rules (subject/from/to/attachments…), saved filters, an "unmatched messages" workbench.
 - **Automation** — HMAC-SHA256-signed webhooks with per-binding secrets, SSRF-guarded delivery (link-local/IMDS refused), WebSocket live updates (or documented polling fallback), REST API (`/api/v1/*`) with the same contracts the UI and CLI use.
-- **Ops** — retention jobs, `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`), IMAP4rev1 server for standard clients (`:1143` plaintext, optional implicit TLS `:1993`; disable with `IMAP_PORT=0`, see [docs/IMAP.md](docs/IMAP.md)), structured JSON logs.
+- **Ops** — retention jobs, `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`), IMAP4rev1 server for standard clients (`:1143` plaintext + STARTTLS, optional implicit TLS `:1993`, `SORT`/`THREAD`, `CONDSTORE`/`QRESYNC`; disable with `IMAP_PORT=0`, see [docs/IMAP.md](docs/IMAP.md)), structured JSON logs.
 
 ## Configuration
 
@@ -63,6 +63,7 @@ Everything is env-var driven; sane zero-config defaults in bold.
 | `POP3_HOST` / `POP3_TIMEOUT_MIN` / `POP3_MAX_CONNECTIONS` | **127.0.0.1 / 10 / 64** | POP3 bind address, idle timeout (minutes), concurrency cap |
 | `IMAP_PORT` / `IMAP_HOST` | **1143 / 127.0.0.1** (`0` disables IMAP) | plaintext IMAP4rev1 listener (see [docs/IMAP.md](docs/IMAP.md)) |
 | `IMAP_TLS_PORT` / `IMAP_TLS_CERT` / `IMAP_TLS_KEY` | **1993** *(TLS listener off without cert+key)* | implicit-TLS (IMAPS) listener; `IMAP_TLS_PORT=0` disables it |
+| `IMAP_STARTTLS` | **on when cert+key are set** (`0`/`false` disables) | STARTTLS upgrade on the plaintext port; pre-TLS auth is refused (`LOGINDISABLED`) while enabled |
 | `IMAP_TIMEOUT_MIN` / `IMAP_MAX_CONNECTIONS` | **30 / 64** | IMAP idle timeout (minutes), concurrent-session cap |
 | `IMAP_MAX_MESSAGE_SIZE` | **`MAX_MESSAGE_SIZE` or 10485760** | APPEND literal size cap (bytes) |
 | `IMAP_ANONYMOUS_PASSWORD` | *(unset = disabled)* | shared password for IMAP login as `anonymous` |
@@ -106,7 +107,7 @@ Multi-arch (`linux/amd64` + `linux/arm64`) images publish automatically on every
 ```bash
 pnpm install
 pnpm run typecheck                     # all packages
-pnpm --filter @mailcollect/backend exec vitest run   # backend 408 tests
+pnpm --filter @mailcollect/backend exec vitest run   # backend 421 tests
 pnpm --filter @mailcollect/app exec vitest run --config vitest.config.ts
 node harness/run-all.mjs --mode mock   # contract suites (api/cli)
 node harness/run-all.mjs --mode web --base-url http://127.0.0.1:3137  # Playwright web suite

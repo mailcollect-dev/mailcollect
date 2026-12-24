@@ -22,7 +22,7 @@ backend/src/imap/
 |---|---|
 | Host | `IMAP_HOST` (default `127.0.0.1`) |
 | Port | `IMAP_PORT` (default `1143`, plaintext) · `IMAP_TLS_PORT` (default `1993`, implicit TLS — active only with `IMAP_TLS_CERT` + `IMAP_TLS_KEY`) |
-| Security | plaintext on loopback, or implicit TLS (IMAPS) with a PEM certificate; STARTTLS is **not** implemented |
+| Security | STARTTLS on the plaintext port (default when `IMAP_TLS_CERT`/`IMAP_TLS_KEY` are set; auth is refused with `LOGINDISABLED` until upgraded; `IMAP_STARTTLS=0` keeps plaintext LOGIN allowed), or implicit TLS (IMAPS) on `IMAP_TLS_PORT` with the same certificate |
 | Username | the account email (case-insensitive) or `anonymous` for the shared anonymous identity |
 | Password | the account password; for `anonymous`, the `IMAP_ANONYMOUS_PASSWORD` env value |
 | Auth mechanisms | `LOGIN`, `AUTHENTICATE PLAIN` (with SASL-IR) |
@@ -35,7 +35,8 @@ same fallback pattern as `POP3_*`):
 | `IMAP_PORT` | **1143** | plaintext listener; `0` disables IMAP entirely |
 | `IMAP_HOST` | **127.0.0.1** | bind address |
 | `IMAP_TLS_PORT` | **1993** | implicit-TLS listener; only starts when `IMAP_TLS_CERT` and `IMAP_TLS_KEY` are set; `0` disables it |
-| `IMAP_TLS_CERT` / `IMAP_TLS_KEY` | *(unset)* | PEM paths for the implicit-TLS listener |
+| `IMAP_TLS_CERT` / `IMAP_TLS_KEY` | *(unset)* | PEM paths for the implicit-TLS listener and STARTTLS upgrades |
+| `IMAP_STARTTLS` | **enabled when cert+key are set** | Offer STARTTLS on the plaintext port (pre-TLS auth refused with `LOGINDISABLED`); set `0`/`false` to keep plaintext LOGIN open and use the cert only for IMAPS |
 | `IMAP_TIMEOUT_MIN` | **30** | idle timeout in minutes (RFC 3501 requires ≥ 30) |
 | `IMAP_MAX_CONNECTIONS` | **64** | concurrent session cap (excess connections get `* BYE`) |
 | `IMAP_MAX_MESSAGE_SIZE` | **`MAX_MESSAGE_SIZE` or 10485760** | APPEND literal cap; larger literals get `NO [TOOBIG]` and the connection closes |
@@ -46,11 +47,11 @@ logs an error and keeps serving HTTP/SMTP/POP3.
 
 ## Capabilities and commands
 
-Advertised: `IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT NAMESPACE ID SASL-IR AUTH=PLAIN ESEARCH CONDSTORE QRESYNC ENABLE`.
+Advertised: `IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE LITERAL+ UNSELECT NAMESPACE ID SASL-IR AUTH=PLAIN ESEARCH CONDSTORE QRESYNC ENABLE SORT THREAD=REFERENCES THREAD=ORDEREDSUBJECT` — plus `STARTTLS LOGINDISABLED` on a plaintext connection before the upgrade when TLS certificates are configured.
 
 Implemented commands:
 
-- Any state: `CAPABILITY`, `NOOP`, `CHECK`, `LOGOUT`, `ID`
+- Any state: `CAPABILITY`, `NOOP`, `CHECK`, `LOGOUT`, `ID`, `STARTTLS` (not authenticated, plaintext only)
 - Not authenticated: `LOGIN`, `AUTHENTICATE PLAIN`
 - Authenticated: `SELECT`, `EXAMINE`, `CREATE`, `DELETE`, `RENAME`, `SUBSCRIBE`,
   `UNSUBSCRIBE`, `LIST`, `LSUB`, `STATUS`, `APPEND`, `NAMESPACE`, `IDLE`,
@@ -70,16 +71,26 @@ Implemented commands:
   `DELETED`/`UNDELETED`, `ANSWERED`/`UNANSWERED`, `DRAFT`/`UNDRAFT`,
   `RECENT`/`OLD`/`NEW`, `FROM`/`TO`/`CC`/`BCC`/`SUBJECT`, `BODY`, `TEXT`,
   `HEADER <name> <value>`, `LARGER`/`SMALLER`, `SINCE`/`BEFORE`/`ON`
-  (`SENT*` map to the stored received date), `MODSEQ
-  [<entry-name> <shared|priv|all>] <n>`, `UID <set>`, sequence-set key,
-  `NOT`, `OR`, parenthesized groups, optional `CHARSET UTF-8|US-ASCII`.
+  (`SENT*` use the Date header when parseable, falling back to the stored
+  received date), `MODSEQ [<entry-name> <shared|priv|all>] <n>`, `UID <set>`,
+  sequence-set key, `NOT`, `OR`, parenthesized groups, optional `CHARSET
+  UTF-8|US-ASCII`.
+- SORT / THREAD (RFC 5256): `SORT (REVERSE) ARRIVAL|CC|DATE|FROM|SIZE|SUBJECT|
+  TO ... UTF-8 <search keys>` → `* SORT n...`; `THREAD ORDEREDSUBJECT|
+  REFERENCES UTF-8 <search keys>` → `* THREAD (...)` (nested threads, ghost
+  parents for missing ancestors, base-subject extraction, Date-header ordering).
+  `UID SORT` / `UID THREAD` return UIDs. Both accept the same search keys as
+  SEARCH.
 - Extended SEARCH (ESEARCH, RFC 4731): `SEARCH RETURN (ALL|COUNT|MIN|MAX) ...`
   → a single `* ESEARCH (TAG "..") [UID] COUNT n ...` response, including the
   `MODSEQ` result option when a `MODSEQ` criterion is used (RFC 7162 §3.1.10).
 - SELECT/EXAMINE parameters: `(CONDSTORE)` and `(QRESYNC (<uidvalidity> <modseq>
   [<known-uids> [<seq-match-data>]]))`.
-- Not implemented (not advertised): `SORT`, `THREAD`, `BINARY`, `CATENATE`,
-  `ACL`, `IDLE`-restart quirks, keywords/labels, `STARTTLS`.
+- `APPEND <mailbox> [(flags)] [<date-time>] {literal}` honours the optional
+  RFC 3501 date-time (stored as the message's `receivedAt` / INTERNALDATE).
+- Not implemented (not advertised): `BINARY`, `CATENATE`, `ACL`, keywords/
+  labels, `LIST-EXTENDED`/`LIST-STATUS`, `SORT` `HEADER`/`DISPLAYFROM` keys,
+  `UTF8=ACCEPT`.
 
 ## How the mailbox model maps
 
@@ -146,7 +157,9 @@ Design decisions worth knowing:
   and `message_ingested` fires (so webhooks, filters and other IMAP sessions
   observe it). Because ingest grants Inbox membership to every identity, an
   `APPEND` to a non-INBOX mailbox removes the appender's Inbox membership and
-  adds the target folder. `\Seen` / `\Flagged` flags in `APPEND` are honoured.
+  adds the target folder. `\Seen` / `\Flagged` flags in `APPEND` are honoured,
+  and the optional date-time argument becomes the message's `receivedAt` /
+  INTERNALDATE (UTC-normalised) instead of the ingest time.
 - **IDLE is push-based in-process.** The listener subscribes to the
   `message_ingested` bus event and refreshes a selected, idling session's
   mailbox view, emitting `* n EXISTS` / `* n RECENT`. `NOOP` performs the same
@@ -159,14 +172,31 @@ Design decisions worth knowing:
 - **Anonymous** access logs in as `anonymous` with the
   `IMAP_ANONYMOUS_PASSWORD` env value (constant-time compare) and maps to the
   shared anonymous identity; without that env var anonymous login is refused.
+- **TLS / STARTTLS** — when `IMAP_TLS_CERT` + `IMAP_TLS_KEY` are configured the
+  plaintext listener advertises `STARTTLS LOGINDISABLED` and refuses `LOGIN` /
+  `AUTHENTICATE PLAIN` with `NO [PRIVACYREQUIRED]` until the client upgrades.
+  The `STARTTLS` command wraps the accepted socket in a server-side `TLSSocket`
+  and resets the session state (unauthenticated, selected mailbox cleared,
+  buffers flushed); CAPABILITY after the upgrade drops `STARTTLS` and
+  `LOGINDISABLED`. `IMAP_STARTTLS=0` (or `false`) keeps plaintext auth open so
+  the certificate is used only by the implicit-TLS listener.
 
 ## Limitations / deferred work
 
-- No `STARTTLS` on the plaintext port: use the implicit TLS listener (or a TLS
-  proxy). No OAuth/XOAUTH2, no CRAM-MD5/DIGEST-MD5 (PLAIN and LOGIN only).
+- No OAuth/XOAUTH2, no CRAM-MD5/DIGEST-MD5 (PLAIN and LOGIN only). TLS requires
+  certificate files (`IMAP_TLS_CERT`/`IMAP_TLS_KEY`); without them the plaintext
+  port allows plaintext LOGIN (loopback default).
 - No keywords/labels (`PERMANENTFLAGS` lists only `\Seen \Flagged \Deleted`).
 - No Drafts/Sent/Trash system mailboxes exist in MailCollect; only Inbox,
   Starred and Archive are special-use.
+- THREAD REFERENCES is a pragmatic variant of the RFC 5256 references algorithm:
+  Message-ID/References/In-Reply-To chains with ghost nodes for missing
+  ancestors; duplicate Message-IDs start separate roots. ORDEREDSUBJECT groups
+  by base subject and orders by Date header then sequence. SORT supports the
+  seven base RFC 5256 keys (no `HEADER`/`DISPLAYFROM`/`DISPLAYTO`).
+- LIST reports `\HasNoChildren`/`\HasChildren`; nested folders use the `"/"`
+  delimiter and `%` does not cross `/`. No `LIST-EXTENDED` `RETURN (STATUS ...)`
+  or `SELECTED` options.
 - Each command re-synchronises the selected view from storage (the view is
   capped at 10 000 messages like POP3), which is fine at mail-catcher scale but
   not aimed at large production mailboxes. Mod-seq changes caused outside IMAP
@@ -179,8 +209,6 @@ Design decisions worth knowing:
   reappears; a QRESYNC client that saw `VANISHED` for that UID then sees the
   same UID again in `EXISTS`. Rare (archive/unarchive while a client is
   connected) and documented rather than renumbering UIDs.
-- `APPEND` ignores the optional client-supplied internal date (the stored
-  `receivedAt` is the ingest time, consistent with SMTP captures).
 - `imap_expunged` rows are kept for the life of the mailbox (deleted with the
   folder); the table is small on a catcher (one row per expunged message).
 
@@ -204,14 +232,21 @@ CONDSTORE/QRESYNC/ESEARCH: HIGHESTMODSEQ + MODSEQ fetch/STATUS, CHANGEDSINCE,
 UNCHANGEDSINCE success/MODIFIED, SEARCH MODSEQ, ESEARCH RETURN options, ENABLE,
 QRESYNC SELECT catch-up (VANISHED (EARLIER) + changed flags, known-uids,
 seq-match data, UIDVALIDITY mismatch), UID FETCH CHANGEDSINCE VANISHED,
-VANISHED-on-expunge/MOVE and COPYUID on plain COPY/MOVE; the POP3 suite now
-asserts durable soft-delete semantics.
+VANISHED-on-expunge/MOVE and COPYUID on plain COPY/MOVE. `sortthread.test.ts`
+adds SORT (all seven keys, REVERSE, multi-criteria, search filters, UID SORT),
+THREAD ORDEREDSUBJECT/REFERENCES (nested replies, siblings, ghosts, UID
+THREAD), APPEND date-time (UTC conversion + invalid date), SENT* Date-header
+semantics and LIST `\HasChildren`. `starttls.test.ts` covers STARTTLS +
+LOGINDISABLED (pre-TLS auth refusal, upgrade, post-upgrade CAPABILITY, state
+errors, no-cert and `starttls:false` paths) with a committed self-signed test
+certificate, and the POP3 suite asserts durable soft-delete semantics.
 
 The branch was also exercised live with the real `imapflow` 2.15.2 client
-against a booted backend (connect, LIST, SELECT, SEARCH, FETCH source/envelope/
-parts, APPEND with uidValidity, STORE flags, COPY/MOVE COPYUID, EXPUNGE,
-mailbox delete, IDLE EXISTS delivery, bad-password rejection, ESEARCH
-COUNT/MIN/MAX/ALL, FETCH per-message modseq, conditional STORE with
+against a booted backend (STARTTLS upgrade via `doSTARTTLS`, pre-TLS
+PRIVACYREQUIRED refusal, LIST, SELECT, SEARCH, FETCH source/envelope/parts,
+APPEND with uidValidity and explicit internal date, STORE flags, COPY/MOVE
+COPYUID, EXPUNGE, mailbox delete, IDLE EXISTS delivery, bad-password rejection,
+ESEARCH COUNT/MIN/MAX/ALL, FETCH per-message modseq, conditional STORE with
 UNCHANGEDSINCE (applied / stale-refused), QRESYNC reconnect with
 `changedSince`+`uidValidity`, and an implicit TLS session with a self-signed
 certificate).
