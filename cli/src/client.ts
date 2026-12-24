@@ -36,7 +36,12 @@ export function normalizeBaseUrl(raw: string): string {
 }
 
 export class Client {
-  constructor(readonly baseUrl: string, readonly token?: string) {}
+  constructor(
+    readonly baseUrl: string,
+    readonly token?: string,
+    /** Extra request headers (e.g. X-MailCollect-Namespace from --namespace). */
+    readonly extraHeaders: Record<string, string> = {},
+  ) {}
 
   private url(path: string, query?: Query): string {
     const u = new URL(this.baseUrl + path)
@@ -47,7 +52,7 @@ export class Client {
   }
 
   private headers(withBody = false): Record<string, string> {
-    const h: Record<string, string> = { accept: 'application/json' }
+    const h: Record<string, string> = { ...this.extraHeaders, accept: 'application/json' }
     if (this.token) h.authorization = `Bearer ${this.token}`
     if (withBody) h['content-type'] = 'application/json'
     return h

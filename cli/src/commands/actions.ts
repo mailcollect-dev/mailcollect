@@ -1,6 +1,7 @@
 // §3 commands: top-level `delete`, `move <id> <folder>`, `export <id> -o file`,
 // `watch` (continuous stream of new messages). Split verbatim out of commands.ts.
 import { writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
 import type { Command } from 'commander'
 import { ListResult, MessageDetail } from '@mailcollect/shared'
 import { EXIT } from '../exit.js'
@@ -42,6 +43,23 @@ export function registerMessageActions(program: Command): void {
       }
       if (opts['json']) emitJson(updated)
       else status(opts['quiet'], `moved ${id} to ${folder.name}`)
+    })
+
+  program
+    .command('open <id>')
+    .description('open a message in the web UI (prints the URL; launches the browser unless --no-open)')
+    .option('--no-open', 'print the URL only, do not launch a browser')
+    .option('--json', 'machine-readable JSON { id, url }')
+    .action(async (id: string, opts: { open?: boolean; json?: boolean }, cmd: Command) => {
+      const globals = cmd.optsWithGlobals() as Opts
+      const client = clientFor(cmd)
+      // Validates the id + visibility against the API before opening anything.
+      const detail = await client.get(`/messages/${encodeURIComponent(id)}`, MessageDetail)
+      const uiBase = client.baseUrl.replace(/\/api\/v\d+$/, '')
+      const url = `${uiBase}/messages/${encodeURIComponent(detail.id)}`
+      if (opts.json ?? globals['json']) emitJson({ id: detail.id, url })
+      else process.stdout.write(`${url}\n`)
+      if (opts.open !== false) launchBrowser(url)
     })
 
   program
@@ -99,4 +117,17 @@ export function registerMessageActions(program: Command): void {
       }
       process.exit(EXIT.SIGINT)
     })
+}
+
+/** Best-effort default-browser launch (never throws; failures leave the URL printed). */
+function launchBrowser(url: string): void {
+  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open'
+  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url]
+  try {
+    const child = spawn(cmd, args, { stdio: 'ignore', detached: true })
+    child.on('error', () => { /* headless: URL was already printed */ })
+    child.unref()
+  } catch {
+    /* ignore */
+  }
 }

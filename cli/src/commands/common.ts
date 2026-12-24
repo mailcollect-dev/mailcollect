@@ -29,7 +29,12 @@ export function clientFor(cmd: Command): Client {
     )
   }
   const token = g['token'] ?? process.env.MAILCOLLECT_TOKEN
-  return new Client(normalizeBaseUrl(String(raw)), token ? String(token) : undefined)
+  const ns = g['namespace'] ?? process.env.MAILCOLLECT_NAMESPACE
+  const extraHeaders: Record<string, string> = {}
+  if (ns && String(ns).trim() && String(ns).trim().toLowerCase() !== 'default') {
+    extraHeaders['X-MailCollect-Namespace'] = String(ns).trim().toLowerCase()
+  }
+  return new Client(normalizeBaseUrl(String(raw)), token ? String(token) : undefined, extraHeaders)
 }
 
 export function numOpt(opts: Opts, name: string, dflt: number, ok: (v: number) => boolean): number {
