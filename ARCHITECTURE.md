@@ -15,6 +15,7 @@ budgets, and the dependency policy. Where this refines the notes, the refinement
   src/smtp      smtp-server listener, mailparser pipeline
   src/realtime  WebSocket hub fed by the event bus
   src/jobs      webhook delivery+retry, retention purge, link check, async analysis
+  src/mcp       MCP endpoint (opt-in /api/v1/mcp): tool registry + injected API client
 /app            Nuxt 4 webmail + admin UI (Nuxt UI / Tailwind)
 /cli            `mailcollect` CLI (talks the REST API — never the DB directly)
 /shared         zod schemas + inferred TS types: the single contract source
@@ -62,6 +63,9 @@ Rule: one package per folder; a builder owns exactly one folder. Cross-cutting c
 - `GET /search?q=...` (FTS, visibility-scoped)
 - Admin (`/api/v1/admin/...`): `users`, `groups`, `rules`, `webhooks`,
   `webhooks/:id/deliveries`, `settings`, `audit-log`
+- `ALL /api/v1/mcp` — MCP endpoint (opt-in, `MCP_ENABLED=1`): Streamable HTTP, stateless per-request
+  server (SDK v2); 10 read + 4 write tools (`MCP_ALLOW_WRITE=1`) calling the routes above in-process
+  via `app.inject()`; documented in `docs/MCP.md`
 - `GET /ws` — WebSocket push: `message_ingested`, `state_changed`, `rule_changed`
 - Error envelope: `{ error: { code, message, details? } }`; codes SCREAMING_SNAKE
   (`AUTH_REQUIRED`, `AUTH_TOKEN_EXPIRED`, `NOT_FOUND`, `VALIDATION`, `RULE_DENY`,

@@ -30,7 +30,9 @@ import { registerNamespaceRoutes } from './routes/namespaces.js'
 import { registerPersonalWebhookRoutes } from './routes/webhooks.js'
 import { registerPushRoutes } from './routes/push.js'
 import { registerWsRoute } from './routes/ws.js'
+import { registerMcpRoute } from './routes/mcp.js'
 import { registerSystemRoutes } from './routes/system.js'
+import { mcpConfigFromEnv, type McpConfig } from '../mcp/config.js'
 import { LiveRing, registerLiveRoutes, wireLiveRing } from './live.js'
 
 export interface BuildAppOptions {
@@ -42,6 +44,8 @@ export interface BuildAppOptions {
   releaser?: Releaser
   /** Jobs RetentionWorker handle (POST /admin/retention/run); optional, see api/retention.ts. */
   retentionRunner?: RetentionRunner
+  /** MCP endpoint config override (tests); default comes from MCP_ENABLED / MCP_ALLOW_WRITE. */
+  mcp?: McpConfig
   logger?: FastifyBaseLogger
 }
 
@@ -223,6 +227,10 @@ export async function buildApp(options: BuildAppOptions): Promise<ApiBundle> {
     { prefix: '/api/v1' },
   )
   registerWsRoute(app, ctx)
+
+  // MCP endpoint (MCP_ENABLED): served by this app at /api/v1/mcp; off = no route.
+  const mcp = options.mcp ?? mcpConfigFromEnv()
+  if (mcp.enabled) registerMcpRoute(app, ctx, { allowWrite: mcp.allowWrite })
 
   wireRealtime(ctx)
   wireLiveRing(ctx, liveRing)

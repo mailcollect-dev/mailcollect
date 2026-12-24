@@ -202,3 +202,43 @@ a catcher real senders depend on.
 - **Reverse proxy**: preserve the browser `Host` and `Origin` headers when
   fronting the app (the app proxy rewrites `Origin` to the backend base only
   for its own origin, so the backend CSRF guard still rejects foreign origins).
+
+## MCP endpoint for AI agents (`MCP_ENABLED` / `MCP_ALLOW_WRITE`)
+
+The backend can expose an **MCP (Model Context Protocol) server** at `POST /api/v1/mcp`
+(Streamable HTTP, stateless). It is **off by default**; when off the route does not exist
+(404). Design and tool reference: [`docs/MCP.md`](MCP.md).
+
+```bash
+# enable on the all-in-one container
+docker run -d --name mailcollect -p 3000:3000 -p 1025:1025 -v mc-data:/data \
+  -e MCP_ENABLED=1 mailcollect/mailcollect-all:latest
+# optional: also register the 4 state-changing tools (default is read-only)
+#   -e MCP_ALLOW_WRITE=1
+```
+
+- **Client setup (nothing to install):** mint a personal API token
+  (`mailcollect tokens create "agent"`, Settings → API tokens, or `POST /api/v1/auth/tokens`
+  with `{ "label": "agent", "scopes": "user" }`) and point a Streamable-HTTP-capable MCP
+  host at `https://<host>/api/v1/mcp` with `Authorization: Bearer mc_…`. A zero-config
+  instance with anonymous access enabled also answers without a token (same access model
+  as the web UI); send `X-MailCollect-Namespace: <slug>` to change the default namespace.
+- **Auth / access:** the route lives under `/api/v1`, so the existing authenticate
+  preHandler, CSRF guard, rate limit, visibility rules and namespace resolution apply.
+  Auth failures are the API's normal 401/403 JSON error envelope (no OAuth discovery —
+  browser-based MCP connectors are not supported; use desktop/CLI agents that can send a
+  static header). Cross-origin browser requests are refused (Origin-vs-Host guard).
+- **Read-only by default:** without `MCP_ALLOW_WRITE=1` the write tools
+  (`set_message_state`, `move_message`, `delete_message`, `rerun_analysis`) are not even
+  advertised. Admin surfaces and `messages/:id/release` are never exposed.
+- **Reverse proxies:** progress notifications during `wait_for_message` switch the
+  response to SSE. Disable buffering for `/api/v1/mcp` (`proxy_buffering off` /
+  `X-Accel-Buffering: no` on nginx) and keep `proxy_read_timeout` above the wait budget
+  you allow (the tool default is 30 s, cap 120 s; nginx defaults to 60 s). Clients that
+  do not ask for progress receive the response as a single body once the wait ends.
+- **Security posture:** enabling the endpoint exposes exactly what the REST API already
+  exposes to the same caller (tokens see only what their user sees; anonymous is governed
+  by the visibility rules). Options that help in shared deployments: restrict anonymous
+  access, use user-scope tokens with expiry, keep `MCP_ALLOW_WRITE` off, and keep the
+  endpoint behind the same TLS/reverse-proxy as the API.
+

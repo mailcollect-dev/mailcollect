@@ -1,9 +1,10 @@
 # MCP server (agent-facing surface) — design
 
-> Status: **proposal, not implemented** (rev 2, 2026-12-24, against `main` @ v1.4.1).
-> Rev 2 replaces the stdio-package shape of rev 1 with an **in-server MCP endpoint**:
-> the backend serves it itself, there is nothing to install, and tools call the existing
-> `/api/v1` handlers in-process. See Appendix C for what changed and why.
+> Status: **implemented** (2026-12-24, merged-branch `feat/mcp`, design rev 2 against
+> `main` @ v1.4.1; see §16 for the implementation record and the small deviations from
+> this design). Rev 2 replaced the stdio-package shape of rev 1 with an **in-server MCP
+> endpoint**: the backend serves it itself, there is nothing to install, and tools call
+> the existing `/api/v1` handlers in-process. See Appendix C for what changed and why.
 > Source of truth for requirements stays `PROJECT_NOTES.md`; conventions from
 > `ARCHITECTURE.md`; the IMAP milestone (`feat/imap-server`) is unrelated to this work.
 
@@ -87,7 +88,7 @@ adapter anywhere else.
 | Identity | single global inbox (Basic auth at most) | `mc_*` user tokens, visibility rules, namespaces |
 | Wait primitive | none (poll list yourself) | `wait_for_message` with `wait` backlog-first semantics, woken in-process |
 | Analysis exposed | via REST (`/api/v1/...` check endpoints) | `get_analysis` + `get_screenshot` tools over the analysis view |
-| OpenAPI | `/api/v1/swagger.json` | none (candidate follow-up, §11 Q6) |
+| OpenAPI | `/api/v1/swagger.json` | none (candidate follow-up, §11.2 Q6) |
 
 The honest counter-argument is that an agent with a shell can call the REST API itself.
 The value is in semantics, not transport: backlog-first `wait`, a single-call analysis
@@ -125,16 +126,23 @@ Verified against the SDK v2 docs (2026-12-24; see Appendix B): the Fastify recip
 `reply.raw` and the already-parsed `request.body`:
 
 ```ts
-// backend/src/api/routes/mcp.ts (new, ~40 lines) — sketch
-if (ctx.env.MCP_ENABLED) {
-  const handler = createMcpHandler(({ authInfo }) => buildMcpServer(ctx, authInfo, app))
-  const node = toNodeHandler(handler)
-  app.all('/api/v1/mcp', { preHandler: [originGuard] }, async (request, reply) => {
-    reply.hijack()                               // the Node handler writes reply.raw itself
-    request.raw.auth = scopeFromRequest(request) // { viewer, namespaceSlug } → factory's authInfo
-    await node(request.raw, reply.raw, request.body)
+// backend/src/api/routes/mcp.ts — as implemented (registerMcpRoute is called by
+// app.ts only when MCP_ENABLED is on; app.ts stays the only mount point)
+export function registerMcpRoute(app, ctx, { allowWrite }) {
+  const handler = createMcpHandler(
+    (requestContext) => buildMcpServer({ app, ctx, scope: scopeFromAuthInfo(requestContext.authInfo), allowWrite }),
+    { onerror: (err) => app.log.error({ err: err.message }, 'mcp handler error') },
+  )
+  const nodeHandler = toNodeHandler(handler, { onerror: … })
+
+  app.all('/api/v1/mcp', async (request, reply) => {
+    if (isCrossOrigin(request)) throw new ApiError(403, 'FORBIDDEN', 'cross-origin MCP request refused')
+    const raw = request.raw as typeof request.raw & { auth?: AuthInfo }
+    raw.auth = authInfoForRequest(request)   // { token:'', clientId, scopes, extra:{ scope: { authorization?, cookie?, namespace } } }
+    reply.hijack()                           // the Node handler writes reply.raw itself
+    await nodeHandler(raw, reply.raw, request.body ?? undefined)
   })
-  registerShutdownHook(() => handler.close())    // abort in-flight calls on drain (index.ts)
+  app.addHook('onClose', async () => { await handler.close() })
 }
 ```
 
@@ -148,10 +156,13 @@ if (ctx.env.MCP_ENABLED) {
   so the endpoint is stateless and horizontal scaling needs nothing (same as the REST
   API). Sessions, resumability, server-initiated streams are not offered in v1.
 - `reply.hijack()` because the SDK handler writes directly to the Node response
-  (including SSE streams when progress notifications are emitted). Verify in M1 that
-  Fastify logs / error handlers do not double-send after a hijack.
-- `handler.close()` is registered as a shutdown hook so `index.ts`'s SIGTERM drain aborts
-  in-flight MCP calls (`wait_for_message` could be holding a request open).
+  (including SSE streams when progress notifications are emitted); verified — responses
+  and log hooks behave (no double-send) in the integration suite.
+- `handler.close()` is registered as an `onClose` hook, so `bundle.app.close()` (and the
+  `index.ts` SIGTERM drain) aborts in-flight MCP calls (`wait_for_message` could be
+  holding a request open). No edit to `index.ts` was needed.
+- `app.ts` change is one conditional call plus the `BuildAppOptions.mcp` test override:
+  `const mcp = options.mcp ?? mcpConfigFromEnv(); if (mcp.enabled) registerMcpRoute(...)`.
 
 ### 4.2 Auth, origin and CSRF
 
@@ -216,24 +227,29 @@ injectedApi('GET', '/api/v1/messages', { query, namespace })   →   inject({
 
 ```
 backend/src/mcp/
-  server.ts        buildMcpServer(ctx, authInfo, app): registers tools on a fresh McpServer,
-                   SDK logger routed to the Fastify logger, name/version from package.json
-  api.ts           injectedApi(...): app.inject wrapper, header forwarding, error-envelope →
-                   ToolError mapping, rawPayload handling
-  tools/
-    messages.ts    list_messages, get_message, search_messages, wait_for_message
-    analysis.ts    get_analysis, get_screenshot, rerun_analysis (write-gated)
-    attachments.ts get_attachment
-    organize.ts    list_folders, list_namespaces, list_templates;
-                   write: set_message_state, move_message, delete_message
-  format.ts        truncation, body selection, MessageView / AnalysisOut shaping, caps
-  __tests__/       unit + integration (see §10)
-backend/src/api/routes/mcp.ts   the route (mounted only when MCP_ENABLED)
-backend/src/api/app.ts         +5 lines: mount the route; drain hook
-backend/src/core/config.ts     +2 env vars (EnvSchema)
-backend/src/contracts.ts       AppEnv: +2 optional booleans
-backend/package.json           deps: @modelcontextprotocol/server, @modelcontextprotocol/node;
-                               dev: @modelcontextprotocol/client
+  config.ts        MCP_ENABLED / MCP_ALLOW_WRITE (process.env, module-local) + payload/timing constants
+  errors.ts        ToolError + API error-envelope → tool-error text mapping
+  result.ts        ok() / contentOnly() / fail() / guarded() result builders
+  schemas.ts       tool output schemas (MessageView, ListOut, SearchOut, WaitOut, AnalysisOut,
+                   templates, state, move, delete) derived from the shared contracts
+  format.ts        clampMaxChars, clipChars, buildMessageView, stripAnalysis
+  api.ts           createInjectedApi(app, scope): app.inject wrapper, header forwarding,
+                   URL building, error-envelope → ToolError mapping, rawPayload bytes
+  wait.ts          waitForMatch: bus-woken lookup loop with deadline, abort and tick hook
+  server.ts        buildMcpServer({ app, ctx, scope, allowWrite }): fresh McpServer per request
+  tools/types.ts   ToolEnv { api, bus, allowWrite }
+  tools/messages.ts     list_messages, get_message, search_messages, wait_for_message
+  tools/analysis.ts     get_analysis, get_screenshot, rerun_analysis (write-gated)
+  tools/attachments.ts  get_attachment
+  tools/organize.ts     list_folders, list_namespaces, list_templates;
+                        write: set_message_state, move_message, delete_message
+  __tests__/tools.test.ts   unit tests (InMemoryTransport + fake app.inject)
+backend/src/api/routes/mcp.ts    the route (registered only when MCP_ENABLED)
+backend/src/api/__tests__/mcp.test.ts   integration tests (real stack + real SDK client)
+backend/src/api/__tests__/helpers.ts    makeApi({ mcp }) override + seedMessage({ namespaceId })
+backend/src/api/app.ts           +8 lines: conditional mount + BuildAppOptions.mcp override
+backend/package.json             deps: @modelcontextprotocol/server, @modelcontextprotocol/node;
+                                 dev: @modelcontextprotocol/client
 ```
 
 No new workspace, no new process, no `shared/` edits, no storage/schema changes, no
@@ -253,27 +269,33 @@ graph).
   localhost-oriented and wrong for arbitrary self-hosted hostnames.
 - `@modelcontextprotocol/client` **2.6.0** (Apache-2.0) as a backend **devDependency**
   for tests (`Client`, `StreamableHTTPClientTransport`, `InMemoryTransport`).
-- Apache-2.0 is a new licence term in the tree: record it in `docs/THIRD-PARTY.md`,
-  run `pnpm run notices` (the generated file currently lists 16 terms / 861 packages;
-  the backend is already in the `SHIP` set of `scripts/gen-notices.mjs`, so no script
-  change is needed) and keep `notices:check` green.
+- Apache-2.0 already existed in the tree; the SDK packages add Apache-2.0 entries to the
+  backend runtime graph. `pnpm run notices` regenerated `THIRD-PARTY-NOTICES.md`
+  (**867 packages**, same 16 terms; +6: `@modelcontextprotocol/server|node|core`,
+  `@opentelemetry/api@1.10.0`, `hono`, `@hono/node-server`; none carries a `NOTICE`
+  file) and `docs/THIRD-PARTY.md` records the addition. The backend is already in the
+  `SHIP` set of `scripts/gen-notices.mjs`, so no script change was needed.
 - `@modelcontextprotocol/sdk` 1.32.3 is the previous (v1.x) line, now bug/security fixes
   only — do not start there; `fastmcp` / `mcp-handler` are third-party frameworks with
   extra runtime deps — rejected (Appendix B).
 
 ## 5. Configuration
 
-### 5.1 Server (two new env vars, validated in `core/config.ts`)
+### 5.1 Server (two new env vars, read module-locally)
 
 | Variable | Default | Notes |
 |---|---|---|
-| `MCP_ENABLED` | off | `1`/`true`/`on` registers `POST /api/v1/mcp`. Booleanish parsing like `SMTP_AUTH`/`MC_TRUST_PROXY`. Off = the route does not exist |
+| `MCP_ENABLED` | off | `1`/`true`/`yes`/`on` registers `/api/v1/mcp`. Booleanish parsing like `SMTP_AUTH`/`MC_TRUST_PROXY`. Off = the route does not exist |
 | `MCP_ALLOW_WRITE` | off | `1` registers the 4 state-changing tools (`set_message_state`, `move_message`, `delete_message`, `rerun_analysis`); anything else = read-only |
 
-Read at boot via `EnvSchema` → `AppEnv` (`contracts.ts`), so `parseEnv` validates them
-and the README configuration table documents them. Everything else is a code constant in
-v1 (not env-configurable): body `maxChars` default 20 000 / cap 200 000; attachment cap
-1 MiB; `wait_for_message` default 30 s / cap 120 s; wake-up fallback 1 s.
+**Deviation from rev 2:** the flags are read from `process.env` in
+`backend/src/mcp/config.ts` (`mcpConfigFromEnv()`), not added to `EnvSchema`/`AppEnv` —
+`AppEnv`/`core/` are the frozen contracts seam and the analysis/POP3 wave set the
+precedent for module-local feature flags. `buildApp` reads the config at boot and takes
+an optional `mcp` override (`BuildAppOptions.mcp`) so tests stay deterministic without
+mutating `process.env`. Everything else is a code constant in v1 (not env-configurable):
+body `maxChars` default 20 000 / cap 200 000; attachment cap 1 MiB; `wait_for_message`
+default 30 s / cap 120 s; wake-up fallback 1 s.
 
 ### 5.2 Client (nothing to install)
 
@@ -299,8 +321,8 @@ Conventions:
 - Ordering is the API's: newest first (`receivedAt desc, id desc`).
 - `404` answers pass through verbatim (`no visible message: <id>`): invisible,
   cross-namespace and missing stay indistinguishable.
-- A `wait` timeout is **not** an error — a normal result `{ "timedOut": true }`, mirroring
-  CLI exit code 3.
+- A `wait` timeout is **not** an error — a normal result
+  `{ "timedOut": true, "message": null, "timeoutSeconds": N }`, mirroring CLI exit code 3.
 - Errors are tool errors (`isError: true`, JSON-RPC success), never protocol errors (§6.4).
 
 ### 6.1 Read tools (always registered)
@@ -309,7 +331,7 @@ Conventions:
 |---|---|---|---|
 | `list_messages` | `GET /api/v1/messages` | `query?`, `folder?`, `read?: all\|read\|unread`, `starred?`, `from?`, `to?`, `subject?`, `before?`, `after?` (ISO-8601 UTC), `limit?` (1–200, dflt 20), `cursor?`, `namespace?` | `{ items: MessageSummary[], nextCursor, total }` |
 | `get_message` | `GET /api/v1/messages/:id` (+ `/raw` for raw) | `id`, `format?: text\|html\|raw` (dflt `text`), `maxChars?` (dflt 20000, max 200000), `includeHeaders?` (dflt true), `namespace?` | `MessageView` (below) |
-| `wait_for_message` | injected `GET /api/v1/messages` (`limit: 1`) + `ctx.bus` wake | filters as `list_messages` minus `cursor`/`limit`; `timeoutSeconds?` (0–120, dflt 30), `includeBody?` (dflt true), `format?`, `maxChars?`, `namespace?` | `{ timedOut: false, message: MessageView }` or `{ timedOut: true, timeoutSeconds }` |
+| `wait_for_message` | injected `GET /api/v1/messages` (`limit: 1`) + `ctx.bus` wake | filters as `list_messages` minus `cursor`/`limit`; `timeoutSeconds?` (0–120, dflt 30), `includeBody?` (dflt true), `format?`, `maxChars?`, `namespace?` | `{ timedOut: false, message: MessageView \| MessageSummary }` or `{ timedOut: true, message: null, timeoutSeconds }` |
 | `search_messages` | `GET /api/v1/search` | `q` (1–300), `limit?` (1–200, dflt 20), `namespace?` | `{ items: MessageSummary[], total, q, nextCursor: null }` |
 | `get_analysis` | `GET /api/v1/messages/:id/analysis` | `id`, `namespace?` | `AnalysisOut` (below) |
 | `get_screenshot` | same route | `id`, `profile?: desktop\|mobile` (dflt `desktop`), `namespace?` | MCP `image` content block (`image/png` base64) — no structuredContent |
@@ -349,20 +371,26 @@ MessageSummary fields (id, receivedAt, from, to, subject, snippet, hasAttachment
    same list query; a 1 s timer covers deadline bookkeeping and a safety re-check. `bus.off`
    in `finally`. **No HTTP polling**, no rate-limit spend per wait — an in-process
    advantage of serving MCP from the backend.
-3. On timeout return `{ timedOut: true, timeoutSeconds }` with `isError` unset and text
-   pointing at the filters (a stale earlier message is the usual cause of a surprise hit
-   — uniqueness guidance in §11 Q7).
+3. On timeout return `{ timedOut: true, message: null, timeoutSeconds }` with `isError`
+   unset (the tool description points at the filters; a stale earlier message is the
+   usual cause of a surprise hit — uniqueness guidance in §11.2 Q7).
 4. Progress: when the client supplied `_meta.progressToken`, emit
-   `notifications/progress` via `ctx.mcpReq.notify` (increasing `progress` = elapsed
-   seconds, at most once per second). That also keeps proxies from cutting a long wait:
-   the response switches to SSE the moment a notification is emitted. No token → no
+   `notifications/progress` via `ctx.mcpReq.notify` once per tick with a counter that
+   increments on every notification (`progress: 1, 2, …`, `total: ceil(timeoutSeconds)`,
+   `message: "waiting …"`). That also keeps proxies from cutting a long wait: the
+   response switches to SSE the moment a notification is emitted. No token → no
    notifications → the response is buffered until the tool returns; keep such waits at
-   the 30 s default (proxy defaults, §7).
+   the 30 s default (proxy defaults, §7). Verified end-to-end over HTTP in the
+   integration suite (`onprogress` receiving updates during a 1.3 s wait).
 5. Cancellation: stop on `ctx.mcpReq.signal` abort, unsubscribe, return the `timedOut`
    shape without throwing.
 6. `timeoutSeconds` cap 120 s — below Node's default `requestTimeout` (300 s) and within
-   what a reverse proxy can be configured for (§7).
-7. `includeBody: false` returns only the `MessageSummary` fields.
+   what a reverse proxy can be configured for (§7). Fractional seconds are accepted
+   (the tests use 0.05–1.3 s).
+7. `includeBody: false` returns only the `MessageSummary` fields (the result schema is a
+   union of `MessageView` and `MessageSummary`).
+8. A bus wake that lands while a lookup is in flight is remembered and re-checked as soon
+   as the lookup settles (`wait.ts` `dirty` flag) — no lost wake-ups, no 1 s stall.
 
 **`AnalysisOut`** = the `MessageAnalysisView` the route returns, with screenshot
 `dataBase64` stripped:
@@ -434,7 +462,7 @@ exception into the same shape, but we catch explicitly so the mapping is ours.
 | `RATE_LIMITED` (429) | `RATE_LIMITED: retry after <n>s` (from `Retry-After`) |
 | `INTERNAL` / `UPSTREAM_UNAVAILABLE` (5xx) | API message verbatim |
 | Tool argument schema violation | Produced by the SDK before the handler runs (`limit: Too big: expected number to be ≤200`) |
-| `wait_for_message` timeout | **not an error**: `{ timedOut: true }` (§6.1) |
+| `wait_for_message` timeout | **not an error**: `{ timedOut: true, message: null, timeoutSeconds }` (§6.1) |
 | Auth failure at the HTTP layer (bad/expired token, cross-origin browser) | The API's standard 401/403 JSON error envelope returned by the preHandler — before MCP sees the request (no JSON-RPC response is produced) |
 
 ## 7. Protocol details, proxies, and client compatibility
@@ -699,20 +727,110 @@ SDK v2 API points this design relies on (from the v2 docs, 2026-12-24):
 
 ## 15. Appendix D — implementation checklist
 
-- [ ] `backend/src/core/config.ts` `EnvSchema`: `MCP_ENABLED`, `MCP_ALLOW_WRITE`
-      (booleanish, default false); `backend/src/contracts.ts` `AppEnv`: the two optional
-      booleans
-- [ ] `backend/package.json`: deps `@modelcontextprotocol/server`, `@modelcontextprotocol/node`;
+- [x] `backend/src/mcp/config.ts`: `MCP_ENABLED`, `MCP_ALLOW_WRITE` (booleanish, default
+      false) + caps/timings; `backend/src/contracts.ts` / `core/config.ts` untouched
+- [x] `backend/package.json`: deps `@modelcontextprotocol/server`, `@modelcontextprotocol/node`;
       devDependency `@modelcontextprotocol/client`
-- [ ] `backend/src/mcp/*` (server, injected client, tools, format) and
-      `backend/src/api/routes/mcp.ts` (route, origin guard, hijack, auth scope)
-- [ ] `backend/src/api/app.ts`: mount when `ctx.env.MCP_ENABLED`; `handler.close()` drain
-      hook; `backend/src/index.ts` untouched unless the drain hook lives there
-- [ ] `backend/src/mcp/__tests__/*` + `backend/src/api/__tests__/mcp.test.ts`
-- [ ] `pnpm run notices` + `docs/THIRD-PARTY.md` (Apache-2.0 entry) — `notices:check` green
-- [ ] docs: `docs/MCP.md` (status → implemented), `README.md` (env rows + bullet +
-      snippet), `docs/DEPLOYMENT.md` (flag, token, proxy notes, security posture),
-      `ARCHITECTURE.md` (one line)
+- [x] `backend/src/mcp/*` (config, errors, result, schemas, format, api, wait, server, tools)
+      and `backend/src/api/routes/mcp.ts`
+- [x] `backend/src/api/app.ts`: conditional mount + `mcp` test override; `handler.close()`
+      via an `onClose` hook (`index.ts` untouched)
+- [x] `backend/src/mcp/__tests__/tools.test.ts` + `backend/src/api/__tests__/mcp.test.ts`
+      (helpers extended: `makeApi({ mcp })`, `seedMessage({ namespaceId })`)
+- [x] `pnpm run notices` + `docs/THIRD-PARTY.md` — `notices:check` green
+- [x] docs: `docs/MCP.md`, `README.md` (env rows + bullet + test count),
+      `docs/DEPLOYMENT.md` (flag, token, proxy notes, security posture), `ARCHITECTURE.md`
 - [ ] `CHANGELOG.md` at release time (not in the feature PR)
-- [ ] untouched on purpose: `shared/`, `backend/src/storage/**`, `docs/STATUS.json`,
+- [x] untouched on purpose: `shared/`, `backend/src/storage/**`, `docs/STATUS.json`,
       Dockerfiles, `scripts/gen-notices.mjs`
+
+## 16. Implementation record (2026-12-24)
+
+Landed on `feat/mcp` (PR #2) on top of the design commit.
+
+### What was built
+
+- `backend/src/mcp/`: `config.ts`, `errors.ts`, `result.ts`, `schemas.ts`, `format.ts`,
+  `api.ts`, `wait.ts`, `server.ts`, `tools/{types,messages,analysis,attachments,organize}.ts`,
+  `__tests__/tools.test.ts`.
+- `backend/src/api/routes/mcp.ts` (route + origin guard + hijack + auth scope),
+  `backend/src/api/app.ts` (conditional mount + `BuildAppOptions.mcp` test override),
+  `backend/src/api/__tests__/mcp.test.ts`, `backend/src/api/__tests__/helpers.ts`
+  (`makeApi({ mcp })`, `seedMessage({ namespaceId })`).
+- Dependencies: `@modelcontextprotocol/server@2.6.0`, `@modelcontextprotocol/node@2.1.3`
+  (backend deps) and `@modelcontextprotocol/client@2.6.0` (backend **devDependency** —
+  tests only, not in the shipped graph).
+- Notices: `THIRD-PARTY-NOTICES.md` **861 → 867 packages**, same 16 terms (+
+  `@modelcontextprotocol/core`, `@modelcontextprotocol/node`, `@modelcontextprotocol/server`,
+  `@opentelemetry/api@1.10.0`, `hono`, `@hono/node-server`); none of the new packages
+  carries a `NOTICE` file. `docs/THIRD-PARTY.md` records the addition.
+
+### Deviations from the design above
+
+1. `MCP_ENABLED` / `MCP_ALLOW_WRITE` are read from `process.env` in
+   `backend/src/mcp/config.ts` instead of `EnvSchema`/`AppEnv` (§5.1) — `AppEnv`/`core/`
+   is the frozen contracts seam and module-local flags follow the analysis/POP3
+   precedent. `buildApp` takes an optional `mcp` override (`BuildAppOptions.mcp`) so tests
+   stay deterministic without mutating `process.env`.
+2. `wait_for_message` timeout result is `{ timedOut: true, message: null, timeoutSeconds }`
+   (one output schema for both branches; a hit is `{ timedOut: false, message }`).
+   `timeoutSeconds` accepts fractional values (tests use 0.05–1.3 s).
+3. Progress notifications carry a counter (`progress: 1, 2, …`,
+   `total: ceil(timeoutSeconds)`), strictly increasing per the spec even if two ticks land
+   in the same second.
+4. A wake that arrives while a lookup is in flight sets a `dirty` flag and re-checks as
+   soon as the lookup settles (`wait.ts`) — no lost wake-up, no 1 s stall (found by a
+   unit test, fixed).
+5. `registerMcpRoute` is mounted from `app.ts` at root scope (`app.all('/api/v1/mcp')`)
+   with the Origin guard inside the handler; `handler.close()` runs from an `onClose`
+   hook (no `index.ts` change).
+6. Anonymous access works on the MCP endpoint exactly like the REST API (Q2 resolved:
+   zero-config instances stay usable; `MCP_ENABLED` is the operator control; an invalid
+   credential still answers the API 401 envelope).
+7. `@modelcontextprotocol/fastify` is not used (as designed); `@modelcontextprotocol/client`
+   is a devDependency (the real SDK client drives the integration suite).
+
+### Verification (run 2026-12-24 from the worktree)
+
+- `pnpm --filter @mailcollect/backend typecheck` → clean (`tsc --noEmit`).
+- `pnpm --filter @mailcollect/backend exec vitest run src/mcp/__tests__/tools.test.ts`
+  → **33 passed** (config/format helpers, tools/list gating 10/14, list/search/get/raw,
+  HTML-only fallback, truncation boundary, 404/validation/auth/rate-limit/5xx mapping,
+  analysis base64 stripping, screenshot image block + missing error, attachment
+  image/text/resource routing + size gate, folders/namespaces/templates cap, wait
+  backlog / includeBody:false / timeout / bus wake / progress, write-tool mutations and
+  write-off rejection).
+- `pnpm --filter @mailcollect/backend exec vitest run src/api/__tests__/mcp.test.ts`
+  → **10 passed** against the real stack (temp SQLite + committed `buildApp` + real HTTP
+  listen + real `StreamableHTTPClientTransport`): disabled route 404; tools/list; 401
+  `AUTH_INVALID` and cross-origin 403 envelopes via raw fetch; read surface over HTTP;
+  visibility 404 passthrough; wait backlog / live wake on ingest / timeout; SSE progress
+  notifications; namespace arg + request header + non-member/unknown 404s; anonymous
+  zero-config; write gating and all four write tools.
+- `pnpm --filter @mailcollect/backend test` → 33 files, **444 passed** (43 new MCP tests;
+  the PostgreSQL suite self-skips without `MC_TEST_PG_URL` — no storage change).
+- `pnpm run notices:check` → green (`THIRD-PARTY-NOTICES.md: 867 packages, 16 license
+  terms`).
+- **Live smoke** (`node --import tsx src/index.ts` with `MCP_ENABLED=1 MCP_ALLOW_WRITE=1`,
+  temp `DATA_DIR`, admin bootstrap, HTTP 18291 / SMTP 11226): admin login →
+  `POST /auth/tokens` `mc_*` token → SDK client `tools/list` (14 tools) →
+  `wait_for_message` woken by a **real SMTP message** → `list_messages`, `get_message`,
+  `search_messages`, `get_analysis`, `list_folders`, `list_namespaces`, `list_templates`
+  → `move_message`, `set_message_state`, `rerun_analysis`, `delete_message` → raw
+  `POST /api/v1/mcp` `tools/list` → 200 (SSE stream) with the required `Accept` header →
+  invalid token → 401 `AUTH_INVALID` envelope. All steps asserted ("SMOKE OK"); server
+  torn down and port closed.
+
+### Residual notes
+
+- Injected calls re-run the route hooks (including the global rate limiter): one tool
+  call is 1 outer POST + 1–4 injected requests. Not exercised past the 500 req/min
+  budget; the fallback (direct storage calls for hot tools) remains as documented (§4.3).
+- `get_screenshot` / screenshot capabilities were exercised on an instance **without**
+  the Chromium sidecar (`capabilities.screenshots=false` → documented error); a live
+  Chromium run is left to the `analysis` compose profile.
+- Not run here: PostgreSQL suite (self-skipped), Docker image build (Dockerfiles
+  untouched), host-specific MCP clients (none available — the SDK client covers the
+  protocol).
+- M4 items unchanged: OAuth discovery / browser connectors, resources & prompts, Tasks
+  extension, `compare_messages`, GET SSE stream.

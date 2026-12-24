@@ -10,6 +10,7 @@ import { ErrorEnvelope, z, type ConditionGroup } from '@mailcollect/shared'
 import type { AppEnv, StoredMessageMeta } from '../../contracts.js'
 import { openStorage, type StorageHandles } from '../../storage/index.js'
 import { buildApp, type ApiBundle } from '../app.js'
+import type { McpConfig } from '../../mcp/config.js'
 import type { Releaser } from '../releaser.js'
 import type { RetentionRunner } from '../retention.js'
 
@@ -32,6 +33,7 @@ export async function makeApi(
     retentionRunner?: RetentionRunner
     logger?: FastifyBaseLogger
     envOptions?: Partial<AppEnv>
+    mcp?: McpConfig
   } = {},
 ): Promise<TestApi> {
   const dir = await mkdtemp(path.join(tmpdir(), 'mc-api-test-'))
@@ -59,6 +61,7 @@ export async function makeApi(
     storage,
     ...(opts.releaser ? { releaser: opts.releaser } : {}),
     ...(opts.retentionRunner ? { retentionRunner: opts.retentionRunner } : {}),
+    ...(opts.mcp ? { mcp: opts.mcp } : {}),
     ...(opts.logger ? { logger: opts.logger } : {}),
   })
   let adminId = ''
@@ -154,6 +157,7 @@ export interface SeedDef {
   references?: string[]
   attachments?: { filename: string; mimeType: string; data: Buffer }[]
   extraHeaders?: Record<string, string>
+  namespaceId?: string
 }
 
 /** Full-path seed: raw file via FileStore, attachments via FileStore,
@@ -206,6 +210,7 @@ export async function seedMessage(api: TestApi, def: SeedDef): Promise<StoredMes
     attachments,
     bodyText,
     headers,
+    ...(def.namespaceId ? { namespaceId: def.namespaceId } : {}),
   }
   await api.storage.messages.insert(meta)
   return meta
