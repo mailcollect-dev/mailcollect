@@ -45,10 +45,12 @@ mailcollect wait --subject deploy --timeout 60 --json   # scriptable ingestion
 - **Ingestion** — SMTP (`:1025`) with strict-ish parsing plus lenient salvage for junk mail; size/RCPT/command caps; raw EML stored on disk, metadata in SQLite (duplicate Message-IDs stay separate rows — no dedup, by design).
 - **Webmail** — inbox/search/thread-ish message view, sandboxed HTML preview (`iframe sandbox` + CSP: no scripts, remote images rewritten to placeholders), attachments, folders/labels/star, keyboard-friendly multi-select, move/undo.
 - **Users & visibility** — multiple accounts; visibility rules decide what each user can see; admins see everything; audit log of admin actions.
-- **Rules & filters** — allow/deny rules (subject/from/to/attachments…), saved filters, an "unmatched messages" workbench.
-- **Automation** — HMAC-SHA256-signed webhooks with per-binding secrets, SSRF-guarded delivery (link-local/IMDS refused; payload carries full text + HTML content), WebSocket live updates (or documented polling fallback), REST API (`/api/v1/*`) with the same contracts the UI and CLI use.
+- **Multiple inboxes / namespaces** — isolated message stores (list/search/detail/threads/rules/webhooks scoped per namespace). New mail is routed by recipient domain (`recipientDomains`); clients pick a namespace with `X-MailCollect-Namespace: <slug>` or `?namespace=<slug>` (CLI: `--namespace`, UI: topbar picker when you have access to more than the `default` namespace). Admins manage namespaces + non-admin membership at **Admin → Namespaces** (`/api/v1/admin/namespaces`).
+- **Rules & filters** — allow/deny rules (subject/from/to/attachments…), saved filters, an "unmatched messages" workbench; the rule editor also offers a **raw YAML/JSON** mode for the same rule document.
+- **Templates, comparisons & raw editing** — ingest-time **template detection** (sender domain + structural skeleton) groups near-identical mail (`GET /api/v1/templates`, inbox **Templates** toggle, `template` block in the analysis view); **compare** two messages side-by-side with a line/word diff (`/compare?a=<id>&b=<id>`); message raw view supports JSON/YAML editing of the payload in the UI.
+- **Automation** — HMAC-SHA256-signed webhooks with per-binding secrets, SSRF-guarded delivery (link-local/IMDS refused; payload carries full text + HTML content), **personal per-user webhooks** (`/api/v1/webhooks`, `/webhooks` UI — fire only for messages visible to their owner, scoped to the owner's namespace), WebSocket live updates (or documented polling fallback), REST API (`/api/v1/*`) with the same contracts the UI and CLI use.
 - **Analysis (Mailpit parity)** — async per-message analysis shown in a message **Analysis** tab: **Link Check** (status codes, redirect chains, malformed URLs; SSRF-guarded; per-instance toggle), **HTML client-compatibility score**, optional **Rspamd spam scoring** and optional **Chromium screenshots** (desktop + mobile) via the `analysis` compose profile — each degrades cleanly when its sidecar is absent, with a per-message re-run button.
-- **Attachments & notifications** — inline image thumbnails, browser-native PDF preview, per-attachment download, download-all-as-`.zip`; optional per-browser desktop notifications on arrival (click to open).
+- **Attachments & notifications** — inline image thumbnails, browser-native PDF preview, per-attachment download, download-all-as-`.zip`; optional per-browser desktop notifications on arrival (click to open) and **full Web Push** (service worker `public/sw.js` + VAPID + per-user filtering criteria — works with the tab closed; `GET /api/v1/push/config`, `POST/DELETE /api/v1/push/subscribe`, `PATCH /api/v1/push/criteria`).
 - **Ops** — retention jobs (admin policy or `RETENTION_*` env fallback), `/healthz` + `/metrics` (optional token), graceful SIGTERM drain, POP3 (`:1100`, disable with `POP3_PORT=0`; optional shared anonymous credential), optional web-UI TLS via mounted cert + env vars, SMTP chaos mode (`SMTP_CHAOS`) for exercising sender retry paths, structured JSON logs.
 
 ## Configuration
@@ -78,13 +80,14 @@ Everything is env-var driven; sane zero-config defaults in bold.
 | `RETENTION_TTL_SECONDS` / `RETENTION_MAX_COUNT` / `RETENTION_MAX_SIZE_BYTES` | *(unset = keep forever)* | retention policy fallback used when no admin policy is saved (admin settings win when set) |
 | `RSPAMD_URL` | *(unset = off)* | Rspamd sidecar base URL for spam scoring (`/checkv2`); enables the spam analysis panel (`analysis` compose profile) |
 | `CHROMIUM_CDP_URL` | *(unset = off)* | Chromium CDP HTTP endpoint for message screenshots (`analysis` compose profile; `http://chromium-renderer:9222`) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | *(auto-generated + persisted on first use)* | Web Push VAPID credentials (`VAPID_SUBJECT` defaults to `mailto:admin@mailcollect.local`); leave unset to auto-generate and persist in settings, or set explicitly for stable keys across restarts |
 | `HTTPS_CERT` / `HTTPS_KEY` | *(app container; unset = plain HTTP)* | PEM paths — the app entrypoint terminates HTTPS on `PORT` and forwards to Nitro (sets `X-Forwarded-Proto: https`, tunnels WebSocket upgrades) |
 | `JOBS_INTERVAL_MS` | **`60000`** | tick interval for the retention + webhook-delivery workers (values < 1000 ignored) |
 | `LOG_LEVEL` | **`info`** | pino log level |
 | `METRICS_TOKEN` | *(open)* | bearer token gate for `/metrics` |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | *(unset)* | optional first-admin bootstrap at boot |
 | `SMTP_AUTH` | **off** | require SMTP auth; **must be `true` when `NODE_ENV=production`** (the backend refuses to boot otherwise — an unauthenticated catcher is an open relay) |
-| `MAILCOLLECT_BASE_URL` / `MAILCOLLECT_TOKEN` | — | CLI defaults |
+| `MAILCOLLECT_BASE_URL` / `MAILCOLLECT_TOKEN` / `MAILCOLLECT_NAMESPACE` | — | CLI defaults (namespace also settable with `--namespace`, plus `mailcollect open <id>` to open a message in the web UI) |
 
 ## Architecture at a glance
 

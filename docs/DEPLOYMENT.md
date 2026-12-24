@@ -172,3 +172,24 @@ a catcher real senders depend on.
   These env values are used only when no policy is saved in admin settings
   (admin settings always win, including clearing them to "keep forever" requires
   saving a policy). `SMTP_MAX_RECIPIENTS` overrides the 100-recipient cap.
+
+
+## Web Push, namespaces and personal webhooks (1.4)
+
+- **Web Push**: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`
+  on the backend for stable push credentials across restarts; when unset the
+  backend generates a key pair on first use and persists it in settings.
+  Browsers subscribe from **Settings → Background push notifications**
+  (service worker `sw.js` is served by the app image); the backend worker
+  delivers only messages visible to the subscriber and matching the
+  per-user criteria.
+- **Namespaces**: admins create namespaces with recipient domains under
+  **Admin → Namespaces** (API `/api/v1/admin/namespaces`). SMTP RCPT TO
+  addresses matching a namespace's domains land in that namespace's isolated
+  message store; everything else stays in `default`. Pass
+  `X-MailCollect-Namespace: <slug>` (or `?namespace=<slug>`); non-admins need
+  a membership row. CLI: `--namespace <slug>` / `MAILCOLLECT_NAMESPACE`.
+- **Personal webhooks**: signed-in users manage their own webhooks at
+  `/webhooks` (API `/api/v1/webhooks`); they are namespace-scoped and only
+  fire for messages their owner can see. Admin webhooks remain under
+  `/admin/webhooks`.
